@@ -1,0 +1,6 @@
+{
+  "abi": 1,
+  "id": "ascii-uppercase",
+  "name": "英文转大写",
+  "description": "将 a 到 z 转为大写，保留中文、数字、标点和表情。"
+}
