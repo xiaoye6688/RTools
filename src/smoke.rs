@@ -10,6 +10,7 @@ pub enum Step {
     Capture,
     Frame(window::Screenshot),
     Reopen,
+    InspectReopened,
     Finish(bool),
 }
 pub struct Run {
@@ -21,6 +22,7 @@ const PAGES: &[&str] = &[
     "home",
     "query",
     "pinned",
+    "edit-pins",
     "settings",
     "calculator",
     "memo",
@@ -114,37 +116,70 @@ impl Launcher {
                 let next = PAGES.get(run.frame).copied();
                 let action = match next {
                     Some("query") => self.update(Msg::Query("jsq".into())),
-                    Some("pinned") => self.navigate(Page::Shelf(Shelf::Pinned)),
+                    Some("pinned") => {
+                        assert!(
+                            self.items
+                                .iter()
+                                .any(|item| item.target == "tool:calculator")
+                        );
+                        self.navigate(Page::Shelf(Shelf::Pinned))
+                    }
+                    Some("edit-pins") => {
+                        let original = self.state.pins.clone();
+                        let _ = self.update(Msg::GrabPin(0));
+                        let _ = self.update(Msg::HoverPin(1, true));
+                        let _ = self.update(Msg::DropPin(Some(1)));
+                        assert_eq!(self.state.pins[1], original[0]);
+                        assert_eq!(self.page, Page::Shelf(Shelf::Pinned));
+                        let _ = self.update(Msg::Shift(1, -1));
+                        assert_eq!(self.state.pins, original);
+                        assert_eq!(ztools_store::load().pins, original);
+                        let _ = self.update(Msg::GrabPin(0));
+                        let _ = self.update(Msg::HoverPin(0, false));
+                        let _ = self.update(Msg::DropPin(Some(0)));
+                        assert_eq!(self.page, Page::Shelf(Shelf::Pinned));
+                        self.update(Msg::EditPins)
+                    }
                     Some("dark") => {
                         self.state.settings.theme = "dark".into();
                         self.navigate(Page::Home)
                     }
                     Some(tool) => self.open_tool(tool, None),
                     None => {
-                        self.hide();
+                        // Exercise the same message handlers as the OS events,
+                        // without generating global keystrokes or focus theft.
+                        let _ = self.update(Msg::Query("jsq".into()));
+                        let _ = self.update(Msg::Key(
+                            Key::Named(Named::Escape),
+                            keyboard::Modifiers::default(),
+                        ));
+                        assert!(!self.visible && self.query.is_empty());
                         return after(180, Msg::Smoke(Step::Reopen));
                     }
                 };
                 Task::batch([action, after(360, Msg::Smoke(Step::Capture))])
             }
-            Step::Reopen => Task::batch([self.show(), after(420, Msg::Smoke(Step::Finish(false)))]),
-            Step::Finish(false) => operation::is_focused(SEARCH).map(|yes| {
-                if yes {
-                    Msg::Smoke(Step::Finish(true))
-                } else {
-                    Msg::Quit
-                }
-            }),
-            Step::Finish(true) => {
-                run.focus.extend([self.focused, true]);
+            Step::Reopen => {
+                Task::batch([self.show(), after(420, Msg::Smoke(Step::InspectReopened))])
+            }
+            Step::InspectReopened => {
+                operation::is_focused(SEARCH).map(|yes| Msg::Smoke(Step::Finish(yes)))
+            }
+            Step::Finish(yes) => {
+                run.focus.extend([self.focused, yes]);
+                let report = format!(
+                    "frames={} window_input_focus={:?} icons={}",
+                    run.frame,
+                    run.focus,
+                    self.icons.len()
+                );
+                let dir = run.dir.clone();
+                self.smoke = None;
+                let _ = self.update(Msg::Focus(false));
+                assert!(!self.visible);
                 fs::write(
-                    run.dir.join("smoke.txt"),
-                    format!(
-                        "frames={} window_input_focus={:?} icons={}",
-                        run.frame,
-                        run.focus,
-                        self.icons.len()
-                    ),
+                    dir.join("smoke.txt"),
+                    format!("{report} handler_checks=pin-reorder,reload,escape,blur"),
                 )
                 .expect("write diagnostics");
                 iced::exit()

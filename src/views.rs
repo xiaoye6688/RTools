@@ -73,13 +73,16 @@ impl Launcher {
                 page.push(container(body).width(Fill).height(Fill).padding([12, 15]))
             }
         };
-        container(body.width(Fill).height(Fill))
-            .padding(1)
-            .style(style::surface)
-            .width(Fill)
-            .height(Fill)
-            .clip(true)
-            .into()
+        mouse_area(
+            container(body.width(Fill).height(Fill))
+                .padding(1)
+                .style(style::surface)
+                .width(Fill)
+                .height(Fill)
+                .clip(true),
+        )
+        .on_release(Msg::DropPin(None))
+        .into()
     }
     fn notice_bar(&self) -> Element<'_, Msg> {
         container(
@@ -218,7 +221,7 @@ impl Launcher {
             .into()
         }
     }
-    fn tile(&self, index: usize, item: &Item) -> Element<'static, Msg> {
+    fn tile(&self, index: usize, item: &Item, pin: Option<usize>) -> Element<'static, Msg> {
         let manage = self.editing && self.page == Page::Shelf(Shelf::Pinned);
         let name = text(shorten(&item.name, 19))
             .size(12)
@@ -258,6 +261,49 @@ impl Launcher {
                 .style(card)
                 .into();
         }
+        if let Some(pin) = pin {
+            let selected = self.selected == index;
+            let hover = self.pin_hover == Some(pin);
+            let moving = self.pin_drag.is_some();
+            let source = self.pin_drag.is_some_and(|(start, _)| start == pin);
+            let content =
+                container(tile)
+                    .width(81)
+                    .height(79)
+                    .padding([4, 4])
+                    .style(move |theme: &Theme| {
+                        let palette = style::palette(theme);
+                        let bg = if source || selected {
+                            palette.selected
+                        } else if hover {
+                            palette.hover
+                        } else {
+                            iced::Color::TRANSPARENT
+                        };
+                        let border = if moving && hover {
+                            style::border(style::ACCENT, 8.)
+                        } else {
+                            iced::Border::default().rounded(8.)
+                        };
+                        container::Style {
+                            background: Some(bg.into()),
+                            border,
+                            ..Default::default()
+                        }
+                    });
+            return mouse_area(content)
+                .on_press(Msg::GrabPin(pin))
+                .on_enter(Msg::HoverPin(pin, true))
+                .on_exit(Msg::HoverPin(pin, false))
+                .on_release(Msg::DropPin(Some(pin)))
+                .on_right_press(Msg::Pin(item.clone()))
+                .interaction(if moving {
+                    iced::mouse::Interaction::Grabbing
+                } else {
+                    iced::mouse::Interaction::Grab
+                })
+                .into();
+        }
         mouse_area(
             button(tile)
                 .width(81)
@@ -269,10 +315,15 @@ impl Launcher {
         .on_right_press(Msg::Pin(item.clone()))
         .into()
     }
-    fn tile_row(&self, start: usize, items: &[Item]) -> Element<'static, Msg> {
+    fn tile_row(&self, start: usize, items: &[Item], pinned: bool) -> Element<'static, Msg> {
         let mut tiles = row![].spacing(0);
         for (i, item) in items.iter().take(COLUMNS).enumerate() {
-            tiles = tiles.push(self.tile(i + start, item))
+            let index = if self.page == Page::Home {
+                i
+            } else {
+                i + start
+            };
+            tiles = tiles.push(self.tile(i + start, item, pinned.then_some(index)))
         }
         tiles.height(79).into()
     }
@@ -318,7 +369,7 @@ impl Launcher {
                 .on_press(Msg::Browse(Shelf::Apps))
                 .into()
             } else {
-                self.tile_row(start, &items)
+                self.tile_row(start, &items, section == Shelf::Pinned)
             };
             rows = rows.push(column![
                 container(header).width(Fill).height(27).padding([0, 6]),
@@ -360,7 +411,11 @@ impl Launcher {
             grid = grid.push(container(hint(info)).center(Fill))
         } else {
             for (i, items) in self.visible_items().chunks(COLUMNS).enumerate() {
-                grid = grid.push(self.tile_row(self.offset + i * COLUMNS, items));
+                grid = grid.push(self.tile_row(
+                    self.offset + i * COLUMNS,
+                    items,
+                    section == Shelf::Pinned,
+                ));
             }
         }
         grid.into()
@@ -414,6 +469,12 @@ impl Launcher {
         container(list).center_y(Fill).width(Fill).into()
     }
     fn footer(&self) -> Element<'_, Msg> {
+        if self.pin_drag.is_some() {
+            return container(hint("拖到另一项上松开即可排序，移出固定区可取消"))
+                .center_y(37)
+                .padding([0, 15])
+                .into();
+        }
         if self.notice.is_some() {
             return self.notice_bar();
         }

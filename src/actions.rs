@@ -77,6 +77,8 @@ impl Launcher {
                 }
             }
             Msg::Query(query) => {
+                self.pin_drag = None;
+                self.pin_hover = None;
                 self.query = query;
                 self.editing = false;
                 self.selected = 0;
@@ -101,6 +103,7 @@ impl Launcher {
             Msg::Files(rev, files) => {
                 if rev == self.revision {
                     self.loading_files = false;
+                    self.awaiting_index |= self.index.as_ref().is_some_and(FileIndex::is_scanning);
                     library::add_files(&mut self.items, files);
                     return self.load_icons();
                 }
@@ -160,7 +163,48 @@ impl Launcher {
                     return self.show();
                 }
             },
+            Msg::GrabPin(index) => {
+                self.pin_drag = Some((index, false));
+                self.pin_hover = Some(index);
+            }
+            Msg::HoverPin(index, inside) => {
+                if inside {
+                    self.pin_hover = Some(index)
+                } else if self.pin_hover == Some(index) {
+                    self.pin_hover = None
+                }
+                if let Some((start, moved)) = &mut self.pin_drag
+                    && (*start != index || !inside)
+                {
+                    *moved = true;
+                }
+            }
+            Msg::DropPin(target) => {
+                if let (Some((from, moved)), Some(to)) = (self.pin_drag.take(), target) {
+                    if from == to
+                        && !moved
+                        && let Some(item) = self.state.pins.get(to)
+                    {
+                        return self.launch(item.clone());
+                    }
+                    if self.state.move_pin(from, to) {
+                        let offset = if self.page == Page::Home {
+                            self.library
+                                .shelf(&self.state, self.library.home(&self.state)[0])
+                                .len()
+                                .min(COLUMNS)
+                        } else {
+                            0
+                        };
+                        self.selected = offset + to;
+                        self.persist();
+                        return Task::batch([self.refresh(), self.focus()]);
+                    }
+                }
+            }
             Msg::Pin(item) => {
+                self.pin_drag = None;
+                self.pin_hover = None;
                 if !item.target.starts_with("copy:") {
                     self.state.toggle_pin(item);
                     self.persist();
@@ -209,7 +253,8 @@ impl Launcher {
                     && self.is_launcher()
                     && self.searching()
                     && !self.loading_files
-                    && self.index.as_ref().is_some_and(|i| i.is_scanning())
+                    && self.awaiting_index
+                    && !self.index.as_ref().is_some_and(FileIndex::is_scanning)
                 {
                     return self.refresh();
                 }

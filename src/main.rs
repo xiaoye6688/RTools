@@ -135,6 +135,9 @@ enum Msg {
     Submit,
     Started(Item, Result<(), String>),
     Pin(Item),
+    GrabPin(usize),
+    HoverPin(usize, bool),
+    DropPin(Option<usize>),
     Shift(usize, i32),
     Forget(Item),
     Reveal(Item),
@@ -179,6 +182,9 @@ struct Launcher {
     dirty: bool,
     index: Option<FileIndex>,
     editing: bool,
+    pin_drag: Option<(usize, bool)>,
+    pin_hover: Option<usize>,
+    awaiting_index: bool,
     notice: Option<String>,
     loading_files: bool,
     window: Option<window::Id>,
@@ -303,6 +309,9 @@ impl Launcher {
             saving: 0,
             dirty: false,
             editing: false,
+            pin_drag: None,
+            pin_hover: None,
+            awaiting_index: false,
             apps_loading: true,
             loading_files: false,
             capturing: false,
@@ -352,7 +361,8 @@ impl Launcher {
             self.productivity.subscription().map(Msg::Productivity),
         ]);
         if self.history.is_some()
-            || self.index.as_ref().is_some_and(|i| i.is_scanning()) && self.visible
+            || (self.awaiting_index || self.index.as_ref().is_some_and(|i| i.is_scanning()))
+                && self.visible
         {
             Subscription::batch([
                 events,
@@ -393,6 +403,9 @@ impl Launcher {
         self.focus()
     }
     fn hide(&mut self) {
+        self.pin_drag = None;
+        self.pin_hover = None;
+        self.awaiting_index = false;
         self.pictures.reset(false);
         self.flush();
         self.tools.close();
@@ -433,6 +446,8 @@ impl Launcher {
         let query = self.query.trim();
         self.loading_files =
             self.is_launcher() && self.index.is_some() && query.len() >= 2 && query.len() <= 512;
+        self.awaiting_index =
+            self.loading_files && self.index.as_ref().is_some_and(FileIndex::is_scanning);
         let lookup = if self.loading_files {
             after(130, Msg::Fetch(self.revision))
         } else {
@@ -470,6 +485,8 @@ impl Launcher {
         Task::none()
     }
     fn navigate(&mut self, page: Page) -> Task<Msg> {
+        self.pin_hover = None;
+        self.pin_drag = None;
         self.pictures.reset(false);
         self.flush();
         self.tools.close();
@@ -485,6 +502,9 @@ impl Launcher {
         Task::batch([self.refresh(), self.focus()])
     }
     fn open_tool(&mut self, id: &'static str, target: Option<&str>) -> Task<Msg> {
+        self.pin_drag = None;
+        self.pin_hover = None;
+        self.awaiting_index = false;
         self.pictures.reset(id == "ocr");
         self.page = Page::Tool(id);
         self.editing = false;
