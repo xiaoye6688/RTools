@@ -31,6 +31,8 @@ tools! {
     "clipboard" => ("剪贴板历史", "clipboard 剪贴 复制 粘贴"),
     "screenshot" => ("截图", "screenshot 屏幕 截屏"),
     "system-info" => ("系统信息", "system info 电脑 配置"),
+    "ocr" => ("图片转文字", "ocr 识别 截图提取文字"),
+    "image" => ("图片转换", "image jpg jpeg png 图片压缩 尺寸 缩放"),
     "snippets" => ("常用文本", "snippets 文本片段 快捷短语 快捷回复"),
     "emoji" => ("表情符号", "emoji 颜文字 符号"),
     "archive" => ("ZIP 压缩", "zip 压缩 解压 打包 归档"),

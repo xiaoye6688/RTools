@@ -65,8 +65,13 @@ impl Panel {
             }
             calendar.last_today = today;
         }
-        self.timer.observe(Instant::now());
-        Task::none()
+        // Complete through update so the host always consumes the notice, even
+        // if the panel is reopened between the deadline and the next tick.
+        if matches!(self.timer.phase, Phase::Running(end) if end <= Instant::now()) {
+            Task::done(Msg::Tick)
+        } else {
+            Task::none()
+        }
     }
 
     pub fn view(&self) -> Element<'_, Msg> {
@@ -953,6 +958,18 @@ mod tests {
         panel
             .timer
             .update(Msg::Tick, resumed + Duration::from_secs(140));
+        assert!(panel.take_notice().is_none());
+    }
+
+    #[test]
+    fn reopening_at_deadline_delivers_notice_through_update() {
+        let mut panel = Panel::default();
+        panel.timer.phase = Phase::Running(Instant::now());
+        let _ = panel.open("focus");
+        assert!(matches!(panel.timer.phase, Phase::Running(_)));
+        let _ = panel.update(Msg::Tick);
+        assert!(panel.take_notice().is_some());
+        let _ = panel.update(Msg::Tick);
         assert!(panel.take_notice().is_none());
     }
 

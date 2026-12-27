@@ -182,6 +182,10 @@ fn shortcut(press: text_editor::KeyPress) -> Option<text_editor::Binding<Msg>> {
 
 impl Panel {
     pub fn open(&mut self, id: &str) -> Task<Msg> {
+        self.open_in(id, &ztools_store::data_dir())
+    }
+
+    fn open_in(&mut self, id: &str, dir: &Path) -> Task<Msg> {
         self.emoji = id == "emoji";
         self.group = 0;
         self.copied = None;
@@ -190,7 +194,7 @@ impl Panel {
         self.query.clear();
         // Hiding the launcher or opening another tool keeps an unsaved draft.
         if !self.emoji && !self.dirty {
-            self.reload(&ztools_store::data_dir());
+            self.reload(dir);
         }
         let empty = self.library.rows.is_empty();
         operation::focus(if !self.emoji && (empty || self.dirty) {
@@ -1025,10 +1029,10 @@ mod tests {
         let mut panel = Panel::default();
         panel.reload(tmp.path());
         type_body(&mut panel, "正文草稿");
-        let _ = panel.open("emoji");
+        let _ = panel.open_in("emoji", tmp.path());
         assert!(panel.dirty);
         assert_eq!(panel.body.text(), "正文草稿");
-        let _ = panel.open("snippets");
+        let _ = panel.open_in("snippets", tmp.path());
         assert_eq!(panel.library.path, tmp.path().join("snippets.json"));
         change(&mut panel, Msg::Save);
         let file = tmp.path().join("snippets.json");

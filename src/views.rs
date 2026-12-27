@@ -56,6 +56,7 @@ impl Launcher {
             Page::Tool(id) => {
                 let body = match id {
                     "settings" => self.settings(),
+                    "ocr" | "image" => self.pictures.view().map(Msg::Pictures),
                     "calendar" | "focus" => self.productivity.view().map(Msg::Productivity),
                     "archive" => self.archives.view().map(Msg::Archives),
                     "snippets" | "emoji" => self.snippets.view().map(Msg::Snippets),

@@ -106,6 +106,9 @@ impl Launcher {
                 }
             }
             Msg::Drop(path) => {
+                if matches!(self.page, Page::Tool("ocr" | "image")) {
+                    return self.pictures.dropped(path).map(Msg::Pictures);
+                }
                 if self.page == Page::Tool("archive") {
                     return self.archives.dropped(path).map(Msg::Archives);
                 }
@@ -260,6 +263,10 @@ impl Launcher {
                     Msg::Picked,
                 );
             }
+            Msg::Pictures(pictures::Msg::Capture) => {
+                return self.handle(Msg::Toolkit(toolkit::Msg::Capture(true)));
+            }
+            Msg::Pictures(msg) => return self.pictures.update(msg).map(Msg::Pictures),
             Msg::Toolkit(toolkit::Msg::Capture(region)) => {
                 self.begin_capture();
                 return Task::perform(
@@ -283,6 +290,12 @@ impl Launcher {
             }
             Msg::Captured(result) => {
                 self.capturing = false;
+                if matches!(self.page, Page::Tool("ocr" | "image")) {
+                    return Task::batch([
+                        self.show(),
+                        self.pictures.captured(result).map(Msg::Pictures),
+                    ]);
+                }
                 return Task::batch([self.show(), self.tools.captured(result).map(Msg::Toolkit)]);
             }
             Msg::Toolkit(msg) => return self.tools.update(msg).map(Msg::Toolkit),

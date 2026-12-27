@@ -34,6 +34,8 @@ const PAGES: &[&str] = &[
     "archive",
     "calendar",
     "focus",
+    "ocr",
+    "image",
     "dark",
 ];
 impl Run {

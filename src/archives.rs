@@ -10,6 +10,10 @@ use std::{
     fs::{self, File, Metadata},
     io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write},
     path::{Component, Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
@@ -27,7 +31,7 @@ pub struct Panel {
     output: String,
     manual_output: bool,
     confirming: bool,
-    busy: bool,
+    running: Option<Job>,
     result: Option<Result<String, String>>,
 }
 
@@ -53,7 +57,7 @@ impl Panel {
     }
 
     pub fn dropped(&mut self, path: PathBuf) -> Task<Msg> {
-        if self.busy {
+        if self.running.is_some() {
             return Task::none();
         }
         self.confirming = false;
@@ -112,10 +116,14 @@ impl Panel {
     }
 
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
-        if self.busy {
-            if let Msg::Finished(result) = msg {
-                self.busy = false;
-                self.result = Some(result);
+        if let Some(job) = &self.running {
+            match msg {
+                Msg::Finished(result) => {
+                    self.running = None;
+                    self.result = Some(result);
+                }
+                Msg::Cancel => job.cancel(),
+                _ => {}
             }
             return Task::none();
         }
@@ -168,13 +176,14 @@ impl Panel {
                 }
             }
             Msg::Confirm if confirmed => {
-                self.busy = true;
+                let job = Job::default();
+                self.running = Some(job.clone());
                 let inputs = self.sources.clone();
                 let target = PathBuf::from(&self.output);
                 let unpack = self.unpack;
                 return Task::perform(
                     async move {
-                        tokio::task::spawn_blocking(move || run(unpack, &inputs, &target))
+                        tokio::task::spawn_blocking(move || run_job(unpack, &inputs, &target, &job))
                             .await
                             .map_err(|_| "后台任务异常结束".to_owned())?
                             .map_err(|e| format!("未完成，{e}"))
@@ -200,8 +209,8 @@ impl Panel {
 
     pub fn view(&self) -> Element<'_, Msg> {
         let verb = if self.unpack { "解压" } else { "压缩" };
-        if self.busy || self.confirming {
-            let title = if self.busy {
+        if self.running.is_some() || self.confirming {
+            let title = if self.running.is_some() {
                 format!("正在{verb}，请勿退出程序…")
             } else {
                 format!("确认{verb}所选的 {} 项？", self.sources.len())
@@ -222,7 +231,17 @@ impl Panel {
             ]
             .spacing(12)
             .max_width(510);
-            if !self.busy {
+            if let Some(job) = &self.running {
+                if job.cancelled() {
+                    details = details.push(
+                        text("正在停止任务并清理未完成的输出…")
+                            .size(13)
+                            .style(secondary),
+                    );
+                } else {
+                    details = details.push(pill("取消任务", Msg::Cancel));
+                }
+            } else {
                 details = details.push(
                     row![
                         pill("返回修改", Msg::Cancel),
@@ -468,7 +487,26 @@ fn check_path(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn run(unpack: bool, inputs: &[PathBuf], target: &Path) -> io::Result<String> {
+#[derive(Clone, Default)]
+struct Job(Arc<AtomicBool>);
+
+impl Job {
+    fn cancel(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+    fn cancelled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+    fn check(&self) -> io::Result<()> {
+        if self.cancelled() {
+            return Err(io::Error::other("操作已取消"));
+        }
+        Ok(())
+    }
+}
+
+fn run_job(unpack: bool, inputs: &[PathBuf], target: &Path, job: &Job) -> io::Result<String> {
+    job.check()?;
     if inputs.is_empty() || inputs.len() > MAX_INPUTS || (unpack && inputs.len() != 1) {
         return Err(invalid("请选择有效数量的来源文件"));
     }
@@ -492,9 +530,9 @@ fn run(unpack: bool, inputs: &[PathBuf], target: &Path) -> io::Result<String> {
         check_path(input)?;
     }
     let count = if unpack {
-        extract(&inputs[0], target)?
+        extract(&inputs[0], target, job)?
     } else {
-        pack(inputs, parent, target)?
+        pack(inputs, parent, target, job)?
     };
     Ok(format!(
         "已{} {} 项",
@@ -525,8 +563,20 @@ impl Budget {
 
 // Enforce a byte cap while streaming too, even if a source changes during
 // compression or an archive lies about a member's size.
-fn copy_exact(input: impl Read, output: &mut impl Write, expected: u64) -> io::Result<()> {
-    if io::copy(&mut input.take(expected + 1), output)? != expected {
+fn copy_exact(
+    input: impl Read,
+    output: &mut impl Write,
+    expected: u64,
+    job: &Job,
+) -> io::Result<()> {
+    struct Checked<'a, R>(&'a Job, R);
+    impl<R: Read> Read for Checked<'_, R> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.0.check()?;
+            self.1.read(buf)
+        }
+    }
+    if io::copy(&mut Checked(job, input.take(expected + 1)), output)? != expected {
         return Err(invalid("数据长度不符，压缩包已损坏或来源发生变动"));
     }
     Ok(())
@@ -543,7 +593,9 @@ fn collect(
     prefix: &str,
     budget: &mut Budget,
     entries: &mut Vec<Source>,
+    job: &Job,
 ) -> io::Result<()> {
+    job.check()?;
     let part = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -560,24 +612,25 @@ fn collect(
     if meta.is_dir() {
         let child_prefix = format!("{name}/");
         for child in fs::read_dir(path)? {
-            collect(&child?.path(), &child_prefix, budget, entries)?;
+            collect(&child?.path(), &child_prefix, budget, entries, job)?;
         }
     }
     Ok(())
 }
 
-fn pack(inputs: &[PathBuf], parent: &Path, target: &Path) -> io::Result<usize> {
+fn pack(inputs: &[PathBuf], parent: &Path, target: &Path, job: &Job) -> io::Result<usize> {
     let mut entries = Vec::new();
     let mut budget = Budget::default();
     // Enumerate before creating any scratch files, including when the selected
     // output path happens to be inside an input directory.
     for path in inputs {
-        collect(path, "", &mut budget, &mut entries)?;
+        collect(path, "", &mut budget, &mut entries, job)?;
     }
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     let mut writer = ZipWriter::new(BufWriter::new(temp.as_file_mut()));
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     for entry in &entries {
+        job.check()?;
         if let Some(size) = entry.size {
             check_path(&entry.path)?;
             let input = File::open(&entry.path)?;
@@ -585,13 +638,14 @@ fn pack(inputs: &[PathBuf], parent: &Path, target: &Path) -> io::Result<usize> {
                 return Err(invalid("来源已发生变动"));
             }
             writer.start_file(&entry.name, options)?;
-            copy_exact(input, &mut writer, size)?;
+            copy_exact(input, &mut writer, size, job)?;
         } else {
             writer.add_directory(format!("{}/", entry.name), options)?;
         }
     }
     writer.finish()?.flush()?;
     temp.as_file().sync_all()?;
+    job.check()?;
     temp.persist_noclobber(target).map_err(|e| e.error)?;
     Ok(entries.len())
 }
@@ -650,6 +704,9 @@ impl OutputTree {
         })
     }
     fn add(&mut self, name: &str, directory: bool) -> io::Result<Option<File>> {
+        if !ordinary(&self.root)?.is_dir() {
+            return Err(invalid("目标目录已发生变动"));
+        }
         let mut at = self.root.clone();
         let mut parts = name.split('/').peekable();
         while let Some(part) = parts.next() {
@@ -686,7 +743,7 @@ impl Drop for OutputTree {
     }
 }
 
-fn extract(source: &Path, target: &Path) -> io::Result<usize> {
+fn extract(source: &Path, target: &Path, job: &Job) -> io::Result<usize> {
     if !is_zip(source) || !ordinary(source)?.is_file() {
         return Err(invalid("请选择一个 .zip 文件"));
     }
@@ -702,6 +759,7 @@ fn extract(source: &Path, target: &Path) -> io::Result<usize> {
     let mut budget = Budget::default();
     let mut entries = Vec::with_capacity(count);
     for i in 0..count {
+        job.check()?;
         let entry = archive.by_index_data(i)?;
         let raw = entry.name()?;
         let mode = entry.unix_mode().unwrap_or_default() & 0o170000;
@@ -729,12 +787,14 @@ fn extract(source: &Path, target: &Path) -> io::Result<usize> {
 
     let mut tree = OutputTree::new(target)?;
     for (i, (name, directory, size)) in entries.iter().enumerate() {
+        job.check()?;
         if let Some(file) = tree.add(name, *directory)? {
             let mut output = BufWriter::new(file);
-            copy_exact(archive.by_index(i)?, &mut output, *size)?;
+            copy_exact(archive.by_index(i)?, &mut output, *size, job)?;
             output.flush()?;
         }
     }
+    job.check()?;
     tree.paths.clear();
     Ok(count)
 }
@@ -743,6 +803,10 @@ fn extract(source: &Path, target: &Path) -> io::Result<usize> {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    fn run(unpack: bool, inputs: &[PathBuf], target: &Path) -> io::Result<String> {
+        run_job(unpack, inputs, target, &Job::default())
+    }
 
     fn sandbox() -> (tempfile::TempDir, PathBuf) {
         let temp = tempfile::tempdir().unwrap();
@@ -890,8 +954,9 @@ mod tests {
             count.reserve(&format!("entry-{i}"), 0).unwrap();
         }
         assert!(count.reserve("extra", 0).is_err());
-        assert!(copy_exact(&b"large"[..], &mut io::sink(), 3).is_err());
-        assert!(copy_exact(&b"small"[..], &mut io::sink(), 8).is_err());
+        let job = Job::default();
+        assert!(copy_exact(&b"large"[..], &mut io::sink(), 3, &job).is_err());
+        assert!(copy_exact(&b"small"[..], &mut io::sink(), 8, &job).is_err());
     }
 
     #[test]
@@ -901,15 +966,34 @@ mod tests {
         fs::write(&input, "hello").unwrap();
         let mut panel = Panel::default();
         let _ = panel.dropped(input);
-        assert!(!panel.busy && !panel.confirming);
+        assert!(panel.running.is_none() && !panel.confirming);
         let _ = panel.update(Msg::Confirm);
-        assert!(!panel.busy);
+        assert!(panel.running.is_none());
         let _ = panel.update(Msg::Review);
         assert!(panel.confirming);
         let _ = panel.dropped(root.join("late.txt"));
         assert!(!panel.confirming);
         let _ = panel.update(Msg::Confirm);
-        assert!(!panel.busy);
+        assert!(panel.running.is_none());
         assert!(!root.join("sample.zip").exists());
+    }
+
+    #[test]
+    fn cancel_interrupts_transfer_and_cleanup_preserves_unrelated_files() {
+        let (_tmp, root) = sandbox();
+        let target = root.join("out");
+        let job = Job::default();
+        let mut tree = OutputTree::new(&target).unwrap();
+        let mut file = tree.add("generated/data.txt", false).unwrap().unwrap();
+        fs::write(target.join("unrelated.txt"), "untouched").unwrap();
+        job.clone().cancel();
+        assert!(copy_exact(&b"data"[..], &mut file, 4, &job).is_err());
+        drop(file);
+        drop(tree);
+        assert!(!target.join("generated").exists());
+        assert_eq!(
+            fs::read_to_string(target.join("unrelated.txt")).unwrap(),
+            "untouched"
+        );
     }
 }

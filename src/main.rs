@@ -6,6 +6,7 @@ mod library;
 mod links;
 mod monitor;
 mod organizer;
+mod pictures;
 #[cfg_attr(not(feature = "legacy-js"), path = "native_plugins.rs")]
 mod plugins;
 mod productivity;
@@ -150,12 +151,14 @@ enum Msg {
     Monitor(monitor::Msg),
     Snippets(snippets::Msg),
     Productivity(productivity::Msg),
+    Pictures(pictures::Msg),
     Captured(Result<Vec<u8>, String>),
     Picked(Result<String, String>),
     Smoke(smoke::Step),
 }
 
 struct Launcher {
+    pictures: pictures::Panel,
     productivity: productivity::Panel,
     archives: archives::Panel,
     monitor: monitor::Panel,
@@ -272,6 +275,7 @@ impl Launcher {
         let history = state.settings.clipboard.then(new_history);
         let (icon_queue, icons) = icon_workers();
         let mut app = Self {
+            pictures: Default::default(),
             productivity: Default::default(),
             archives: Default::default(),
             monitor: Default::default(),
@@ -389,6 +393,7 @@ impl Launcher {
         self.focus()
     }
     fn hide(&mut self) {
+        self.pictures.reset(false);
         self.flush();
         self.tools.close();
         self.visible = false;
@@ -465,6 +470,7 @@ impl Launcher {
         Task::none()
     }
     fn navigate(&mut self, page: Page) -> Task<Msg> {
+        self.pictures.reset(false);
         self.flush();
         self.tools.close();
         self.page = page;
@@ -479,6 +485,7 @@ impl Launcher {
         Task::batch([self.refresh(), self.focus()])
     }
     fn open_tool(&mut self, id: &'static str, target: Option<&str>) -> Task<Msg> {
+        self.pictures.reset(id == "ocr");
         self.page = Page::Tool(id);
         self.editing = false;
         self.notice = None;
@@ -486,7 +493,7 @@ impl Launcher {
         let work = match id {
             "memo" | "todo" => self.notes.open(id, &self.state).map(Msg::Organizer),
             "plugins" => self.plugin.open(target).map(Msg::Plugins),
-            "settings" => Task::none(),
+            "settings" | "ocr" | "image" => Task::none(),
             "calendar" | "focus" => self.productivity.open(id).map(Msg::Productivity),
             "clipboard" => self.clips.open().map(Msg::History),
             "archive" => self.archives.open().map(Msg::Archives),

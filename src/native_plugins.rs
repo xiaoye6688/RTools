@@ -18,6 +18,7 @@ const INPUT: &str = "wasm-input";
 const FILTER: &str = "wasm-filter";
 const SAMPLE: &str = "ascii-uppercase";
 const LIMIT: usize = 64 * 1024;
+const BATCH: usize = 40;
 
 fn root() -> PathBuf {
     ztools_store::data_dir().join("wasm-plugins")
@@ -85,6 +86,7 @@ fn install_sample(path: &Path) -> Result<(), String> {
 #[derive(Debug, Clone)]
 pub enum Msg {
     Filter(String),
+    More,
     Select(Option<String>),
     Folder,
     FolderOpened(Result<(), String>),
@@ -142,6 +144,7 @@ pub struct Panel {
     local: Vec<Installed>,
     active: Option<usize>,
     filter: String,
+    shown: usize,
     input: text_editor::Content,
     output: Option<String>,
     notice: Option<String>,
@@ -163,6 +166,7 @@ impl Panel {
             local: installed(plugins),
             active: None,
             filter: String::new(),
+            shown: BATCH,
             input: text_editor::Content::new(),
             output: None,
             notice: None,
@@ -187,6 +191,7 @@ impl Panel {
 
     pub fn open(&mut self, id: Option<&str>) -> Task<Msg> {
         self.filter.clear();
+        self.shown = BATCH;
         self.select(id)
     }
 
@@ -212,7 +217,11 @@ impl Panel {
 
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
-            Msg::Filter(s) => self.filter = s,
+            Msg::Filter(s) => {
+                self.filter = s;
+                self.shown = BATCH;
+            }
+            Msg::More => self.shown = self.shown.saturating_add(BATCH),
             Msg::Select(id) => return self.select(id.as_deref()),
             Msg::Folder => {
                 return worker(
@@ -259,7 +268,15 @@ impl Panel {
                         // Resolve by target instead of keeping a list index across refreshes.
                         let id = self.active_item().map(|item| item.target.clone());
                         self.local = installed(plugins);
-                        self.filter.clear();
+                        // A user can enter a plugin from a pinned shortcut while the
+                        // list refresh is still in flight. Do not discard their edits.
+                        if let Some(target) = &id
+                            && let Some(index) =
+                                self.local.iter().position(|p| &p.item.target == target)
+                        {
+                            self.active = Some(index);
+                            return Task::none();
+                        }
                         return self.select(id.as_deref());
                     }
                 }
@@ -330,6 +347,20 @@ impl Panel {
     }
 
     fn catalog(&self) -> Element<'_, Msg> {
+        let query = self.filter.trim().to_lowercase();
+        let mut matches = self
+            .local
+            .iter()
+            .filter(|p| {
+                query.is_empty()
+                    || p.item.name.to_lowercase().contains(&query)
+                    || p.description.to_lowercase().contains(&query)
+                    || p.item.target.contains(&query)
+            })
+            .peekable();
+        let first = matches
+            .peek()
+            .map(|p| Msg::Select(Some(p.item.target.clone())));
         let top = row![
             text(format!("本地插件  {}", self.local.len()))
                 .size(15)
@@ -338,6 +369,7 @@ impl Panel {
             text_input("搜索名称或描述", &self.filter)
                 .id(FILTER)
                 .on_input(Msg::Filter)
+                .on_submit_maybe(first.clone())
                 .style(style::search)
                 .padding(7)
                 .size(14)
@@ -357,20 +389,8 @@ impl Panel {
         ]
         .align_y(Center)
         .spacing(8);
-        let query = self.filter.trim().to_lowercase();
         let mut list = column![].spacing(3);
-        let mut matches = 0;
-        for p in self
-            .local
-            .iter()
-            .filter(|p| {
-                p.item.name.to_lowercase().contains(&query)
-                    || p.description.to_lowercase().contains(&query)
-                    || p.item.target.contains(&query)
-            })
-            .take(100)
-        {
-            matches += 1;
+        for p in matches.by_ref().take(self.shown) {
             let label = if p.description.is_empty() {
                 &p.item.target
             } else {
@@ -394,7 +414,10 @@ impl Panel {
                 .on_press(Msg::Select(Some(p.item.target.clone()))),
             );
         }
-        let main: Element<Msg> = if matches == 0 {
+        if matches.next().is_some() {
+            list = list.push(pill("加载更多", Msg::More));
+        }
+        let main: Element<Msg> = if first.is_none() {
             let empty = self.local.is_empty();
             container(
                 column![
@@ -564,6 +587,38 @@ mod tests {
         let _ = panel.open(Some("wasm:missing"));
         assert!(panel.active_item().is_none());
         assert!(panel.notice.is_some());
+    }
+
+    #[test]
+    fn refreshing_catalog_preserves_user_text_and_remaps_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        install_sample(dir.path()).unwrap();
+        let mut plugins = ztools_wasm::discover(dir.path());
+        let mut panel = Panel::new(plugins.clone());
+        let _ = panel.open(Some("wasm:ascii-uppercase"));
+        panel.input = text_editor::Content::with_text("中文\ninput");
+        let mut other = plugins[0].clone();
+        other.id = "a".to_owned();
+        plugins.insert(0, other);
+        let _ = panel.update(Msg::Catalog(Ok(plugins)));
+        assert_eq!(panel.active_item().unwrap().target, "wasm:ascii-uppercase");
+        assert_eq!(panel.input.text(), "中文\ninput");
+    }
+
+    #[test]
+    fn installation_requires_confirmation_and_running_checks_the_byte_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        install_sample(dir.path()).unwrap();
+        let mut panel = Panel::new(ztools_wasm::discover(dir.path()));
+        let _ = panel.update(Msg::Confirm(true));
+        let _ = panel.update(Msg::Confirm(false));
+        let _ = panel.update(Msg::Install);
+        assert!(!panel.refreshing);
+        let _ = panel.open(Some("wasm:ascii-uppercase"));
+        panel.input = text_editor::Content::with_text(&"文".repeat(LIMIT / 3 + 1));
+        let _ = panel.update(Msg::Run);
+        assert!(!panel.running);
+        assert!(panel.notice.unwrap().contains("64 KiB"));
     }
 
     #[test]
