@@ -6,8 +6,9 @@ use std::fs::{self, Metadata};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock, Weak};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+const REFRESH_INTERVAL: Duration = Duration::from_secs(60);
 const PAGE_SIZE: usize = 512;
 const MAX_ITEMS: usize = 150_000;
 
@@ -40,6 +41,7 @@ struct Snapshot {
     pages: Vec<Arc<[Entry]>>,
     count: usize,
     truncated: bool,
+    refresh_at: Option<Instant>,
 }
 
 #[derive(Debug)]
@@ -118,6 +120,8 @@ impl FileIndex {
 
     /// The highest-scoring matches first. Ties favor folders, then newer items,
     /// then lexical pathname order, independent of filesystem enumeration order.
+    /// A search after one minute triggers a background refresh. Idle indexes
+    /// never poll the filesystem and the previous results remain available.
     pub fn search(&self, query: &str, limit: usize) -> Vec<PathBuf> {
         if limit == 0 {
             return Vec::new();
@@ -125,7 +129,11 @@ impl FileIndex {
         let Some(filter) = Filter::parse(query, seconds(SystemTime::now())) else {
             return Vec::new();
         };
+        let scanning = self.is_scanning();
         let snapshot = self.0.snapshot();
+        if !scanning && snapshot.refresh_at.is_none_or(|due| Instant::now() >= due) {
+            self.refresh();
+        }
         // Only keep the top matches, not a second copy of the index.
         let mut heap = BinaryHeap::new();
         for page in &snapshot.pages {
@@ -232,6 +240,7 @@ impl Scan {
             snapshot.pages.push(page.into());
         }
         if let Some(state) = self.0.upgrade() {
+            snapshot.refresh_at = Some(Instant::now() + REFRESH_INTERVAL);
             state.publish(&snapshot);
         }
     }
@@ -319,4 +328,34 @@ fn valid_roots(mut roots: Vec<PathBuf>) -> Vec<PathBuf> {
         accepted.push(root);
     }
     accepted
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_refreshes_expired_snapshots_only() {
+        let index = FileIndex(Arc::new(Shared {
+            roots: Vec::new(),
+            current: RwLock::default(),
+            scanning: AtomicBool::new(false),
+        }));
+        let expired = Instant::now();
+        index.0.publish(&Snapshot {
+            refresh_at: Some(expired),
+            ..Snapshot::default()
+        });
+        index.search("test", 1);
+        let timeout = Instant::now() + Duration::from_secs(5);
+        while index.is_scanning() {
+            assert!(Instant::now() < timeout, "refresh failed to finish");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let fresh = index.0.snapshot();
+        assert!(fresh.refresh_at.is_some_and(|due| due > expired));
+        index.search("test", 1);
+        assert!(!index.is_scanning());
+        assert!(Arc::ptr_eq(&fresh, &index.0.snapshot()));
+    }
 }

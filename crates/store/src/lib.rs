@@ -1,0 +1,262 @@
+//! Local data for the native launcher. The old Electron profile is never opened for writing.
+
+use serde::{Deserialize, Serialize};
+use std::{
+    borrow::Cow,
+    collections::HashSet,
+    env, fs,
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+};
+use tempfile::NamedTempFile;
+
+mod legacy;
+
+/// The launcher can show a subset; older entries are retained for the expanded view.
+pub const MAX_RECENT: usize = 100;
+const MAX_BYTES: u64 = 32 * 1024 * 1024;
+const STATE: &str = "state.json";
+const LAST_GOOD: &str = "state.previous.json";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Item {
+    pub name: String,
+    pub target: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Note {
+    pub title: String,
+    pub body: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Todo {
+    pub title: String,
+    pub done: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub double_alt: bool,
+    pub theme: String,
+    pub file_search: bool,
+    pub clipboard: bool,
+    pub launch_at_login: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            double_alt: true,
+            theme: "system".into(),
+            file_search: true,
+            clipboard: false,
+            launch_at_login: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct State {
+    pub pins: Vec<Item>,
+    pub recent: Vec<Item>,
+    pub notes: Vec<Note>,
+    pub todos: Vec<Todo>,
+    pub settings: Settings,
+}
+
+/// Compare lexical paths without resolving symlinks or touching the disk.
+/// Keep plugin IDs case-sensitive on every platform.
+fn target_key(target: &str) -> Cow<'_, str> {
+    if cfg!(windows) && target.starts_with("shell:") {
+        return Cow::Owned(target.to_ascii_lowercase());
+    }
+    let path = Path::new(target);
+    if !path.is_absolute() {
+        return Cow::Borrowed(target);
+    }
+    let normalized = path.components().collect::<PathBuf>();
+    let path = normalized.to_string_lossy();
+    Cow::Owned(if cfg!(windows) {
+        path.to_lowercase()
+    } else {
+        path.into_owned()
+    })
+}
+
+impl State {
+    pub fn record(&mut self, item: Item) {
+        if item.target.trim().is_empty() {
+            return;
+        }
+        let key = target_key(&item.target);
+        self.recent.retain(|other| target_key(&other.target) != key);
+        self.recent.insert(0, item);
+        self.recent.truncate(MAX_RECENT);
+    }
+
+    pub fn is_pinned(&self, target: &str) -> bool {
+        let key = target_key(target);
+        self.pins.iter().any(|item| target_key(&item.target) == key)
+    }
+
+    pub fn toggle_pin(&mut self, item: Item) {
+        let key = target_key(&item.target);
+        let len = self.pins.len();
+        self.pins.retain(|other| target_key(&other.target) != key);
+        if self.pins.len() == len && !item.target.trim().is_empty() {
+            self.pins.push(item);
+        }
+    }
+
+    /// Both indices refer to positions in the complete, unfiltered grid.
+    pub fn move_pin(&mut self, from: usize, to: usize) -> bool {
+        if from == to || from >= self.pins.len() || to >= self.pins.len() {
+            return false;
+        }
+        let pin = self.pins.remove(from);
+        self.pins.insert(to, pin);
+        true
+    }
+
+    fn normalize(&mut self) {
+        for items in [&mut self.pins, &mut self.recent] {
+            let mut seen = HashSet::new();
+            items.retain(|item| {
+                !item.target.trim().is_empty() && seen.insert(target_key(&item.target).into_owned())
+            });
+        }
+        self.recent.truncate(MAX_RECENT);
+        if !matches!(self.settings.theme.as_str(), "light" | "dark" | "system") {
+            self.settings.theme = "system".into();
+        }
+    }
+}
+
+fn custom_dir() -> Option<PathBuf> {
+    env::var_os("ZTOOLS_RUST_DATA_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
+fn app_data_root() -> PathBuf {
+    #[cfg(windows)]
+    if let Some(root) = env::var_os("APPDATA").filter(|v| !v.is_empty()) {
+        return PathBuf::from(root);
+    }
+    let home = env::home_dir().unwrap_or_else(env::temp_dir);
+    #[cfg(windows)]
+    return home.join("AppData/Roaming");
+    #[cfg(target_os = "macos")]
+    return home.join("Library/Application Support");
+    #[cfg(not(any(windows, target_os = "macos")))]
+    env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".local/share"))
+}
+
+pub fn data_dir() -> PathBuf {
+    custom_dir().unwrap_or_else(|| app_data_root().join("ZTools-Rust"))
+}
+
+pub fn load() -> State {
+    match custom_dir() {
+        Some(dir) => load_from(&dir, None),
+        None => {
+            let root = app_data_root();
+            load_from(&root.join("ZTools-Rust"), Some(&root.join("ZTools")))
+        }
+    }
+}
+
+pub fn save(state: &State) -> Result<(), String> {
+    save_to(&data_dir(), state).map_err(|err| format!("保存 ZTools 设置和数据失败：{err}"))
+}
+
+fn read_bounded(file: &Path) -> io::Result<Vec<u8>> {
+    let mut buf = Vec::new();
+    fs::File::open(file)?
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut buf)?;
+    if buf.len() as u64 > MAX_BYTES {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "数据文件过大"));
+    }
+    Ok(buf)
+}
+
+fn load_from(dir: &Path, legacy_root: Option<&Path>) -> State {
+    let path = dir.join(STATE);
+    let previous = dir.join(LAST_GOOD);
+    for file in [&path, &previous] {
+        if let Ok(bytes) = read_bounded(file)
+            && let Ok(mut state) = serde_json::from_slice::<State>(&bytes)
+        {
+            state.normalize();
+            return state;
+        }
+    }
+
+    // A damaged or temporarily inaccessible profile must not re-import deleted legacy items.
+    if matches!(path.try_exists(), Ok(false))
+        && matches!(previous.try_exists(), Ok(false))
+        && let Some(root) = legacy_root.filter(|root| root.is_dir())
+    {
+        let state = legacy::import(root);
+        if let Err(err) = save_to(dir, &state) {
+            eprintln!("首次保存 ZTools 数据失败：{err}");
+        }
+        return state;
+    }
+    State::default()
+}
+
+fn save_to(dir: &Path, state: &State) -> io::Result<()> {
+    let bytes = serde_json::to_vec_pretty(state)?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "数据超出容量上限，原文件已保留",
+        ));
+    }
+    fs::create_dir_all(dir)?;
+    let target = dir.join(STATE);
+    match read_bounded(&target) {
+        Ok(old) if old == bytes => return Ok(()),
+        Ok(old) if serde_json::from_slice::<State>(&old).is_ok() => {
+            write_atomic(&dir.join(LAST_GOOD), &old)?;
+        }
+        Ok(old) => {
+            // Preserve damaged bytes and keep the recovery snapshot intact before any replacement.
+            let mut backup = tempfile::Builder::new()
+                .prefix("state.corrupt.")
+                .suffix(".json")
+                .tempfile_in(dir)?;
+            backup.write_all(&old)?;
+            backup.as_file().sync_all()?;
+            backup.keep().map_err(|err| err.error)?;
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => return Err(err),
+    }
+    write_atomic(&target, &bytes)
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| io::Error::other("数据目录无效"))?;
+    let mut file = NamedTempFile::new_in(dir)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist(path).map_err(|err| err.error)?;
+    #[cfg(unix)]
+    fs::File::open(dir)?.sync_all()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;
