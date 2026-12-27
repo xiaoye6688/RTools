@@ -1,0 +1,25 @@
+[package]
+name = "ztools-rust"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[dependencies]
+ztools-builtin = { path = "crates/builtin" }
+iced = { version = "0.14.0", default-features = false, features = ["tiny-skia", "crisp", "tokio", "advanced-shaping", "image-without-codecs", "svg", "x11"] }
+image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg"] }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+incremental = true
+
+[profile.release]
+opt-level = 2
+strip = "symbols"
+codegen-units = 16

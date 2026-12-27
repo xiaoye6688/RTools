@@ -1,0 +1,13 @@
+/target/
+/dist/
+**/target/
+**/Cargo.lock
+!/Cargo.lock
+/.serena/
+/.codegraph/
+*.log
+*.pdb
+*.local
+*.bak
+.env
+.DS_Store
