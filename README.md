@@ -1,7 +1,96 @@
 # ZTools Rust
 
-在独立的 `rust-native` 分支中使用 Rust 重写 ZTools，保留 Windows 和 macOS 的桌面工作流。主窗口使用 Iced 绘制，宿主无需安装 Node.js、Electron 或 WebView。这个分支正在开发中。
+一个中文桌面启动器，使用 Rust、Iced 和系统原生接口实现。默认构建不含 JavaScript 引擎，运行时不需要 Node.js、Electron、浏览器内核或 WebView。界面、搜索、存储、内置工具和插件宿主独立于原仓库的前端与客户端。
+
+本分支针对 Windows 开发。macOS 提供 AppKit、Vision 和菜单栏适配，已做编译检查，尚未完成 Mac 真机验收。目前不提供 Linux 桌面版。
+
+## 选择构建
+
+| 构建 | 插件支持 | 启动命令 |
+| --- | --- | --- |
+| 默认原生版 | 内置 Rust 工具、WASM 文本插件 | `cargo run --locked --release -p ztools-rust` |
+| 旧插件兼容版 | 在原生版基础上加入部分 V2 声明式插件与市场 | `cargo run --locked --release -p ztools-rust --features legacy-js` |
+
+两个构建共用同一套设置、用户目录和单实例锁。切换时先从托盘退出当前版本。Windows 免安装 ZIP 解压后运行 `ztools-rust.exe`，安装向导默认使用当前用户的独立目录。旧版 ZTools 仍可单独运行，同时运行可能导致唤起热键冲突。
+
+## 从这里开始
+
+1. 在 Windows 双击 Alt 唤起。关闭此偏好后可用 Ctrl + 空格。macOS 可用 Option + 空格，双击 Option 需要输入监控权限。也可以点击托盘或菜单栏图标。
+2. 窗口跟随鼠标所在显示器，在工作区靠上约四分之一处出现。直接输入应用名、拼音首字母或算式。方向键选择，回车打开，点击窗口外隐藏。工具页按 Esc 返回，首页按 Esc 隐藏。
+3. 右键图标或按 Ctrl + P 固定或取消固定。拖动固定图标调整顺序，展开后可以跨行排序。按 Ctrl + 1 到 9 直接打开前九项。拖入本地文件或文件夹可固定路径。
+4. 点击「工作台」切换最近使用、已固定、本地应用、系统工具、内置工具和我的插件。滚轮、Page Up 和 Page Down 可翻页。按 Ctrl + 逗号打开设置。Mac 上相应组合键使用 Command。
+
+### 搜索示例
+
+| 输入 | 作用 |
+| --- | --- |
+| `jsq` | 搜索计算器等拼音匹配项 |
+| `(2+3)*6` | 显示计算结果，按回车复制 |
+| `ext:pdf`、`type:folder`、`size:>1mb` | 在桌面、文档、下载的本地文件名与属性索引中筛选 |
+| 本地完整路径 | 由系统打开文件或目录。选中本地路径后按 Ctrl + O 定位 |
+| `https://example.org` | 手动确认打开默认浏览器 |
+| `? Rust`、`bd Rust`、`g Rust`、`gh Rust` | 分别使用必应、百度、Google、GitHub 搜索 |
+
+网页查询只在选择打开后交给系统浏览器。不会自动发送联想请求，也不会保存到最近使用。手动固定时会保存完整地址。
+
+## 内置工具
+
+- 计算器、单位和进制换算、人民币大写、便签、待办事项、日历与日程、专注计时、常用文本、表情符号。
+- 二维码生成、取色、文本和文件对比、JSON 格式化和数据模型生成、时间戳、编码与摘要。详见[工具说明](crates/tools/README.md)。
+- 剪贴板历史、区域和全屏截图、图片转文字、PNG/JPEG 转换和缩放、ZIP 压缩和解压、系统信息、进程与资源、插件中心和设置。
+
+OCR 使用本机语言模型。图片输入上限为 32 MiB 和 3200 万像素。导出图片不覆盖已有文件。ZIP 只处理普通单卷包，最多 4096 项和 256 MiB 解压后内容，不支持加密、分卷、ZIP64 和链接。专注计时在窗口隐藏时继续，退出进程后停止。
+
+## 插件和迁移范围
+
+- **默认版**可在「插件中心」手动添加本地大写转换示例。WASM 模块采用[文本 ABI](crates/wasm/README.md)，无宿主导入，限制内存、指令预算和输入输出大小。
+- **兼容版**使用 Rust 编写的 Boa 在独立子进程中解释旧脚本与 JavaScript 适配层。支持部分列表、详情、表单、动作、复制建议与隔离存储。仅运行可信插件。详见[兼容接口和限制](crates/plugins/README.md)及[市场安装规则](crates/market/README.md)。
+- 原项目九个内置插件均有原生实现。第三方插件依赖的 Node 模块、Electron API、任意网页视图、原生扩展和完整 React 生命周期尚未支持。市场预检通过不保证可运行。
+- 当前版本覆盖日常启动器和上述本地工具。原项目的账户与云同步、自动更新、浏览器资料读取、语音输入、录屏、完整 Office/PDF 管线、Docker、SSH、系统配置管理和部分高级插件权限尚未移植。请保留原安装和数据以便回退。
+
+## 数据与隐私
+
+默认数据目录为 Windows 的 `%APPDATA%\ZTools-Rust` 或 Mac 的 `~/Library/Application Support/ZTools-Rust`。首次启动只读导入能识别的旧配置、固定项、最近记录、便签正文和待办状态，不改写原目录。便签、日程、常用文本等为本地明文，请勿用来保存密码。
+
+开机自启和剪贴板历史默认关闭。开启后 Windows 使用当前用户的 DPAPI 保存历史，Mac 只在内存中保留。关闭监听不会清除 Windows 上的旧历史。过滤机制不能排除所有敏感内容。详见[数据导入与恢复](crates/store/README.md)及[剪贴板说明](crates/clipboard/README.md)。
+
+## 构建与验证
+
+使用支持 Rust 2024 的稳定工具链、Windows MSVC 构建工具和 Windows SDK。Windows 安装包另需 PowerShell 7 和 NSIS 3。详见[打包步骤](packaging/windows/README.md)。
+
+```powershell
+# 默认构建和兼容构建使用同一个 Cargo.lock。
+cargo build --locked --release -p ztools-rust
+cargo build --locked --release -p ztools-rust --features legacy-js
+
+# 工作区覆盖各个库。再单独运行带旧版插件界面的主程序测试。
+cargo test --locked --workspace
+cargo test --locked -p ztools-rust --all-features
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+```
+
+### 运行隔离测试
+
+退出正在运行的 Rust 版后，在仓库根目录执行。手动验证程序只使用构建目录中的模拟固定项。自动渲染检查只捕获启动器自身的窗口画面，不抓取桌面。应用搜索仍会枚举本机已安装程序，截图不要上传到公共仓库。
+
+```powershell
+# 手动测试焦点、点击窗口外部、输入和固定项拖动。
+cargo build --locked -p ztools-rust
+cargo run --locked -p ztools-rust --example isolated
+# 在第二个终端中运行空白窗口，用来验证失焦。
+cargo run --locked -p ztools-rust --example focus_target
+```
+
+```powershell
+# 使用全新目录运行窗口自检。只在当前脚本进程中设置测试环境变量。
+$env:ZTOOLS_NO_HOTKEYS = '1'
+$env:ZTOOLS_RUST_DATA_DIR = Join-Path $env:TEMP ("ZTools-check-" + [guid]::NewGuid())
+cargo run --locked -p ztools-rust -- --smoke-test
+Get-Content (Join-Path $env:ZTOOLS_RUST_DATA_DIR 'smoke.txt')
+```
 
 ## 来源与授权
 
-基于 [xiaoye6688/ZTools 的 943d2be](https://github.com/xiaoye6688/ZTools/tree/943d2be6ce55110f44974afd87f0e27802782126)。项目标识及九个内置工具图标来自原项目的 `assets`、`electron-client/resources/app` 和 `frontend/public/bundled-plugins`。沿用 GNU GPL 第三版许可证，见 [LICENSE](LICENSE)。
+独立分支 `rust-native` 基于 [xiaoye6688/ZTools 的 943d2be](https://github.com/xiaoye6688/ZTools/tree/943d2be6ce55110f44974afd87f0e27802782126) 重新实现。项目标识和九个内置工具图标来自原项目的 `assets`、`electron-client/resources/app` 和 `frontend/public/bundled-plugins`。沿用 GNU GPL 第三版许可证，见 [LICENSE](LICENSE)。

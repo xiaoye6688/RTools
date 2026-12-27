@@ -27,7 +27,7 @@ $version = $Matches[1]
 if (-not $SkipBuild) {
     Push-Location -LiteralPath $root
     try {
-        $features = if ($LegacyJs) { @('--features','legacy-js') } else { @('--no-default-features') }
+        [string[]] $features = if ($LegacyJs) { @('--features','legacy-js') } else { @('--no-default-features') }
         cargo build --locked --release --package ztools-rust --target-dir $target @features
         if ($LASTEXITCODE -ne 0) { throw "Cargo 构建失败，退出码 $LASTEXITCODE" }
     } finally { Pop-Location }
