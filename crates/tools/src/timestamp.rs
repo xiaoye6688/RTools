@@ -25,7 +25,9 @@ fn supported(year: i32) -> Result<(), String> {
 }
 
 fn parse_date(input: &str) -> Result<DateTime<Utc>, String> {
-    if let Ok(date) = DateTime::parse_from_rfc3339(input) {
+    if let Ok(date) =
+        DateTime::parse_from_rfc3339(input).or_else(|_| DateTime::parse_from_str(input, DISPLAY))
+    {
         return Ok(date.to_utc());
     }
     let text = input.replace('/', "-").replace('T', " ");
@@ -254,6 +256,9 @@ mod tests {
     fn epoch_and_offsets() {
         assert_eq!(run("1970-01-01T08:00:00+08:00", "", 3).unwrap(), "0");
         assert_eq!(run("1969-12-31T23:59:59.999Z", "", 4).unwrap(), "-1");
+        let local = run("1704067200123", "", 2).unwrap();
+        assert_eq!(run(&local, "", 4).unwrap(), "1704067200123");
+        assert_eq!(run("1970-01-01 08:00:00.000 +08:00", "", 3).unwrap(), "0");
         assert_eq!(
             run("1704067200", "", 1).unwrap(),
             run("1704067200000", "", 2).unwrap()

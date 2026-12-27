@@ -209,7 +209,7 @@ impl Library {
         for item in state.pins.iter().chain(&state.recent) {
             push(item, &SearchKey::new(&item.name, ""));
         }
-        ranked.sort_by(|a, b| b.0.cmp(&a.0));
+        ranked.sort_by_key(|v| std::cmp::Reverse(v.0));
         // A Store shortcut and the corresponding Windows utility frequently
         // have the same name. Keep the most relevant one, retaining distinct
         // native tools, installed plugins and user-pinned targets.

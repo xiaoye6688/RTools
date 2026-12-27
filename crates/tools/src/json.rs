@@ -28,15 +28,23 @@ pub(crate) fn run(input: &str, mode: usize) -> Result<String, String> {
     if mode >= 7 && source.len() > 128 * 1024 {
         return Err("生成数据模型的 JSON 样本请控制在 128 KiB 以内".into());
     }
-    // Validate with the normal recursion bound. Never emit a reserialized object map,
-    // which may discard duplicate keys, change key order or round large numbers.
+    // These operations need only the JSON grammar. IgnoredAny skips allocating an
+    // object model, including serde_json's special treatment of private number keys.
+    // Keep original number spellings, duplicate keys, escapes and field order.
+    if mode <= 2 {
+        serde_json::from_str::<serde::de::IgnoredAny>(source).map_err(error)?;
+        return if mode == 2 {
+            Ok("JSON 格式正确".into())
+        } else {
+            format_validated(source, mode == 0)
+        };
+    }
+    // Structural tools need a bounded tree; do not silently collapse repeated keys.
     let mut root = serde_json::from_str::<Value>(source).map_err(error)?;
-    if mode >= 5 && key_count(source) != object_members(&root) {
+    if key_count(source) != object_members(&root) {
         return Err("对象含有重复键，请先消除重复后再执行此操作".into());
     }
     match mode {
-        0 | 1 => format_validated(source, mode == 0),
-        2 => Ok("JSON 格式正确".into()),
         5 => {
             root.sort_all_objects();
             format_validated(&serde_json::to_string(&root).map_err(error)?, true)
@@ -176,6 +184,9 @@ mod tests {
 
     #[test]
     fn preserves_lexemes() {
+        let key = r#"{"$serde_json::private::Number":"hello"}"#;
+        assert_eq!(run(&run(key, 0).unwrap(), 1).unwrap(), key);
+        assert!(run(key, 2).is_ok());
         let compact =
             r#"{"z":[],"a":[true,{"x":"a\" , b:\\"}],"z":123456789012345678901234,"n":1e-10}"#;
         let pretty = run(compact, 0).unwrap();
@@ -205,6 +216,16 @@ mod tests {
 
     #[test]
     fn bounded_and_validated() {
+        for malformed in [
+            r#"[1,]"#,
+            r#"{"a":01}"#,
+            r#"{true:1}"#,
+            r#""\x00""#,
+            r#"[1e,0]"#,
+            "1 2",
+        ] {
+            assert!(run(malformed, 2).is_err(), "{malformed}");
+        }
         assert!(run("{\n  \"x\":,}", 0).unwrap_err().contains("第 2 行"));
         assert!(run(&"[".repeat(2000), 1).is_err());
         let huge = format!(

@@ -20,7 +20,20 @@ fn channel(s: &str, scale: f64) -> Option<f64> {
 }
 
 fn angle(text: &str) -> Option<f64> {
-    Some(number(text.trim_end_matches("deg").trim_end_matches('°'))?.rem_euclid(360.0))
+    let degrees = if let Some(s) = text.strip_suffix("turn") {
+        number(s)?.rem_euclid(1.0) * 360.0
+    } else if let Some(s) = text.strip_suffix("grad") {
+        number(s)?.rem_euclid(400.0) * 0.9
+    } else if let Some(s) = text.strip_suffix("rad") {
+        number(s)?.rem_euclid(std::f64::consts::TAU).to_degrees()
+    } else {
+        number(
+            text.strip_suffix("deg")
+                .or_else(|| text.strip_suffix('°'))
+                .unwrap_or(text),
+        )?
+    };
+    Some(degrees.rem_euclid(360.0))
 }
 
 fn parse(input: &str) -> Option<Color> {
@@ -45,9 +58,22 @@ fn parse(input: &str) -> Option<Color> {
         Some((name, s)) => (name.trim(), s.strip_suffix(')')?),
         None => ("rgb", text.as_str()),
     };
+    if content
+        .split([',', '/', '，'])
+        .any(|part| part.trim().is_empty())
+    {
+        return None;
+    }
     let list = content.replace([',', '/', '，'], " ");
     let cells: Vec<_> = list.split_whitespace().collect();
     let parts = if name == "cmyk" { 4 } else { 3 };
+    if let Some((values, alpha)) = content.split_once('/')
+        && (values.replace([',', '，'], " ").split_whitespace().count() != parts
+            || alpha.split_whitespace().count() != 1
+            || alpha.contains('/'))
+    {
+        return None;
+    }
     if !(parts..=parts + 1).contains(&cells.len()) {
         return None;
     }
@@ -79,7 +105,8 @@ fn parse(input: &str) -> Option<Color> {
         }
         "oklch" => {
             let lightness = channel(cells[0], 1.0)?;
-            let chroma = channel(cells[1], 1.0)?;
+            // CSS Color 4 uses 0.4 for 100% chroma in OKLCH.
+            let chroma = channel(cells[1], 1.0)? * if cells[1].ends_with('%') { 0.4 } else { 1.0 };
             let hue = angle(cells[2])?.to_radians();
             from_oklab(lightness, chroma * hue.cos(), chroma * hue.sin())
         }
@@ -161,7 +188,7 @@ fn hsl([r, g, b]: Rgb) -> [f64; 3] {
     } else {
         (r - g) / delta + 4.0
     };
-    let saturation = delta / (1.0 - (2.0 * l - 1.0).abs());
+    let saturation = (delta / (2.0 * l.min(1.0 - l))).clamp(0.0, 1.0);
     [h.rem_euclid(6.0) * 60.0, saturation * 100.0, l * 100.0]
 }
 
@@ -245,6 +272,14 @@ mod tests {
         assert_eq!(color_rgba("#f008"), Some([255, 0, 0, 136]));
         assert_eq!(color_rgba("rgba(0, 0, 100%, 0.5)"), Some([0, 0, 255, 128]));
         assert_eq!(color_rgba("hsl(-120deg 100% 50%)"), Some([0, 0, 255, 255]));
+        assert_eq!(
+            color_rgba("hsl(0.5turn 100% 50%)"),
+            Some([0, 255, 255, 255])
+        );
+        assert_eq!(
+            color_rgba("oklch(50% 25% 250)"),
+            color_rgba("oklch(.5 .1 250)")
+        );
         assert_eq!(color_rgba("cmyk(100%,0%,100%,0%)"), Some([0, 255, 0, 255]));
         assert_eq!(
             color_rgba("oklch(62.796% .25768 29.23)"),
@@ -264,6 +299,9 @@ mod tests {
             "rgb(1 2)",
             "##abc",
             "rgb(1,2,3,-1)",
+            "rgb(1,,2,3)",
+            "rgb(1 / 2 / 3)",
+            "hsl(30degdeg 100% 50%)",
         ] {
             assert_eq!(color_rgba(input), None, "{input}");
         }

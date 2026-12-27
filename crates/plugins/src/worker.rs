@@ -38,8 +38,11 @@ fn limit_resources() -> Result<(), String> {
             ));
         }
         let mut limit = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limit.BasicLimitInformation.LimitFlags =
-            JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+        limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY
+            | JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+            | JOB_OBJECT_LIMIT_PROCESS_TIME;
+        // Windows expresses per-process user time in 100 ns units.
+        limit.BasicLimitInformation.PerProcessUserTimeLimit = 6 * 10_000_000;
         limit.BasicLimitInformation.ActiveProcessLimit = 1;
         limit.ProcessMemoryLimit = 384 * 1024 * 1024;
         let ok = SetInformationJobObject(

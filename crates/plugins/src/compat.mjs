@@ -53,7 +53,17 @@ export function createTranslator(messages, options = {}) {
 let notice = "", copy = null, canCopy = false;
 export const getHostTransport = () => null;
 export const getDeclarativeBridge = () => null;
-export const confirmAlert = async () => false;
+let pendingPrompt = null, approvedPrompt = null;
+export async function confirmAlert(options = {}) {
+    const message = join([options.title, options.message]);
+    const key = JSON.stringify([message, text(options.primaryAction)]);
+    if (approvedPrompt === key) {
+        approvedPrompt = null;
+        return true;
+    }
+    pendingPrompt = { message, key, label: text(options.primaryAction) };
+    return false;
+}
 export async function showToast(style, title, message) {
     notice = typeof style === "object" ? join([style.title, style.message]) : join([title, message]);
     return { hide: noop, show: noop };
@@ -251,10 +261,22 @@ async function search(tree, query) {
     return tree;
 }
 
+function openMenu(title, choices) {
+    nav.push(() => List({ navigationTitle: title }, choices.map(choice => List.Item({
+        title: choice.title, subtitle: choice.subtitle,
+        onAction: async () => {
+            if (current() === menu) nav.pop();
+            return choice.handler();
+        }
+    }))));
+    const menu = current();
+}
+
 function project(tree) {
     const rows = [], callbacks = [], info = [], fields = Object.create(null);
+    const secondary = [];
     const props = tree.props;
-    let qr = null;
+    let qr = null, firstDetail = null;
     const addRow = (title, subtitle, callback, value) => {
         if (!title || rows.length >= 160) return;
         rows.push({
@@ -278,16 +300,21 @@ function project(tree) {
     info.push(props.filterBar?.summaryText, props.markdown);
     walk(tree, ({ type, props: p, children }) => {
         if (type === "Item") {
-            const primary = actions(p.actions)[0];
+            const [primary, ...other] = actions(p.actions);
+            for (const action of other) secondary.push({ ...action, subtitle: p.title });
             const subtitle = join([p.subtitle, ...(p.accessories || []).map(a => a.text || a.tag)]);
             const detail = text(p.detail?.props?.markdown);
             const preview = detail.match(/^!\[[^\]]*\]\(data:image\/svg\+xml;utf8,([^)\n]+)\)\n*/);
-            const source = preview && decodeURIComponent(preview[1]);
+            let source = "";
+            if (preview) {
+                try { source = decodeURIComponent(preview[1]); } catch { /* Unsupported image. */ }
+            }
             if (source && source.includes('shape-rendering="crispEdges"') && source.includes("h1v1h-1z")) {
                 if (!qr) qr = source;
                 addRow(p.title, detail.slice(preview[0].length), null);
             } else {
                 addRow(p.title, subtitle, primary?.handler || p.onAction);
+                if (detail && !detail.includes("data:image/") && !firstDetail) firstDetail = detail;
             }
         } else if (type === "EmptyView" || type === "Description") {
             info.push(join([p.title, p.description, p.text]));
@@ -314,6 +341,19 @@ function project(tree) {
     for (const item of props.filterBar?.actions ?? []) {
         if (!seen.has(item.title)) addRow(item.title || item.label, "", item.onAction);
     }
+    if (firstDetail && !props.markdown) info.push(firstDetail);
+    const filter = props.searchBarAccessory;
+    if (filter?.props?.onChange) {
+        const choices = filter.children.map(({props: option}) => ({
+            title: option.title, subtitle: option.value === filter.props.value ? "已选" : "",
+            handler: () => filter.props.onChange(option.value)
+        }));
+        const active = choices.find(choice => choice.subtitle);
+        addRow("筛选", active?.title || "", () => openMenu("筛选", choices));
+    }
+    if (secondary.length) {
+        addRow("更多操作", "", () => openMenu("更多操作", secondary));
+    }
     if (pages.length > 1) addRow("返回上一级", "", nav.pop);
     return {
         callbacks,
@@ -336,13 +376,34 @@ export async function renderPlugin(entry, query, history, allowed, initial, repl
         copy = null;
         notice = "";
         wroteStorage = false;
+        pendingPrompt = null;
         canCopy = allowed;
+        const invoke = () => input === null ? callback() : callback(input);
         try {
-            if (input === null) await callback();
-            else await callback(input);
+            await invoke();
         } catch (error) { notice = String(error.message || error); }
         canCopy = false;
         projected = project(await settle());
+        if (pendingPrompt) {
+            // A first pass receives "cancelled". Only the matching second
+            // click can replay that callback with one authorized answer.
+            const prompt = pendingPrompt;
+            wroteStorage = false;
+            copy = null;
+            projected = {
+                view: {
+                    title: "确认操作", text: prompt.message,
+                    rows: [
+                        { title: "取消", action: 0 },
+                        { title: prompt.label || "确认", action: 1 }
+                    ]
+                },
+                callbacks: [noop, async () => {
+                    approvedPrompt = prompt.key;
+                    try { await invoke(); } finally { approvedPrompt = null; }
+                }]
+            };
+        }
     }
     if (copy !== null) notice = "已生成文本，请手动复制";
     return {

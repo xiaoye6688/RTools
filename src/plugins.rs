@@ -8,7 +8,12 @@ use iced::{
         text_input,
     },
 };
-use std::{io::Cursor, path::PathBuf, sync::Arc};
+use std::{
+    fs,
+    io::{Cursor, ErrorKind},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 use ztools_market::Listing;
 use ztools_plugins::View;
 use ztools_store::{Item, data_dir};
@@ -18,6 +23,9 @@ const INPUT: &str = "plugin-input";
 const FIELD: &str = "plugin-field";
 const LIST: &str = "plugin-list";
 const BATCH_SIZE: usize = 32;
+// 市场解包器禁止以点开头的路径。此目录仅由本界面在新安装成功时创建。
+const MANAGED: &str = ".ztools-market-v1";
+const DISABLED: &str = "disabled";
 const LIMITS: &str = "仅兼容部分声明式 JS 插件。插件可保存自身数据，不能读取其他文件、联网或读取剪贴板，复制需手动确认。";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,16 +50,101 @@ impl Runtime {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum State {
+    Manual,
+    Enabled,
+    Disabled,
+    Invalid,
+}
+
+impl State {
+    fn available(self) -> bool {
+        matches!(self, Self::Manual | Self::Enabled)
+    }
+
+    fn manageable(self) -> bool {
+        matches!(self, Self::Enabled | Self::Disabled)
+    }
+}
+
+fn plain_dir(path: &Path) -> Result<bool, String> {
+    let meta = match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("无法检查插件状态 · {e}")),
+        Ok(meta) => meta,
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Err("不能通过重解析点管理插件".into());
+        }
+    }
+    if !meta.is_dir() || meta.is_symlink() {
+        return Err("插件管理目录无效".into());
+    }
+    Ok(true)
+}
+
+fn check_dir(dir: &Path) -> Result<(), String> {
+    if plain_dir(dir.parent().ok_or("插件路径无效")?)? && plain_dir(dir)? {
+        Ok(())
+    } else {
+        Err("插件目录已变化，请刷新".into())
+    }
+}
+
+fn register(dir: &Path) -> Result<(), String> {
+    check_dir(dir)?;
+    fs::create_dir(dir.join(MANAGED)).map_err(|e| format!("未能创建管理标记 · {e}"))
+}
+
+fn managed_state(dir: &Path) -> Result<State, String> {
+    check_dir(dir)?;
+    let marker = dir.join(MANAGED);
+    if !plain_dir(&marker)? {
+        Ok(State::Manual)
+    } else if plain_dir(&marker.join(DISABLED))? {
+        Ok(State::Disabled)
+    } else {
+        Ok(State::Enabled)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Plugin {
     item: Item,
     runtime: Runtime,
     dir: PathBuf,
     description: String,
+    state: State,
 }
 
 impl Plugin {
+    // 只增删我们自己的空标记目录。插件本体和独立数据目录一律保留。
+    fn toggle(&self) -> Result<(), String> {
+        if self.runtime != Runtime::Js
+            || !self.state.manageable()
+            || managed_state(&self.dir)? != self.state
+        {
+            return Err("插件状态已变化，请刷新".into());
+        }
+        let flag = self.dir.join(MANAGED).join(DISABLED);
+        if self.state == State::Disabled {
+            fs::remove_dir(flag)
+        } else {
+            fs::create_dir(flag)
+        }
+        .map_err(|e| format!("无法更改插件状态 · {e}"))
+    }
+
     fn execute(&self, input: &str, action: Option<&str>) -> Result<Arc<Output>, String> {
+        if !self.state.available()
+            || (self.runtime == Runtime::Js && managed_state(&self.dir)? != self.state)
+        {
+            return Err("插件已停用或状态已变化，请刷新".into());
+        }
         let view = match self.runtime {
             Runtime::Js => ztools_plugins::render(&self.dir, input, action)?,
             Runtime::Wasm => View {
@@ -64,7 +157,11 @@ impl Plugin {
 }
 
 fn discover() -> Vec<Plugin> {
-    let js = ztools_plugins::discover(&Runtime::Js.root())
+    discover_in(&Runtime::Js.root(), &Runtime::Wasm.root())
+}
+
+fn discover_in(js_root: &Path, wasm_root: &Path) -> Vec<Plugin> {
+    let js = ztools_plugins::discover(js_root)
         .into_iter()
         .map(|p| Plugin {
             item: Item {
@@ -72,10 +169,11 @@ fn discover() -> Vec<Plugin> {
                 target: format!("plugin:{}", p.id),
             },
             runtime: Runtime::Js,
+            state: managed_state(&p.dir).unwrap_or(State::Invalid),
             dir: p.dir,
             description: p.description,
         });
-    let wasm = ztools_wasm::discover(&Runtime::Wasm.root())
+    let wasm = ztools_wasm::discover(wasm_root)
         .into_iter()
         .map(|p| Plugin {
             item: Item {
@@ -83,6 +181,7 @@ fn discover() -> Vec<Plugin> {
                 target: format!("wasm:{}", p.id),
             },
             runtime: Runtime::Wasm,
+            state: State::Manual,
             dir: p.dir,
             description: p.description,
         });
@@ -108,6 +207,7 @@ pub enum Msg {
     Details(usize),
     Back,
     Install,
+    Toggle(PathBuf),
     Open(String),
     Input(String),
     Run(Option<usize>),
@@ -119,7 +219,7 @@ pub enum Msg {
     Copied(u64, Result<(), String>),
     Discovered(Result<Vec<Plugin>, String>),
     Listed(Result<Vec<Listing>, String>),
-    InstalledResult(Result<Vec<Plugin>, String>),
+    InstalledResult(Result<(Vec<Plugin>, Option<String>), String>),
     FolderResult(Result<(), String>),
     Rendered(u64, Result<Arc<Output>, String>),
 }
@@ -215,6 +315,7 @@ pub struct Panel {
     compatible: bool,
     listing: bool,
     refreshing: bool,
+    toggling: Option<PathBuf>,
     installing: Option<String>,
     runner: Runner,
     message: Option<String>,
@@ -237,6 +338,7 @@ impl Panel {
             compatible: false,
             listing: false,
             refreshing: false,
+            toggling: None,
             installing: None,
             runner: Runner::default(),
             message: None,
@@ -261,7 +363,11 @@ fn background<T: Send + 'static>(
 
 impl Panel {
     pub fn entries(&self) -> Vec<Item> {
-        self.local.iter().map(|p| p.item.clone()).collect()
+        self.local
+            .iter()
+            .filter(|p| p.state.available())
+            .map(|p| p.item.clone())
+            .collect()
     }
 
     /// 标题栏固定当前插件，浏览列表和市场时则固定插件中心本身。
@@ -282,20 +388,32 @@ impl Panel {
         self.runner.reset(String::new());
         self.message = None;
         if let Some(target) = id {
-            if let Some(p) = self.local.iter().find(|p| p.item.target == target) {
-                self.page = Page::Runner(p.clone());
-                return operation::focus(INPUT);
-            }
-            self.message = Some("找不到这个插件，请检查插件目录后刷新。".into());
+            let reason = match self.local.iter().find(|p| p.item.target == target) {
+                Some(p) if self.toggling.as_ref() == Some(&p.dir) => "正在更改插件状态，请稍候。",
+                Some(p) if p.state == State::Disabled => {
+                    "这个插件已停用，可在「已安装」中重新启用。"
+                }
+                Some(p) if p.state == State::Invalid => "插件管理标记异常，请检查目录后刷新。",
+                Some(p) => {
+                    self.page = Page::Runner(p.clone());
+                    return operation::focus(INPUT);
+                }
+                None => "找不到这个插件，请检查插件目录后刷新。",
+            };
+            self.message = Some(reason.into());
         }
         self.page = Page::Local;
         operation::focus(SEARCH)
     }
 
     fn installed(&self, id: &str) -> bool {
+        self.local_plugin(id).is_some()
+    }
+
+    fn local_plugin(&self, id: &str) -> Option<&Plugin> {
         self.local
             .iter()
-            .any(|p| p.item.target.strip_prefix("plugin:") == Some(id))
+            .find(|p| p.item.target.strip_prefix("plugin:") == Some(id))
     }
 
     fn listing(&self, index: usize) -> Option<&Listing> {
@@ -454,8 +572,9 @@ impl Panel {
                 self.message = None;
                 return background(
                     move || {
-                        ztools_market::install(&item, &Runtime::Js.root())?;
-                        Ok(discover())
+                        let dir = ztools_market::install(&item, &Runtime::Js.root())?;
+                        let warning = register(&dir).err();
+                        Ok((discover(), warning))
                     },
                     Msg::InstalledResult,
                 );
@@ -463,9 +582,11 @@ impl Panel {
             Msg::InstalledResult(result) => {
                 let id = self.installing.take().unwrap_or_default();
                 self.message = Some(match result {
-                    Ok(plugins) => {
+                    Ok((plugins, warning)) => {
                         self.local = plugins;
-                        if self.installed(&id) {
+                        if let Some(warning) = warning {
+                            format!("已安装 {id}，但{warning}，请手动管理。")
+                        } else if self.installed(&id) {
                             format!("已安装 {id}，可在「已安装」或启动器中打开。")
                         } else {
                             format!("已保存 {id}，当前兼容模式无法加载此插件。")
@@ -474,10 +595,52 @@ impl Panel {
                     Err(e) => format!("安装失败 · {e}"),
                 });
             }
+            Msg::Toggle(dir) => {
+                if self.refreshing
+                    || self.installing.is_some()
+                    || self.runner.busy
+                    || !matches!(self.page, Page::Local | Page::Details(_))
+                {
+                    return Task::none();
+                }
+                let Some(plugin) = self
+                    .local
+                    .iter()
+                    .find(|p| p.dir == dir && p.state.manageable())
+                    .cloned()
+                else {
+                    return Task::none();
+                };
+                self.toggling = Some(dir);
+                self.refreshing = true;
+                self.message = None;
+                return background(
+                    move || {
+                        plugin.toggle()?;
+                        Ok(discover())
+                    },
+                    Msg::Discovered,
+                );
+            }
             Msg::Discovered(result) => {
                 self.refreshing = false;
+                let changed = self.toggling.take();
                 match result {
-                    Ok(plugins) => self.local = plugins,
+                    Ok(plugins) => {
+                        self.local = plugins;
+                        if let Some(dir) = changed {
+                            self.message = Some(
+                                match self.local.iter().find(|p| p.dir == dir).map(|p| p.state) {
+                                    Some(State::Disabled) => {
+                                        "已停用，插件和数据已保留，可随时重新启用。"
+                                    }
+                                    Some(State::Enabled) => "已重新启用，现在可从启动器打开。",
+                                    _ => "插件目录已变化，请刷新。",
+                                }
+                                .into(),
+                            );
+                        }
+                    }
                     Err(e) => self.message = Some(e),
                 }
             }
@@ -644,8 +807,12 @@ impl Panel {
                 if count > self.shown {
                     continue;
                 }
-                let status = if self.installed(&item.id) {
-                    "已安装"
+                let status = if let Some(plugin) = self.local_plugin(&item.id) {
+                    if plugin.state.available() {
+                        "已安装"
+                    } else {
+                        "已停用"
+                    }
                 } else if self.installing.as_ref() == Some(&item.id) {
                     "安装中"
                 } else if ok {
@@ -675,13 +842,39 @@ impl Panel {
                 if count > self.shown {
                     continue;
                 }
-                list = list.push(entry(
+                let status = match p.state {
+                    State::Disabled => "已停用",
+                    State::Invalid => "状态异常",
+                    _ => "打开",
+                };
+                let mut item = row![entry(
                     &p.item.name,
                     &p.description,
                     p.runtime.label(),
-                    "打开",
+                    status,
                     Msg::Open(p.item.target.clone()),
-                ));
+                )]
+                .align_y(Center)
+                .spacing(5);
+                if p.state.manageable() {
+                    let label = if p.state == State::Disabled {
+                        "启用"
+                    } else {
+                        "停用"
+                    };
+                    item = item.push(
+                        button(text(label).size(13))
+                            .padding([6, 10])
+                            .style(style::soft)
+                            .on_press_maybe(
+                                (!self.refreshing
+                                    && self.installing.is_none()
+                                    && !self.runner.busy)
+                                    .then(|| Msg::Toggle(p.dir.clone())),
+                            ),
+                    );
+                }
+                list = list.push(item);
             }
         }
         if count > self.shown {
@@ -859,8 +1052,12 @@ impl Panel {
             body = body.push(text(format!("不兼容 · {reason}")).size(13).font(BOLD));
         }
         body = body.push(text(&item.description).size(13).style(secondary));
-        let control: Element<'_, Msg> = if self.installed(&item.id) {
-            action("打开插件", Msg::Open(format!("plugin:{}", item.id)))
+        let control: Element<'_, Msg> = if let Some(plugin) = self.local_plugin(&item.id) {
+            match plugin.state {
+                State::Disabled => action("启用插件", Msg::Toggle(plugin.dir.clone())),
+                State::Invalid => action("检查已安装插件", Msg::Installed),
+                _ => action("打开插件", Msg::Open(plugin.item.target.clone())),
+            }
         } else {
             let label = if self.installing.as_ref() == Some(&item.id) {
                 "安装中…"
@@ -1197,6 +1394,67 @@ mod tests {
     use super::*;
     use ztools_plugins::Row;
 
+    #[test]
+    fn managed_plugin_disable_survives_refresh_and_preserves_files() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        // 使用独立的临时安装目录，绝不读取或修改真实用户配置。
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("ztools-plugins-{}-{nonce}", std::process::id()));
+        let dir = root.join("demo");
+        let manifest = dir.join("plugin.json");
+        let entry = dir.join("main.js");
+        let data = root.join("plugin-data");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&dir).unwrap();
+        fs::write(
+            &manifest,
+            r#"{"id":"demo","name":"Demo","entry":"main.js"}"#,
+        )
+        .unwrap();
+        fs::write(&entry, "// demo").unwrap();
+        fs::write(&data, "user data").unwrap();
+        let scan = || Panel::with_plugins(discover_in(&root, &root.join("unused")));
+
+        let manual = scan();
+        assert_eq!(manual.local[0].state, State::Manual);
+        assert!(manual.local[0].toggle().is_err());
+        assert!(!dir.join(MANAGED).exists());
+
+        register(&dir).unwrap();
+        let enabled = scan();
+        assert_eq!(enabled.entries()[0].target, "plugin:demo");
+        enabled.local[0].toggle().unwrap();
+        assert!(enabled.local[0].toggle().is_err());
+        let mut disabled = scan();
+        assert!(disabled.entries().is_empty());
+        let _ = disabled.open(Some("plugin:demo"));
+        assert!(disabled.active_item().is_none());
+        assert!(disabled.message.as_deref().unwrap().contains("停用"));
+        assert!(disabled.local[0].execute("", None).is_err());
+
+        let extra = dir.join(MANAGED).join(DISABLED).join("unexpected");
+        fs::create_dir(&extra).unwrap();
+        assert!(disabled.local[0].toggle().is_err());
+        assert!(extra.is_dir());
+        fs::remove_dir(&extra).unwrap();
+        disabled.local[0].toggle().unwrap();
+        assert_eq!(scan().entries(), enabled.entries());
+        assert_eq!(fs::read_to_string(&data).unwrap(), "user data");
+        assert_eq!(fs::read_to_string(&entry).unwrap(), "// demo");
+
+        fs::remove_file(&data).unwrap();
+        fs::remove_file(&entry).unwrap();
+        fs::remove_file(&manifest).unwrap();
+        fs::remove_dir(dir.join(MANAGED)).unwrap();
+        fs::remove_dir(&dir).unwrap();
+        fs::remove_dir(&root).unwrap();
+    }
+
     fn panel() -> Panel {
         let plugin = |runtime, target: &str| Plugin {
             item: Item {
@@ -1206,6 +1464,7 @@ mod tests {
             dir: PathBuf::new(),
             runtime,
             description: String::new(),
+            state: State::Manual,
         };
         Panel::with_plugins(vec![
             plugin(Runtime::Js, "plugin:demo"),
@@ -1244,6 +1503,7 @@ mod tests {
             runtime: Runtime::Wasm,
             dir,
             description: String::new(),
+            state: State::Manual,
         };
         let output = plugin.execute("你好，ZTools!", None).unwrap();
         let mut panel = Panel::with_plugins(vec![plugin]);

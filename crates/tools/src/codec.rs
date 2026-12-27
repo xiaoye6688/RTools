@@ -29,7 +29,8 @@ pub(crate) fn run(input: &str, key: &str, mode: usize) -> Result<String, String>
         6 => {
             let mut text = String::with_capacity(bytes.len());
             for &b in bytes {
-                if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                // Match the existing plugin's encodeURIComponent safe characters.
+                if b.is_ascii_alphanumeric() || b"-._~!*'()".contains(&b) {
                     text.push(char::from(b));
                 } else {
                     let _ = write!(text, "%{b:02X}");
@@ -108,13 +109,10 @@ fn hex(b: u8) -> Result<u8, String> {
 
 fn decode_bytes(input: &str, url: bool) -> Result<String, String> {
     let mut decoded = Vec::with_capacity(input.len());
-    let mut bytes = input.bytes();
+    let mut bytes = input.bytes().filter(|b| url || !b.is_ascii_whitespace());
     while let Some(byte) = bytes.next() {
         if url && byte != b'%' {
             decoded.push(byte);
-            continue;
-        }
-        if !url && byte.is_ascii_whitespace() {
             continue;
         }
         let hi = if url {
@@ -133,7 +131,11 @@ fn decode_unicode(input: &str) -> Result<String, String> {
     let mut encoded = input.encode_utf16().peekable();
     let mut units = Vec::new();
     while let Some(unit) = encoded.next() {
-        if unit == b'\\' as u16 && encoded.peek() == Some(&(b'u' as u16)) {
+        if unit == b'\\' as u16
+            && encoded
+                .peek()
+                .is_some_and(|&u| u == b'u' as u16 || u == b'U' as u16)
+        {
             encoded.next();
             let mut value = 0u16;
             for _ in 0..4 {
@@ -209,6 +211,9 @@ mod tests {
         }
         assert_eq!(run("a+b,c?/@#", 6).unwrap(), "a%2Bb%2Cc%3F%2F%40%23");
         assert_eq!(run("61 62 63", 9).unwrap(), "abc");
+        assert_eq!(run("6 1 6 2\t6 3", 9).unwrap(), "abc");
+        assert_eq!(run("!'()*", 6).unwrap(), "!'()*");
+        assert_eq!(run(r"\U0041\U0042", 11).unwrap(), "AB");
         assert_eq!(run(r"\ud83d\ude03", 11).unwrap(), "😃");
     }
 

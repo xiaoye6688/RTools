@@ -73,6 +73,7 @@ fn valid_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
         && !value.starts_with('.')
+        && !value.ends_with('.')
         && !value.contains("..")
         && value
             .bytes()
@@ -86,9 +87,10 @@ fn compatible(target: &Target) -> bool {
         "x86" => "ia32",
         arch => arch,
     };
+    let target_arch = target.arch.as_deref().unwrap_or("any");
     target.runtime == "electron"
         && target.platform == std::env::consts::OS
-        && matches!(target.arch.as_deref().unwrap_or("any"), s if s == "any" || s == arch)
+        && (target_arch == "any" || target_arch == arch)
 }
 
 fn inspect(dir: &Path) -> Result<(Manifest, PathBuf), String> {
@@ -145,7 +147,7 @@ pub(crate) fn discover(root: &Path) -> Vec<Plugin> {
                 id: manifest.id,
                 name: manifest.name,
                 dir,
-                description: manifest.description,
+                description: manifest.description.chars().take(1024).collect(),
             })
         })
         .collect();
@@ -204,4 +206,68 @@ pub(crate) fn load(dir: &Path) -> Result<Bundle, String> {
         modules,
         clipboard: manifest.permissions.iter().any(|p| p == "clipboard"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest(entry: &str) -> serde_json::Value {
+        serde_json::json!({ "id": "example", "name": "Example", "entry": entry })
+    }
+
+    #[test]
+    fn accepts_local_manifest_without_parsing_source_and_rejects_escaping_paths() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("example");
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("index.js"), "not even valid script").unwrap();
+        fs::write(root.path().join("index.js"), "outside").unwrap();
+        let path = dir.join("plugin.json");
+        fs::write(&path, manifest("./index.js").to_string()).unwrap();
+        assert_eq!(discover(root.path()).len(), 1);
+        for entry in [
+            "../index.js",
+            "..\\index.js",
+            "/index.js",
+            "file:///index.js",
+            "C:/index.js",
+        ] {
+            fs::write(&path, manifest(entry).to_string()).unwrap();
+            assert!(inspect(&dir).is_err(), "accepted {entry}");
+        }
+        let mut native = manifest("index.js");
+        native["nativeComponents"] = serde_json::json!([{"path": "plugin.dll"}]);
+        fs::write(&path, native.to_string()).unwrap();
+        assert!(inspect(&dir).is_err());
+    }
+
+    #[test]
+    fn caps_total_script_bytes_and_rejects_wrong_platform() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("plugin.json");
+        fs::write(&path, manifest("index.js").to_string()).unwrap();
+        fs::write(dir.path().join("index.js"), " ".repeat(MAX_SCRIPT_BYTES)).unwrap();
+        fs::write(dir.path().join("extra.js"), "x").unwrap();
+        assert!(load(dir.path()).is_err());
+        let mut unsupported = manifest("index.js");
+        unsupported["targets"] =
+            serde_json::json!([{ "runtime":"electron", "platform":"unknown" }]);
+        fs::write(path, unsupported.to_string()).unwrap();
+        assert!(inspect(dir.path()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlink_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("plugin.json"),
+            manifest("index.js").to_string(),
+        )
+        .unwrap();
+        fs::write(dir.path().join("real.js"), "").unwrap();
+        std::os::unix::fs::symlink("real.js", dir.path().join("index.js")).unwrap();
+        assert!(inspect(dir.path()).is_err());
+    }
 }

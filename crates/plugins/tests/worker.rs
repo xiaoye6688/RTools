@@ -122,5 +122,45 @@ fn main() {
         render_in(&storage, &restricted, "", None).unwrap().text,
         "undefined,undefined,undefined,undefined,undefined,true"
     );
-    println!("ok isolated worker, storage, permissions, form edits, static and dynamic imports");
+    let menu = plugin(
+        &plugins,
+        "menu",
+        r#"
+        import { Action, ActionPanel, List, Clipboard, confirmAlert } from "@ztools/declarative-ui";
+        export default function Main() {
+            return List({}, [List.Item({ title: "记录", actions: ActionPanel({}, [
+                Action({ title: "默认", onAction: () => {} }),
+                Action({ title: "继续", onAction: async () => {
+                    if (await confirmAlert({ title: "确认继续？" })) await Clipboard.copy("ok");
+                } })
+            ]) })]);
+        }
+    "#,
+        &["clipboard"],
+    );
+    let run_menu = |token| render_in(&storage, &menu, "", token).unwrap();
+    let home = run_menu(None);
+    let menu_view = run_menu(home.rows[1].action.as_deref());
+    let confirmation = run_menu(menu_view.rows[0].action.as_deref());
+    assert_eq!(confirmation.text, "确认继续？");
+    assert!(confirmation.copy.is_none());
+    assert!(
+        run_menu(confirmation.rows[0].action.as_deref())
+            .copy
+            .is_none()
+    );
+    assert_eq!(
+        run_menu(confirmation.rows[1].action.as_deref())
+            .copy
+            .as_deref(),
+        Some("ok")
+    );
+    let recursion = plugin(
+        &plugins,
+        "recursion",
+        "export default function f() { return 1 + f(); }",
+        &[],
+    );
+    assert!(render_in(&storage, &recursion, "", None).is_err());
+    println!("ok isolated worker, storage, permissions, form edits, imports, confirmation, limits");
 }

@@ -9,7 +9,13 @@ use iced::{
         text_input,
     },
 };
-use std::{fs::File, io::Read, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    fs::File,
+    io::{Read, Write},
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 use ztools_tools::{color_rgba, hint, modes, qr_png_for, run};
 
 const MAX_INPUT: usize = 1024 * 1024;
@@ -60,10 +66,11 @@ impl Output {
                 ..Self::default()
             });
         }
-        let text = run(id, input, extra, mode)?;
         if id == "qr-code" {
-            return Self::png(qr_png_for(input, extra, mode)?, Some(text));
+            // Asking for the textual QR summary would encode the payload a second time.
+            return Self::png(qr_png_for(input, extra, mode)?, false);
         }
+        let text = run(id, input, extra, mode)?;
         let swatch = if id == "color-picker" {
             color_rgba(input).map(|[r, g, b, a]| Color::from_rgba8(r, g, b, f32::from(a) / 255.0))
         } else {
@@ -76,11 +83,16 @@ impl Output {
         })
     }
 
-    fn png(bytes: Vec<u8>, label: Option<String>) -> Result<Self, String> {
+    fn png(bytes: Vec<u8>, thumbnail: bool) -> Result<Self, String> {
         let decoded = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
             .map_err(|_| "无法读取图片".to_string())?;
-        let size = format!("{} × {} 像素", decoded.width(), decoded.height());
-        let preview = if label.is_none() && (decoded.width() > 1440 || decoded.height() > 720) {
+        let size = format!(
+            "{} × {} 像素 · {} KiB",
+            decoded.width(),
+            decoded.height(),
+            bytes.len().div_ceil(1024)
+        );
+        let preview = if thumbnail && (decoded.width() > 1440 || decoded.height() > 720) {
             decoded.thumbnail(1440, 720)
         } else {
             decoded
@@ -91,7 +103,7 @@ impl Output {
             preview.into_rgba8().into_raw(),
         );
         Ok(Self {
-            text: label.unwrap_or(size),
+            text: size,
             image: Some((handle, Arc::new(bytes))),
             ..Self::default()
         })
@@ -109,6 +121,8 @@ pub struct Panel {
     revision: u64,
     next_drop: usize,
     busy: bool,
+    save_path: Option<String>,
+    saving: bool,
     feedback: Option<Result<String, String>>,
 }
 
@@ -133,6 +147,11 @@ pub enum Msg {
     Ready(u64, Result<Output, String>),
     Copy,
     Copied(u64, Result<(), String>),
+    SaveAs,
+    Path(String),
+    CancelSave,
+    Save,
+    Saved(u64, Result<String, String>),
 }
 
 // Messages may contain a Wi-Fi password, a key, clipboard data or a full screenshot.
@@ -211,7 +230,7 @@ impl Panel {
                 self.busy = true;
                 let ticket = self.revision;
                 background(
-                    move || Output::png(bytes, None),
+                    move || Output::png(bytes, true),
                     move |r| Msg::Ready(ticket, r),
                 )
             }
@@ -254,6 +273,8 @@ impl Panel {
         self.preview = Content::new();
         self.feedback = None;
         self.busy = false;
+        self.save_path = None;
+        self.saving = false;
     }
 
     fn schedule(&mut self) -> Task<Msg> {
@@ -358,13 +379,24 @@ impl Panel {
                                 .perform(Action::Edit(Edit::Paste(Arc::new(value))));
                             field.name = None;
                         }
+                        // Preserve a failed companion import instead of comparing against stale text.
+                        if self.feedback.as_ref().is_some_and(Result::is_err) {
+                            return operation::focus(INPUT_IDS[index]);
+                        }
                         return Task::batch([
                             operation::focus(INPUT_IDS[index]),
                             self.compute(true),
                         ]);
                     }
                     Ok(_) => self.feedback = Some(Err("输入不能超过 1 MiB".into())),
-                    Err(error) => self.feedback = Some(Err(error)),
+                    Err(error) => {
+                        let label = if self.id == "file-compare" {
+                            ["原始文本", "修改后"][index]
+                        } else {
+                            "输入"
+                        };
+                        self.feedback = Some(Err(format!("{label}读取失败，{error}")));
+                    }
                 }
             }
             Msg::Swap if self.inputs.iter().all(|field| field.pending.is_none()) => {
@@ -435,6 +467,47 @@ impl Panel {
             Msg::Copied(ticket, result) if ticket == self.revision => {
                 self.feedback = Some(result.map(|_| "已复制到剪贴板".into()));
             }
+            Msg::SaveAs if self.output.image.is_some() && !self.saving => {
+                let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+                let now = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default();
+                let name = format!("ZTools-{}-{}.png", self.id, now.as_millis());
+                self.save_path = Some(
+                    std::env::var_os(home)
+                        .map(|dir| PathBuf::from(dir).join("Pictures").join(name))
+                        .map(|path| path.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                );
+                self.feedback = None;
+                return Task::batch([
+                    operation::focus("tool-save"),
+                    operation::select_all("tool-save"),
+                ]);
+            }
+            Msg::Path(value) if self.save_path.is_some() => self.save_path = Some(value),
+            Msg::CancelSave => {
+                self.save_path = None;
+                self.feedback = None;
+            }
+            Msg::Save if !self.saving => {
+                if let (Some(path), Some((_, png))) = (&self.save_path, &self.output.image) {
+                    let (path, bytes, ticket) = (path.clone(), Arc::clone(png), self.revision);
+                    self.saving = true;
+                    self.feedback = None;
+                    return background(
+                        move || save_png(&path, &bytes),
+                        move |r| Msg::Saved(ticket, r),
+                    );
+                }
+            }
+            Msg::Saved(ticket, result) if ticket == self.revision => {
+                self.saving = false;
+                if result.is_ok() {
+                    self.save_path = None;
+                }
+                self.feedback = Some(result);
+            }
             _ => {}
         }
         Task::none()
@@ -483,6 +556,26 @@ impl Panel {
                 self.toolbar(),
                 row![self.input(0), self.output()].spacing(12).height(Fill),
             ],
+        };
+        let body = if let Some(path) = &self.save_path
+            && !self.saving
+        {
+            body.push(
+                row![
+                    text_input("输入 PNG 文件的完整保存路径", path)
+                        .id("tool-save")
+                        .padding([6, 8])
+                        .size(14)
+                        .on_input(Msg::Path)
+                        .on_submit(Msg::Save),
+                    action("取消", Msg::CancelSave),
+                    action("保存", Msg::Save).style(style::primary),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            )
+        } else {
+            body
         };
         container(body.push(self.status()).spacing(9))
             .padding([9, 14])
@@ -821,7 +914,7 @@ impl Panel {
         } else {
             !self.output.text.is_empty()
         };
-        action(
+        let copy = action(
             if image {
                 "复制图片"
             } else {
@@ -830,8 +923,12 @@ impl Panel {
             Msg::Copy,
         )
         .on_press_maybe(ready.then_some(Msg::Copy))
-        .style(button::subtle)
-        .into()
+        .style(button::subtle);
+        if image && ready && self.save_path.is_none() {
+            row![action("另存为", Msg::SaveAs), copy].spacing(6).into()
+        } else {
+            copy.into()
+        }
     }
 
     fn status(&self) -> Element<'_, Msg> {
@@ -841,7 +938,11 @@ impl Panel {
                 Ok(message) => text(message.as_str()).size(13).style(text::success).into(),
             };
         }
-        let hint = if self.inputs.iter().any(|field| field.pending.is_some()) {
+        let hint = if self.saving {
+            "正在保存原图…"
+        } else if self.save_path.is_some() {
+            "保存原始 PNG 图片，已有文件不会被覆盖"
+        } else if self.inputs.iter().any(|field| field.pending.is_some()) {
             "正在读取内容…"
         } else if self.busy {
             "处理中…"
@@ -899,6 +1000,31 @@ fn editor_style(theme: &Theme, status: text_editor::Status) -> text_editor::Styl
         value: palette.fg,
         selection: theme.extended_palette().primary.weak.color,
     }
+}
+
+fn save_png(path: &str, bytes: &[u8]) -> Result<String, String> {
+    let mut path = PathBuf::from(path.trim().trim_matches('"'));
+    if !path.is_absolute() || path.file_name().is_none() {
+        return Err("请输入完整的文件路径和文件名".into());
+    }
+    if path.extension().is_none() {
+        path.set_extension("png");
+    }
+    if !path
+        .extension()
+        .is_some_and(|s| s.eq_ignore_ascii_case("png"))
+    {
+        return Err("请使用 .png 文件名".into());
+    }
+    // create_new atomically rejects both existing files and dangling symlinks.
+    let mut file = File::create_new(&path).map_err(|error| match error.kind() {
+        std::io::ErrorKind::AlreadyExists => "文件已存在，请更换文件名",
+        std::io::ErrorKind::NotFound => "目录不存在，请检查保存路径",
+        _ => "无法创建文件，请检查目录权限",
+    })?;
+    file.write_all(bytes)
+        .map_err(|_| "图片未完整写入，请检查可用空间")?;
+    Ok(format!("已保存到 {}", path.display()))
 }
 
 fn read_file(path: PathBuf) -> Result<String, String> {
@@ -971,6 +1097,29 @@ mod tests {
     }
 
     #[test]
+    fn successful_second_import_does_not_hide_the_first_error() {
+        let mut panel = Panel::default();
+        let _ = panel.open("file-compare", "");
+        let first = panel.reserve(0);
+        let second = panel.reserve(1);
+        let _ = panel.update(Msg::Loaded(
+            0,
+            first,
+            Some("bad.txt".into()),
+            Err("格式错误".into()),
+        ));
+        let _ = panel.update(Msg::Loaded(
+            1,
+            second,
+            Some("new.txt".into()),
+            Ok("乙".into()),
+        ));
+        assert!(matches!(panel.feedback, Some(Err(_))));
+        assert_eq!(panel.inputs[1].content.text(), "乙");
+        assert!(!panel.busy);
+    }
+
+    #[test]
     fn editing_or_closing_invalidates_pending_data() {
         let mut panel = Panel::default();
         let _ = panel.open("qr-code", "My Network");
@@ -1005,6 +1154,48 @@ mod tests {
         let _ = panel.update(Msg::Select(Action::Edit(Edit::Delete)));
         assert_eq!(panel.preview.selection().as_deref(), Some("42"));
         assert_eq!(panel.output.text, "42");
+    }
+
+    #[test]
+    fn keypad_edits_the_focused_expression_and_examples_are_valid() {
+        let mut panel = Panel::default();
+        let _ = panel.open("calculator", "");
+        for key in ["1", "2", "×", "5", "退格", "3"] {
+            let _ = panel.update(Msg::Keypad(key));
+        }
+        let expression = panel.inputs[0].content.text();
+        assert_eq!(expression, "12×3");
+        assert_eq!(run("calculator", &expression, "", 0).unwrap(), "36");
+        for (sample, mode) in [
+            ("sqrt(144) + 2^3", 0),
+            ("5斤转公斤", 0),
+            ("2024-01-31 + 1 个月", 0),
+            ("255 to hex", 0),
+            ("sin(30)", 1),
+            ("一万二千三百四十五点六七", 2),
+            ("一万二千三百四十五点六七", 3),
+        ] {
+            assert!(run("calculator", sample, "", mode).is_ok(), "{sample}");
+        }
+    }
+
+    #[test]
+    fn save_uses_the_original_and_rejects_overwrites() {
+        assert!(save_png("relative.png", &[]).is_err());
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path =
+            std::env::temp_dir().join(format!("ztools-export-{}-{suffix}.png", std::process::id()));
+        let raw = qr_png_for("ztools", "", 0).unwrap();
+        let name = path.to_str().unwrap();
+        save_png(name, &raw).unwrap();
+        let second = save_png(name, b"replacement");
+        let saved = std::fs::read(&path);
+        std::fs::remove_file(path).unwrap();
+        assert!(second.is_err());
+        assert_eq!(saved.unwrap(), raw);
     }
 
     #[test]
