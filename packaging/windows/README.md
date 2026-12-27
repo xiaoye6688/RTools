@@ -1,0 +1,43 @@
+# Windows 发行包
+
+在仓库根目录用 PowerShell 7 执行打包脚本。默认先按 `Cargo.lock` 编译 Rust 发布版，再生成免安装 ZIP。脚本不会启动程序或运行安装向导。
+
+```powershell
+# 构建并生成 ZIP。需要已配置好的 Windows Rust 编译环境。
+.\packaging\windows\package.ps1
+
+# 若刚完成下面的编译，可复用同一份构建产物。
+cargo build --locked --release --package ztools-rust --target-dir target/packed
+if ($LASTEXITCODE -eq 0) {
+    .\packaging\windows\package.ps1 -SkipBuild
+}
+```
+
+`-SkipBuild` 直接读取 `target\packed\release\ztools-rust.exe`。它不检查源码是否比程序新。更新代码后请重新编译。
+
+## 可选安装向导
+
+传入 `-Installer` 同时生成中文交互式安装向导。需要本地已有支持 Unicode 的 NSIS 3。脚本默认查找 PATH 中的 `makensis.exe`，也可以指定编译器的完整路径。
+
+```powershell
+# 先完成上面的编译。将路径改为本机已安装的 NSIS 编译器。
+.\packaging\windows\package.ps1 -SkipBuild -Installer -MakeNsis 'C:\Program Files (x86)\NSIS\makensis.exe'
+```
+
+向导只安装到当前用户的 `%LOCALAPPDATA%\Programs\ZTools Rust`，创建开始菜单快捷方式和卸载项。原版 ZTools 的安装目录、快捷方式和开机启动项均保持原状。升级或卸载前请在托盘中退出 ZTools Rust。卸载时保留用户数据和额外文件，仅在开机启动项仍指向本次安装的程序时移除该启动项。
+
+## 产物与校验
+
+默认输出到 `target\packed\dist`，可用 `-OutputDirectory` 指定其他目录。文件名包含根清单中的版本号和程序 PE 文件头里的架构，例如 `ZTools-Rust-0.1.0-windows-x64.zip` 和 `ZTools-Rust-0.1.0-windows-x64-setup.exe`。
+
+ZIP 中只包含以下五个文件。脚本会逐项解压计算 SHA-256，与各自的源文件比对，通过后才替换上次生成的同名 ZIP。
+
+- `ztools-rust.exe`
+- `LICENSE`
+- `README.md`
+- `examples/ascii-uppercase/plugin.json`
+- `examples/ascii-uppercase/plugin.wasm`
+
+每个产物都有对应的 `.sha256` 文件。可用 `Get-FileHash -Algorithm SHA256` 核对传输后的文件内容。此脚本不做代码签名，文件摘要不能证明发布者身份。
+
+解压后运行 `ztools-rust.exe` 即可。免安装版默认仍使用 `%APPDATA%\ZTools-Rust` 保存数据。示例插件不会自动安装。想试用时，将整个 `examples\ascii-uppercase` 文件夹复制到数据目录的 `wasm-plugins` 下，再刷新插件中心。
