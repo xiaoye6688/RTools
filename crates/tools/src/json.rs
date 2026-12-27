@@ -1,4 +1,5 @@
 use serde_json::Value;
+mod model;
 
 const MAX_FORMATTED: usize = 2 * 1024 * 1024;
 
@@ -24,14 +25,103 @@ pub(crate) fn run(input: &str, mode: usize) -> Result<String, String> {
         _ => {}
     }
     let source = input.trim_start_matches('\u{feff}');
+    if mode >= 7 && source.len() > 128 * 1024 {
+        return Err("生成数据模型的 JSON 样本请控制在 128 KiB 以内".into());
+    }
     // Validate with the normal recursion bound. Never emit a reserialized object map,
     // which may discard duplicate keys, change key order or round large numbers.
-    serde_json::from_str::<Value>(source).map_err(error)?;
+    let mut root = serde_json::from_str::<Value>(source).map_err(error)?;
+    if mode >= 5 && key_count(source) != object_members(&root) {
+        return Err("对象含有重复键，请先消除重复后再执行此操作".into());
+    }
     match mode {
         0 | 1 => format_validated(source, mode == 0),
         2 => Ok("JSON 格式正确".into()),
+        5 => {
+            root.sort_all_objects();
+            format_validated(&serde_json::to_string(&root).map_err(error)?, true)
+        }
+        6 => list_paths(&root),
+        7 => model::generate(&root, model::Language::TypeScript),
+        8 => model::generate(&root, model::Language::Rust),
+        9 => model::generate(&root, model::Language::Go),
         _ => Err("不支持的 JSON 模式".into()),
     }
+}
+
+// Value collapses duplicate keys (including escaped equivalents). A colon outside
+// a string always introduces one member, since the entire input is already valid.
+fn key_count(source: &str) -> usize {
+    let mut count = 0;
+    let mut string = false;
+    let mut bytes = source.bytes();
+    while let Some(byte) = bytes.next() {
+        match byte {
+            b'\\' => {
+                bytes.next();
+            }
+            b'"' => string = !string,
+            b':' if !string => count += 1,
+            _ => {}
+        }
+    }
+    count
+}
+
+fn object_members(value: &Value) -> usize {
+    match value {
+        Value::Object(obj) => obj.len() + obj.values().map(object_members).sum::<usize>(),
+        Value::Array(array) => array.iter().map(object_members).sum(),
+        _ => 0,
+    }
+}
+
+fn list_paths(root: &Value) -> Result<String, String> {
+    const LIMIT: usize = 150;
+    let mut paths = Vec::new();
+    fn walk(value: &Value, path: String, paths: &mut Vec<String>) -> Result<(), String> {
+        if path.len() > 4096 {
+            return Err("JSON 路径超过 4096 字节".into());
+        }
+        paths.push(path.clone());
+        match value {
+            Value::Object(object) => {
+                for (key, child) in object {
+                    if paths.len() > LIMIT {
+                        break;
+                    }
+                    let simple = !key.is_empty()
+                        && key.bytes().enumerate().all(|(i, b)| {
+                            b.is_ascii_alphabetic()
+                                || b == b'_'
+                                || b == b'$'
+                                || (i > 0 && b.is_ascii_digit())
+                        });
+                    let next = if simple {
+                        format!("{path}.{key}")
+                    } else {
+                        format!("{path}[{}]", serde_json::to_string(key).map_err(error)?)
+                    };
+                    walk(child, next, paths)?;
+                }
+            }
+            Value::Array(array) => {
+                for (i, child) in array.iter().enumerate() {
+                    if paths.len() > LIMIT {
+                        break;
+                    }
+                    walk(child, format!("{path}[{i}]"), paths)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    walk(root, "$".into(), &mut paths)?;
+    if paths.len() > LIMIT {
+        paths[LIMIT] = format!("… 仅显示前 {LIMIT} 条路径");
+    }
+    Ok(paths.join("\n"))
 }
 
 fn format_validated(source: &str, pretty: bool) -> Result<String, String> {
@@ -93,6 +183,24 @@ mod tests {
         assert_eq!(run(&pretty, 1).unwrap(), compact);
         assert_eq!(run(&run(&pretty, 3).unwrap(), 4).unwrap(), pretty);
         assert!(run(&pretty, 2).is_ok());
+    }
+
+    #[test]
+    fn paths_and_sorting() {
+        let input = r#"{"z.x":"foo:\"","a":[{"b":1,"a":2}]}"#;
+        assert_eq!(
+            run(&run(input, 5).unwrap(), 1).unwrap(),
+            r#"{"a":[{"a":2,"b":1}],"z.x":"foo:\""}"#
+        );
+        let paths = run(input, 6).unwrap();
+        assert!(paths.contains(r#"$["z.x"]"#) && paths.contains("$.a[0].b"));
+        assert!(
+            run(r#"{"a":0,"\u0061":5}"#, 5)
+                .unwrap_err()
+                .contains("重复键")
+        );
+        let huge = format!("[{}null]", "0,".repeat(300));
+        assert_eq!(run(&huge, 6).unwrap().lines().count(), 151);
     }
 
     #[test]

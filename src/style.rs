@@ -1,0 +1,194 @@
+//! Shared launcher styling. Colors are selected from the active OS or user theme.
+use iced::{
+    Border, Color, Element, Fill, Font, Theme, color, font,
+    widget::{button, container, svg, text, text_input},
+};
+
+pub const ACCENT: Color = color!(0xe96436);
+pub const BOLD: Font = Font {
+    weight: font::Weight::Semibold,
+    ..FONT
+};
+#[cfg(target_os = "windows")]
+pub const FONT: Font = Font::with_name("Microsoft YaHei UI");
+#[cfg(target_os = "macos")]
+pub const FONT: Font = Font::with_name("PingFang SC");
+#[cfg(not(any(target_os = "macos", windows)))]
+pub const FONT: Font = Font::DEFAULT;
+
+#[derive(Clone, Copy)]
+pub struct Colors {
+    pub bg: Color,
+    pub fg: Color,
+    pub subtle: Color,
+    pub muted: Color,
+    pub border: Color,
+    pub hover: Color,
+    pub selected: Color,
+    pub field: Color,
+}
+
+pub fn palette(theme: &Theme) -> Colors {
+    if theme.extended_palette().is_dark {
+        Colors {
+            bg: color!(0x242528),
+            fg: color!(0xf3f3f6),
+            subtle: color!(0xb5b6bd),
+            muted: color!(0x989aa4),
+            border: color!(0x38393d),
+            hover: color!(0x34363b),
+            selected: color!(0x44464d),
+            field: color!(0x2d2f33),
+        }
+    } else {
+        Colors {
+            bg: Color::WHITE,
+            fg: color!(0x26282c),
+            subtle: color!(0x565964),
+            muted: color!(0x787d86),
+            border: color!(0xe8e9eb),
+            hover: color!(0xf4f5f7),
+            selected: color!(0xe9ebf0),
+            field: color!(0xf8f9fa),
+        }
+    }
+}
+
+pub fn border(color: Color, radius: f32) -> Border {
+    Border {
+        color,
+        radius: radius.into(),
+        width: 1.0,
+    }
+}
+
+pub fn surface(theme: &Theme) -> container::Style {
+    let p = palette(theme);
+    container::Style {
+        background: Some(p.bg.into()),
+        text_color: Some(p.fg),
+        border: border(p.border, 11.),
+        ..Default::default()
+    }
+}
+pub fn card(theme: &Theme) -> container::Style {
+    let p = palette(theme);
+    container::Style {
+        background: Some(p.field.into()),
+        text_color: Some(p.fg),
+        border: border(p.border, 8.),
+        ..Default::default()
+    }
+}
+pub fn secondary(theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(palette(theme).muted),
+    }
+}
+pub fn line<'a, M: 'a>() -> Element<'a, M> {
+    container(iced::widget::Space::new())
+        .width(Fill)
+        .height(1)
+        .style(|theme: &Theme| container::Style::default().background(palette(theme).border))
+        .into()
+}
+pub fn selectable(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |theme, status| {
+        let p = palette(theme);
+        let bg = match status {
+            button::Status::Pressed => p.selected,
+            _ if selected => p.selected,
+            button::Status::Hovered => p.hover,
+            _ => Color::TRANSPARENT,
+        };
+        button::Style {
+            background: Some(bg.into()),
+            text_color: p.fg,
+            border: Border::default().rounded(8.),
+            ..Default::default()
+        }
+    }
+}
+pub fn soft(theme: &Theme, status: button::Status) -> button::Style {
+    let p = palette(theme);
+    let mut style = selectable(false)(theme, status);
+    style.text_color = p.subtle;
+    style
+}
+pub fn primary(theme: &Theme, status: button::Status) -> button::Style {
+    let mut style = selectable(false)(theme, status);
+    style.background = Some(
+        match status {
+            button::Status::Hovered => color!(0xd95928),
+            button::Status::Disabled => color!(0xbcbcc1),
+            _ => ACCENT,
+        }
+        .into(),
+    );
+    style.text_color = Color::WHITE;
+    style
+}
+pub fn search(theme: &Theme, _: text_input::Status) -> text_input::Style {
+    let p = palette(theme);
+    text_input::Style {
+        background: Color::TRANSPARENT.into(),
+        border: Border::default(),
+        icon: p.subtle,
+        placeholder: p.muted,
+        value: p.fg,
+        selection: Color { a: 0.24, ..ACCENT },
+    }
+}
+pub fn pill<'a, M: Clone + 'a>(label: &'a str, msg: M) -> Element<'a, M> {
+    button(text(label).size(13))
+        .on_press(msg)
+        .padding([6, 10])
+        .style(soft)
+        .into()
+}
+pub fn action<'a, M: Clone + 'a>(label: &'a str, msg: M) -> Element<'a, M> {
+    button(text(label).size(13))
+        .on_press(msg)
+        .padding([7, 14])
+        .style(primary)
+        .into()
+}
+pub fn key<'a, M: 'a>(label: &'a str) -> Element<'a, M> {
+    container(text(label).size(11).style(secondary))
+        .padding([2, 6])
+        .style(|theme: &Theme| {
+            let p = palette(theme);
+            container::Style {
+                background: Some(p.field.into()),
+                border: border(p.border, 4.),
+                ..Default::default()
+            }
+        })
+        .into()
+}
+
+/// Draw small monochrome controls without depending on the machine's symbol fonts.
+pub fn glyph<'a>(name: &str, size: u32) -> svg::Svg<'a> {
+    let path = match name {
+        "search" => "M21 21l-5.3-5.3M18 10a8 8 0 1 1-16 0a8 8 0 1 1 16 0",
+        "pin" => "M9 3h6m-5 0-1 8-3 3v1h12v-1l-3-3-1-8m-2 12v6",
+        "back" => "M14 5l-7 7 7 7M7 12h14",
+        "close" => "M5 5l14 14M19 5L5 19",
+        "grid" => "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+        "folder" => "M3 6h6l2 2h10v11H3z",
+        "settings" => "M4 6h16M4 12h16M4 18h16M9 4v4M16 10v4M8 16v4",
+        "add" => "M12 4v16M4 12h16",
+        "file" => "M6 3h8l5 5v13H6zM14 3v6h5M9 13h7M9 16h5",
+        "next" => "M9 6l6 6-6 6",
+        _ => "M4 12h16",
+    };
+    let data = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="{path}" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>"#
+    );
+    svg(svg::Handle::from_memory(data.into_bytes()))
+        .width(size as f32)
+        .height(size as f32)
+        .style(|theme: &Theme, _| svg::Style {
+            color: Some(palette(theme).subtle),
+        })
+}

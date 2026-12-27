@@ -38,6 +38,13 @@ pub fn icon_png(target: &str, size: u32) -> Option<Vec<u8>> {
 
 fn icon_source(target: &str) -> HSTRING {
     let file = match target {
+        // Namespace CLSIDs also work before Explorer resolves localized shell aliases.
+        "shell:ControlPanelFolder" => {
+            return HSTRING::from("::{26EE0668-A00A-44D7-9371-BEB064C98683}");
+        }
+        "shell:MyComputerFolder" => {
+            return HSTRING::from("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}");
+        }
         system::ENVIRONMENT => "sysdm.cpl",
         "ms-settings:display" => "desk.cpl",
         "ms-settings:dateandtime" => "timedate.cpl",

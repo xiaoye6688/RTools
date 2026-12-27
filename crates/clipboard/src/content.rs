@@ -64,10 +64,15 @@ impl Entry {
     }
 
     pub fn matches(&self, query: &str) -> bool {
-        let needle = query.trim().to_lowercase();
-        let contains = |s: &str| s.to_lowercase().contains(&needle);
-        needle.is_empty()
-            || contains(&self.text)
+        let query = query.trim();
+        if query.is_empty() {
+            return true;
+        }
+        // Chinese, numeric and other caseless searches need no full-payload allocation.
+        let needle = query.to_lowercase();
+        let fold = needle.chars().any(char::is_lowercase);
+        let contains = |s: &str| s.contains(&needle) || fold && s.to_lowercase().contains(&needle);
+        contains(&self.text)
             || match &*self.data {
                 Content::Text(value) => contains(value),
                 Content::Files(files) => files.iter().any(|file| contains(&file.to_string_lossy())),
@@ -78,6 +83,22 @@ impl Entry {
     pub fn png(&self) -> Option<&[u8]> {
         if let Content::Image { png, .. } = &*self.data {
             Some(png)
+        } else {
+            None
+        }
+    }
+
+    /// Small RGBA preview generated during background capture, never by the UI.
+    pub fn thumbnail(&self) -> Option<(u32, u32, &[u8])> {
+        if let Content::Image {
+            width,
+            height,
+            thumbnail,
+            ..
+        } = &*self.data
+        {
+            let (w, h) = thumbnail_dimensions(*width, *height);
+            Some((w as u32, h as u32, thumbnail))
         } else {
             None
         }
@@ -143,6 +164,7 @@ pub(crate) enum Content {
         width: usize,
         height: usize,
         png: Vec<u8>,
+        thumbnail: Vec<u8>,
     },
 }
 
@@ -151,7 +173,7 @@ impl Content {
         match self {
             Self::Text(text) => text.len(),
             Self::Files(files) => files.iter().map(|f| f.as_os_str().len()).sum(),
-            Self::Image { png, .. } => png.len(),
+            Self::Image { png, thumbnail, .. } => png.len() + thumbnail.len(),
         }
     }
 
@@ -169,10 +191,19 @@ impl Content {
                     && self.cost() <= MAX_TEXT
                     && files.iter().all(|p| local_path(p))
             }
-            Self::Image { width, height, png } => {
+            Self::Image {
+                width,
+                height,
+                png,
+                thumbnail,
+            } => {
                 dimensions_allowed(*width, *height)
                     && png.len() <= MAX_PNG
                     && png.starts_with(b"\x89PNG\r\n\x1a\n")
+                    && {
+                        let (w, h) = thumbnail_dimensions(*width, *height);
+                        thumbnail.len() == w * h * 4
+                    }
             }
         }
     }
@@ -233,22 +264,16 @@ fn local_path(path: &Path) -> bool {
 /// heuristic in addition to native exclusion markers, not a secret detector.
 fn looks_sensitive(text: &str) -> bool {
     let trimmed = text.trim();
-    let head = trimmed
-        .chars()
-        .take(256)
-        .collect::<String>()
-        .to_ascii_lowercase();
+    let head = trimmed[..trimmed.floor_char_boundary(4096.min(trimmed.len()))].to_ascii_lowercase();
     if [
         "-----begin private key",
+        "-----begin encrypted private key",
         "-----begin openssh private key",
         "-----begin rsa private key",
+        "-----begin ec private key",
+        "-----begin pgp private key",
         "authorization: bearer ",
-        "bearer ",
-        "ghp_",
-        "github_pat_",
-        "sk-",
-        "xoxb-",
-        "xoxp-",
+        "authorization: basic ",
         "password=",
         "password:",
         "api_key=",
@@ -256,7 +281,10 @@ fn looks_sensitive(text: &str) -> bool {
         "otpauth://",
     ]
     .iter()
-    .any(|prefix| head.starts_with(prefix))
+    .any(|marker| head.contains(marker))
+        || ["bearer ", "ghp_", "github_pat_", "sk-", "xoxb-", "xoxp-"]
+            .iter()
+            .any(|prefix| head.starts_with(prefix))
     {
         return true;
     }
@@ -301,6 +329,14 @@ pub(crate) fn dimensions_allowed(width: usize, height: usize) -> bool {
         && width * height <= MAX_PIXELS
 }
 
+fn thumbnail_dimensions(width: usize, height: usize) -> (usize, usize) {
+    let scale = (width as f64 / 48.).max(height as f64 / 32.).max(1.);
+    (
+        (width as f64 / scale).round().max(1.) as usize,
+        (height as f64 / scale).round().max(1.) as usize,
+    )
+}
+
 pub(crate) fn encode_image(image: ImageData<'_>) -> Option<Content> {
     let ImageData {
         width,
@@ -319,7 +355,23 @@ pub(crate) fn encode_image(image: ImageData<'_>) -> Option<Content> {
             ExtendedColorType::Rgba8,
         )
         .ok()?;
-    (png.len() <= MAX_PNG).then_some(Content::Image { width, height, png })
+    if png.len() > MAX_PNG {
+        return None;
+    }
+    let (w, h) = thumbnail_dimensions(width, height);
+    let mut thumbnail = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for x in 0..w {
+            let offset = (y * height / h * width + x * width / w) * 4;
+            thumbnail.extend_from_slice(&bytes[offset..offset + 4]);
+        }
+    }
+    Some(Content::Image {
+        width,
+        height,
+        png,
+        thumbnail,
+    })
 }
 
 pub(crate) fn decode_png(data: &[u8]) -> Result<ImageData<'static>, String> {

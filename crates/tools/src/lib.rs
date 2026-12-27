@@ -5,6 +5,7 @@ mod calculator;
 mod codec;
 mod color;
 mod json;
+mod numerals;
 mod qr;
 mod timestamp;
 mod units;
@@ -15,8 +16,19 @@ pub use qr::{qr_png, qr_png_for};
 /// User-facing mode order. The default is always index zero.
 pub fn modes(id: &str) -> &'static [&'static str] {
     match id {
-        "calculator" => &["计算", "角度制"],
-        "json-format" => &["格式化", "压缩", "校验", "转义", "反转义"],
+        "calculator" => &["计算", "角度制", "人民币大写", "中文数字"],
+        "json-format" => &[
+            "格式化",
+            "压缩",
+            "校验",
+            "转义",
+            "反转义",
+            "按键排序",
+            "JSON 路径",
+            "TypeScript 接口",
+            "Rust 结构体",
+            "Go 结构体",
+        ],
         "timestamp" => &[
             "自动识别",
             "秒转日期",
@@ -40,6 +52,8 @@ pub fn modes(id: &str) -> &'static [&'static str] {
             "Unicode 解码",
             "HMAC-SHA256",
             "HMAC-SHA512",
+            "UUID v4",
+            "UUID v7",
         ],
         "qr-code" => &["文本 / 网址", "Wi-Fi (WPA/WPA2)", "开放 Wi-Fi"],
         "file-compare" => &["逐行对比", "忽略空白"],
@@ -71,6 +85,7 @@ pub fn run(id: &str, input: &str, extra: &str, mode: usize) -> Result<String, St
         return Err("单段输入不能超过 1 MiB".into());
     }
     match id {
+        "calculator" if mode >= 2 => numerals::run(input, mode == 2),
         "calculator" => calculator::run(input, mode == 1),
         "crypto-tool" => codec::run(input, extra, mode),
         "color-picker" => color::run(input, extra, mode),

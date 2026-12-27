@@ -51,8 +51,31 @@ pub(crate) fn run(input: &str, key: &str, mode: usize) -> Result<String, String>
         12 | 13 if key.is_empty() => Err("请输入 HMAC 密钥".into()),
         12 => authenticate(Hmac::<Sha256>::new_from_slice(key.as_bytes()), bytes),
         13 => authenticate(Hmac::<Sha512>::new_from_slice(key.as_bytes()), bytes),
+        14 | 15 => generate_ids(input.trim(), mode == 15),
         _ => Err("不支持的编码模式".into()),
     }
+}
+
+fn generate_ids(input: &str, ordered: bool) -> Result<String, String> {
+    use uuid::Uuid;
+    let count = if input.is_empty() {
+        1
+    } else {
+        input
+            .parse::<usize>()
+            .ok()
+            .filter(|n| (1..=1000).contains(n))
+            .ok_or("请输入 1 到 1000 之间的生成数量")?
+    };
+    let generate = if ordered { Uuid::now_v7 } else { Uuid::new_v4 };
+    let mut out = String::with_capacity(count * 37);
+    for i in 0..count {
+        if i > 0 {
+            out.push('\n');
+        }
+        let _ = write!(out, "{}", generate());
+    }
+    Ok(out)
 }
 
 fn authenticate(
@@ -144,6 +167,21 @@ mod tests {
             "164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea2505549758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737"
         );
         assert!(run(msg, 12).is_err());
+    }
+
+    #[test]
+    fn uuid_count_and_version() {
+        for (mode, expected) in [(14, b'4'), (15, b'7')] {
+            let ids = run("12", mode).unwrap();
+            assert_eq!(ids.lines().count(), 12);
+            assert!(
+                ids.lines()
+                    .all(|v| v.len() == 36 && v.as_bytes()[14] == expected)
+            );
+            assert_eq!(run("", mode).unwrap().len(), 36);
+            assert!(run("0", mode).is_err());
+            assert!(run("1001", mode).is_err());
+        }
     }
 
     #[test]

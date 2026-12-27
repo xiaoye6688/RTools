@@ -1,0 +1,285 @@
+//! The same list drives the visible tiles, keyboard navigation and command dispatch.
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
+use ztools_search::{SearchKey, SearchQuery};
+use ztools_store::{Item, State};
+
+pub const COLUMNS: usize = 9;
+pub const ROWS: usize = 3;
+pub const PAGE: usize = COLUMNS * ROWS;
+pub const LIST: usize = 7;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shelf {
+    Recent,
+    Pinned,
+    Apps,
+    System,
+    Tools,
+    Plugins,
+}
+
+impl Shelf {
+    pub const ALL: [Self; 6] = [
+        Self::Recent,
+        Self::Pinned,
+        Self::Apps,
+        Self::System,
+        Self::Tools,
+        Self::Plugins,
+    ];
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Recent => "最近使用",
+            Self::Pinned => "已固定",
+            Self::Apps => "本地应用",
+            Self::System => "系统工具",
+            Self::Tools => "内置工具",
+            Self::Plugins => "我的插件",
+        }
+    }
+}
+
+pub fn tool_item(id: &str) -> Item {
+    Item {
+        name: ztools_builtin::get(id).map_or(id, |t| t.name).to_owned(),
+        target: format!("tool:{id}"),
+    }
+}
+pub fn file_item(path: PathBuf) -> Option<Item> {
+    if !path.is_absolute() {
+        return None;
+    }
+    let target = path.to_str()?.to_owned();
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(&target)
+        .to_owned();
+    Some(Item { name, target })
+}
+pub fn is_plugin(s: &str) -> bool {
+    s.starts_with("plugin:") || s.starts_with("wasm:")
+}
+pub fn is_external(s: &str) -> bool {
+    !s.starts_with("tool:") && !s.starts_with("copy:") && !is_plugin(s)
+}
+
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub item: Item,
+    key: SearchKey,
+    pub category: Shelf,
+}
+impl Entry {
+    fn new(item: Item, category: Shelf, aliases: &str) -> Self {
+        Self {
+            key: SearchKey::new(&item.name, aliases),
+            item,
+            category,
+        }
+    }
+    pub fn apps(apps: Vec<ztools_catalog::App>, category: Shelf) -> Vec<Self> {
+        apps.into_iter()
+            .map(|app| {
+                let alias = Path::new(&app.target)
+                    .file_stem()
+                    .and_then(|x| x.to_str())
+                    .unwrap_or("")
+                    .to_owned();
+                Self::new(
+                    Item {
+                        name: app.name,
+                        target: app.target,
+                    },
+                    category,
+                    &alias,
+                )
+            })
+            .collect()
+    }
+}
+pub struct Library {
+    pub apps: Vec<Entry>,
+    system: Vec<Entry>,
+    tools: Vec<Entry>,
+    plugins: Vec<Entry>,
+}
+impl Default for Library {
+    fn default() -> Self {
+        Self {
+            apps: Vec::new(),
+            system: Entry::apps(ztools_catalog::system_apps(), Shelf::System),
+            tools: ztools_builtin::TOOLS
+                .iter()
+                .map(|tool| Entry::new(tool_item(tool.id), Shelf::Tools, tool.keywords))
+                .collect(),
+            plugins: vec![],
+        }
+    }
+}
+impl Library {
+    pub fn update_plugins(&mut self, plugins: Vec<Item>) {
+        self.plugins = plugins
+            .into_iter()
+            .map(|item| Entry::new(item, Shelf::Plugins, "plugin 插件"))
+            .collect()
+    }
+    pub fn category(&self, item: &Item) -> &'static str {
+        if item.target.starts_with("copy:") {
+            return "复制结果";
+        }
+        self.all()
+            .find(|entry| entry.item.target == item.target)
+            .map_or("文件或目录", |entry| entry.category.title())
+    }
+    fn all(&self) -> impl Iterator<Item = &Entry> {
+        self.tools
+            .iter()
+            .chain(&self.system)
+            .chain(&self.apps)
+            .chain(&self.plugins)
+    }
+    pub fn shelf(&self, state: &State, section: Shelf) -> Vec<Item> {
+        match section {
+            Shelf::Recent => state.recent.clone(),
+            Shelf::Pinned => state.pins.clone(),
+            s => self
+                .all()
+                .filter(|entry| entry.category == s)
+                .map(|entry| entry.item.clone())
+                .collect(),
+        }
+    }
+    pub fn home(&self, state: &State) -> [Shelf; ROWS] {
+        let first = if state.recent.is_empty() {
+            Shelf::System
+        } else {
+            Shelf::Recent
+        };
+        [first, Shelf::Pinned, Shelf::Tools]
+    }
+    pub fn results(&self, state: &State, search: &str, section: Option<Shelf>) -> Vec<Item> {
+        let search = search.trim();
+        if search.is_empty() {
+            return if let Some(s) = section {
+                self.shelf(state, s)
+            } else {
+                self.home(state)
+                    .into_iter()
+                    .flat_map(|s| self.shelf(state, s).into_iter().take(COLUMNS))
+                    .collect()
+            };
+        }
+        let mut result = Vec::new();
+        if search.len() <= 512
+            && (search.starts_with('=')
+                || search.contains(['+', '-', '*', '/', '^', '%', '(', '×', '÷']))
+            && let Some(answer) = ztools_tools::calculate(search.trim_start_matches('=').trim())
+        {
+            result.push(Item {
+                name: format!("= {answer}"),
+                target: format!("copy:{answer}"),
+            });
+        }
+        let query = SearchQuery::new(search);
+        let mut seen = HashSet::new();
+        let mut ranked = Vec::new();
+        let mut push = |item: &Item, key: &SearchKey| {
+            if !seen.insert(item.target.clone()) {
+                return;
+            }
+            if let Some(score) = query.score(key) {
+                let bonus = state
+                    .recent
+                    .iter()
+                    .position(|i| i.target == item.target)
+                    .map_or(0, |i| 100 - i.min(100)) as i64;
+                ranked.push((
+                    score + bonus + if state.is_pinned(&item.target) { 72 } else { 0 },
+                    item.clone(),
+                ));
+            }
+        };
+        for e in self.all() {
+            push(&e.item, &e.key);
+        }
+        for item in state.pins.iter().chain(&state.recent) {
+            push(item, &SearchKey::new(&item.name, ""));
+        }
+        ranked.sort_by(|a, b| b.0.cmp(&a.0));
+        // A Store shortcut and the corresponding Windows utility frequently
+        // have the same name. Keep the most relevant one, retaining distinct
+        // native tools, installed plugins and user-pinned targets.
+        let mut titles = HashSet::new();
+        result.extend(
+            ranked
+                .into_iter()
+                .map(|(_, item)| item)
+                .filter(|item| {
+                    !is_external(&item.target)
+                        || titles.insert(item.name.to_lowercase())
+                        || state.is_pinned(&item.target)
+                })
+                .take(150),
+        );
+        result
+    }
+}
+
+pub fn add_files(items: &mut Vec<Item>, files: Vec<PathBuf>) {
+    for item in files.into_iter().filter_map(file_item) {
+        if !items.iter().any(|i| i.target == item.target) {
+            items.push(item);
+        }
+    }
+}
+
+/// In a short row retain the requested column if possible and clamp it otherwise.
+pub fn step(lengths: &[usize], current: usize, direction: i32) -> usize {
+    let total: usize = lengths.iter().sum();
+    if total == 0 {
+        return 0;
+    }
+    let mut offset = 0;
+    for (row, &len) in lengths.iter().enumerate() {
+        if current < offset + len {
+            for delta in 1..=lengths.len() {
+                let next = (row as i32 + direction * delta as i32).rem_euclid(lengths.len() as i32)
+                    as usize;
+                if lengths[next] > 0 {
+                    return lengths[..next].iter().sum::<usize>()
+                        + (current - offset).min(lengths[next] - 1);
+                }
+            }
+        }
+        offset += len;
+    }
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn navigation_skips_empty_grid_rows() {
+        assert_eq!(step(&[9, 0, 4], 8, 1), 12);
+        assert_eq!(step(&[9, 0, 4], 12, -1), 3);
+        assert_eq!(step(&[0, 0], 0, 1), 0);
+        assert_eq!(step(&[3, 4, 1], 0, -1), 7);
+    }
+    #[test]
+    fn recents_pins_and_search_share_ids() {
+        let l = Library::default();
+        let mut state = State::default();
+        let item = tool_item("calculator");
+        state.record(item.clone());
+        state.toggle_pin(item.clone());
+        let hits = l.results(&state, "jsq", None);
+        assert_eq!(hits.iter().filter(|i| **i == item).count(), 1);
+        assert_eq!(l.results(&state, "2+2", None)[0].target, "copy:4");
+        assert_eq!(l.results(&state, "", None)[0], item);
+    }
+}

@@ -1,0 +1,418 @@
+use super::*;
+
+impl Launcher {
+    pub fn update(&mut self, msg: Msg) -> Task<Msg> {
+        let old_height = self.height();
+        let work = self.handle(msg);
+        if self.visible && self.height() != old_height {
+            desktop::resize(TITLE, WIDTH, self.height());
+        }
+        work
+    }
+    fn handle(&mut self, msg: Msg) -> Task<Msg> {
+        match msg {
+            Msg::Ready(id) => {
+                self.window = Some(id);
+                if !self.background {
+                    let focus = self.show();
+                    if self.smoke.is_some() {
+                        return Task::batch([focus, after(1600, Msg::Smoke(smoke::Step::Inspect))]);
+                    }
+                    return focus;
+                }
+            }
+            Msg::Native(desktop::Event::Quit) | Msg::Quit => {
+                self.flush();
+                if !self.dirty {
+                    return iced::exit();
+                }
+                return self.show();
+            }
+            Msg::Native(desktop::Event::Toggle) if self.visible => self.hide(),
+            Msg::Native(event) if !self.capturing => {
+                let action = if event == desktop::Event::Settings {
+                    self.open_tool("settings", None)
+                } else {
+                    self.navigate(Page::Home)
+                };
+                return Task::batch([action, self.show()]);
+            }
+            Msg::Native(_) => {}
+            Msg::Focus(focused) => {
+                let lost = self.visible && self.focused && !focused;
+                self.focused = self.visible && focused;
+                if lost && self.smoke.is_none() && !self.capturing {
+                    self.hide()
+                } else if focused {
+                    return self.focus();
+                }
+            }
+            Msg::Drag => {
+                if let Some(id) = self.window {
+                    return window::drag(id);
+                }
+            }
+            Msg::Hide => self.hide(),
+            Msg::Back => {
+                if self.page == Page::Home && !self.searching() {
+                    self.hide()
+                } else {
+                    return self.navigate(Page::Home);
+                }
+            }
+            Msg::Key(key, mods) if self.visible => return self.key(key, mods),
+            Msg::Key(_, _) => {}
+            Msg::Apps(apps) => {
+                self.apps_loading = false;
+                self.library.apps = apps;
+                if self.is_launcher() {
+                    return self.refresh();
+                }
+            }
+            Msg::Icon(target, handle) => {
+                if let Some(handle) = handle
+                    && self.requested.contains(&target)
+                {
+                    self.icons.insert(target, handle);
+                }
+            }
+            Msg::Query(query) => {
+                self.query = query;
+                self.editing = false;
+                self.selected = 0;
+                self.notice = None;
+                return self.refresh();
+            }
+            Msg::Fetch(rev) => {
+                if rev == self.revision
+                    && let Some(index) = self.index.clone()
+                {
+                    let query = self.query.clone();
+                    return Task::perform(
+                        async move {
+                            tokio::task::spawn_blocking(move || index.search(&query, 60))
+                                .await
+                                .unwrap_or_default()
+                        },
+                        move |items| Msg::Files(rev, items),
+                    );
+                }
+            }
+            Msg::Files(rev, files) => {
+                if rev == self.revision {
+                    self.loading_files = false;
+                    library::add_files(&mut self.items, files);
+                    return self.load_icons();
+                }
+            }
+            Msg::Drop(path) => {
+                if matches!(
+                    self.page,
+                    Page::Tool("file-compare" | "json-format" | "crypto-tool")
+                ) {
+                    return self.tools.dropped(path).map(Msg::Toolkit);
+                }
+                if self.is_launcher()
+                    && let Some(item) = file_item(path)
+                {
+                    if !self.state.is_pinned(&item.target) {
+                        return self.handle(Msg::Pin(item));
+                    }
+                    self.notice = Some("已在固定区".into())
+                }
+            }
+            Msg::Browse(s) => return self.navigate(Page::Shelf(s)),
+            Msg::Turn(step) => {
+                if self.is_launcher() && self.items.len() > self.capacity() {
+                    let start = self
+                        .offset
+                        .saturating_add_signed(step as isize * self.capacity() as isize);
+                    if start < self.items.len() {
+                        return self.select(start);
+                    }
+                }
+            }
+            Msg::Launch(item) => return self.launch(item),
+            Msg::Submit => {
+                if let Some(item) = self.items.get(self.selected) {
+                    return self.launch(item.clone());
+                }
+            }
+            Msg::Started(item, result) => match result {
+                Ok(()) => {
+                    self.state.record(item);
+                    self.persist();
+                    if self.is_launcher() {
+                        return self.refresh();
+                    }
+                }
+                Err(e) => {
+                    self.notice = Some(format!("无法打开 {}，{e}", item.name));
+                    return self.show();
+                }
+            },
+            Msg::Pin(item) => {
+                if !item.target.starts_with("copy:") {
+                    self.state.toggle_pin(item);
+                    self.persist();
+                    return Task::batch([self.refresh(), self.focus()]);
+                }
+            }
+            Msg::Shift(index, dir) => {
+                let to = index.saturating_add_signed(dir as isize);
+                if self.state.move_pin(index, to) {
+                    self.selected = to;
+                    self.persist();
+                    return self.refresh();
+                }
+            }
+            Msg::Forget(item) => {
+                self.state
+                    .recent
+                    .retain(|entry| entry.target != item.target);
+                self.persist();
+                return self.refresh();
+            }
+            Msg::Reveal(item) => {
+                if let Err(e) = ztools_catalog::reveal(&item.target) {
+                    self.notice = Some(e)
+                } else {
+                    self.hide()
+                }
+            }
+            Msg::EditPins => {
+                self.editing = !self.editing;
+                return self.focus();
+            }
+            Msg::Dismiss => self.notice = None,
+            Msg::Change(key) => return self.change(key),
+            Msg::Save(seq) => {
+                if seq == self.saving {
+                    self.flush()
+                }
+            }
+            Msg::Tick => {
+                if let Some(history) = self.history.as_mut() {
+                    history.poll();
+                }
+                // Refresh a query submitted before the initial index was ready.
+                if self.visible
+                    && self.is_launcher()
+                    && self.searching()
+                    && !self.loading_files
+                    && self.index.as_ref().is_some_and(|i| i.is_scanning())
+                {
+                    return self.refresh();
+                }
+            }
+            Msg::Organizer(msg) => {
+                let (changed, task) = self.notes.update(msg, &mut self.state);
+                if changed {
+                    self.dirty = true;
+                    self.saving += 1;
+                    return Task::batch([
+                        task.map(Msg::Organizer),
+                        after(300, Msg::Save(self.saving)),
+                    ]);
+                }
+                return task.map(Msg::Organizer);
+            }
+            Msg::History(history::Msg::Enable) => {
+                if self.history.is_none() {
+                    let _ = self.change(OptionKey::Clipboard);
+                }
+                return self.clips.open().map(Msg::History);
+            }
+            Msg::History(msg) => {
+                return self
+                    .clips
+                    .update(msg, self.history.as_mut())
+                    .map(Msg::History);
+            }
+            Msg::Plugins(msg) => {
+                let changed = matches!(
+                    &msg,
+                    plugins::Msg::Discovered(Ok(_)) | plugins::Msg::InstalledResult(Ok(_))
+                );
+                let task = self.plugin.update(msg).map(Msg::Plugins);
+                if !changed {
+                    return task;
+                }
+                let plugins = self.plugin.entries();
+                self.library.update_plugins(plugins);
+                if self.is_launcher() {
+                    return Task::batch([task, self.refresh()]);
+                }
+                return task;
+            }
+            Msg::Toolkit(toolkit::Msg::PickColor) => {
+                self.begin_capture();
+                return Task::perform(
+                    async {
+                        tokio::time::sleep(Duration::from_millis(220)).await;
+                        tokio::task::spawn_blocking(ztools_utilities::pick_color)
+                            .await
+                            .unwrap_or_else(|e| Err(e.to_string()))
+                    },
+                    Msg::Picked,
+                );
+            }
+            Msg::Toolkit(toolkit::Msg::Capture(region)) => {
+                self.begin_capture();
+                return Task::perform(
+                    async move {
+                        tokio::time::sleep(Duration::from_millis(220)).await;
+                        let capture = if region {
+                            ztools_utilities::screenshot_region
+                        } else {
+                            ztools_utilities::screenshot
+                        };
+                        tokio::task::spawn_blocking(capture)
+                            .await
+                            .unwrap_or_else(|e| Err(e.to_string()))
+                    },
+                    Msg::Captured,
+                );
+            }
+            Msg::Picked(result) => {
+                self.capturing = false;
+                return Task::batch([self.show(), self.tools.picked(result).map(Msg::Toolkit)]);
+            }
+            Msg::Captured(result) => {
+                self.capturing = false;
+                return Task::batch([self.show(), self.tools.captured(result).map(Msg::Toolkit)]);
+            }
+            Msg::Toolkit(msg) => return self.tools.update(msg).map(Msg::Toolkit),
+            Msg::Smoke(step) => return self.test_step(step),
+        }
+        Task::none()
+    }
+    fn begin_capture(&mut self) {
+        self.capturing = true;
+        self.visible = false;
+        self.focused = false;
+        desktop::hide(TITLE)
+    }
+    fn select(&mut self, index: usize) -> Task<Msg> {
+        self.selected = index.min(self.items.len().saturating_sub(1));
+        self.offset = self.selected / self.capacity() * self.capacity();
+        self.load_icons()
+    }
+    fn lengths(&self) -> Vec<usize> {
+        if self.page == Page::Home && !self.searching() {
+            self.library
+                .home(&self.state)
+                .into_iter()
+                .map(|s| self.library.shelf(&self.state, s).len().min(COLUMNS))
+                .collect()
+        } else {
+            self.items
+                .chunks(if self.searching() { 1 } else { COLUMNS })
+                .map(|chunk| chunk.len())
+                .collect()
+        }
+    }
+    fn key(&mut self, key: Key, mods: keyboard::Modifiers) -> Task<Msg> {
+        let command = mods.command();
+        if key == Key::Named(Named::Escape) {
+            if self.editing {
+                self.editing = false;
+                return self.focus();
+            }
+            if self.page == Page::Home {
+                self.hide();
+                return Task::none();
+            }
+            return self.navigate(Page::Home);
+        }
+        if command && key.as_ref() == Key::Character(",") {
+            self.flush();
+            self.tools.close();
+            return self.open_tool("settings", None);
+        }
+        if !self.is_launcher() {
+            return Task::none();
+        }
+        let selected = self.items.get(self.selected).cloned();
+        let len = self.items.len().max(1);
+        match key.as_ref() {
+            Key::Named(Named::ArrowDown | Named::ArrowUp) => {
+                let dir = if key == Key::Named(Named::ArrowDown) {
+                    1
+                } else {
+                    -1
+                };
+                self.select(library::step(&self.lengths(), self.selected, dir))
+            }
+            Key::Named(Named::ArrowRight | Named::ArrowLeft) if self.query.is_empty() => {
+                let dir = if key == Key::Named(Named::ArrowRight) {
+                    1
+                } else {
+                    -1
+                };
+                if mods.shift() && self.page == Page::Shelf(Shelf::Pinned) {
+                    return self.handle(Msg::Shift(self.selected, dir));
+                }
+                self.select((self.selected as i32 + dir).rem_euclid(len as i32) as usize)
+            }
+            Key::Named(Named::PageDown) => self.handle(Msg::Turn(1)),
+            Key::Named(Named::PageUp) => self.handle(Msg::Turn(-1)),
+            Key::Character("p" | "P") if command && selected.is_some() => {
+                self.handle(Msg::Pin(selected.unwrap()))
+            }
+            Key::Character("o" | "O")
+                if command
+                    && selected
+                        .as_ref()
+                        .is_some_and(|i| Path::new(&i.target).is_absolute()) =>
+            {
+                self.handle(Msg::Reveal(selected.unwrap()))
+            }
+            Key::Character(digit) if command && digit.len() == 1 => {
+                if let Ok(n @ 1..=9) = digit.parse::<usize>()
+                    && let Some(item) = self.state.pins.get(n - 1)
+                {
+                    return self.launch(item.clone());
+                }
+                Task::none()
+            }
+            _ => Task::none(),
+        }
+    }
+    fn change(&mut self, key: OptionKey) -> Task<Msg> {
+        self.notice = None;
+        let settings = &mut self.state.settings;
+        match key {
+            OptionKey::Appearance(value) => settings.theme = value.to_owned(),
+            OptionKey::Alt => match desktop::set_double_alt(!settings.double_alt) {
+                Ok(()) => settings.double_alt = !settings.double_alt,
+                Err(e) => self.notice = Some(e),
+            },
+            OptionKey::AutoStart => {
+                match ztools_utilities::set_auto_start(!settings.launch_at_login) {
+                    Ok(()) => settings.launch_at_login = !settings.launch_at_login,
+                    Err(e) => self.notice = Some(e),
+                }
+            }
+            OptionKey::Clipboard => {
+                settings.clipboard = !settings.clipboard;
+                self.history = settings.clipboard.then(new_history);
+            }
+            OptionKey::Files => {
+                settings.file_search = !settings.file_search;
+                self.index = settings.file_search.then(new_index);
+            }
+            OptionKey::Reindex => {
+                if let Some(index) = &self.index {
+                    index.refresh();
+                }
+                self.icons.clear();
+                self.requested.clear();
+                self.apps_loading = true;
+                return scan();
+            }
+        }
+        self.persist();
+        Task::none()
+    }
+}

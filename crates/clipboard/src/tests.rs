@@ -159,6 +159,7 @@ fn image_round_trip_and_limits_are_checked_before_replay() {
     assert_eq!(entry.kind(), Kind::Image);
     assert!(entry.matches("图片"));
     let pixels = decode_png(entry.png().unwrap()).unwrap();
+    assert_eq!(entry.thumbnail(), Some((2, 1, &*pixels.bytes)));
     assert_eq!((pixels.width, pixels.height), (2, 1));
     assert_eq!(&*pixels.bytes, &[30, 50, 70, 255, 90, 100, 110, 128]);
     assert!(decode_png(b"invalid").is_err());
@@ -174,6 +175,31 @@ fn image_round_trip_and_limits_are_checked_before_replay() {
     for (width, height) in [(0, 1), (8193, 1), (8192, 8192), (usize::MAX, 88)] {
         assert!(!content::dimensions_allowed(width, height));
     }
+}
+
+#[test]
+fn thumbnail_dimensions_and_payload_budget_are_bounded() {
+    let image = encode_image(arboard::ImageData {
+        width: 90,
+        height: 60,
+        bytes: vec![0x7f; 90 * 60 * 4].into(),
+    })
+    .unwrap();
+    let entry = Entry::new(1, image);
+    let (w, h, preview) = entry.thumbnail().unwrap();
+    assert_eq!((w, h), (48, 32));
+    assert_eq!(preview.len(), 48 * 32 * 4);
+
+    let dir = Sandbox::new();
+    let mut history = dir.history();
+    let mut value = Entry::new(1, text(&"a".repeat(MAX_TEXT)));
+    value.pinned = true;
+    for i in 0..MAX_BYTES / MAX_TEXT {
+        value.id = i as u64 + 1;
+        history.entries.push(value.clone());
+    }
+    assert!(!history.record(text("超过总容量")));
+    assert_eq!(history.entries().len(), MAX_BYTES / MAX_TEXT);
 }
 
 #[test]

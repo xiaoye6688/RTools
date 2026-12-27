@@ -25,6 +25,9 @@ pub(crate) fn run(input: &str, degrees: bool) -> Result<String, String> {
         return Err("请输入算式".into());
     }
     let text = text.to_ascii_lowercase();
+    if let Some(date) = crate::timestamp::expression(&text) {
+        return date;
+    }
     if let Some(conversion) = crate::units::evaluate(&text) {
         return conversion;
     }
