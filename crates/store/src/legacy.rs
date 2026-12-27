@@ -9,21 +9,14 @@ use std::{borrow::Cow, cmp::Reverse, collections::HashMap, fs, io::Write, path::
 pub(super) fn import(root: &Path) -> State {
     let data = root.join("DataV2");
     let mut state = State::default();
-    if let Some(config) = read_json(&data.join("user_settings.json")) {
-        if let Some(theme @ ("dark" | "light" | "system")) = config["ui"]["theme"].as_str() {
-            state.settings.theme = theme.into();
-        }
-        if let Some(key) = config["hotkey"]["global"].as_str() {
-            state.settings.double_alt = key.eq_ignore_ascii_case("DoubleAlt");
-        }
-        let panel = &config["super_panel"];
-        let decoded = panel
-            .as_str()
-            .and_then(|v| serde_json::from_str::<Value>(v).ok());
-        let panel = decoded.as_ref().unwrap_or(panel);
-        if let Some(pins) = panel["pinnedEntries"].as_array() {
-            state.pins = pins.iter().take(10_000).filter_map(pin).collect();
-        }
+    let config = read_json(&data.join("user_settings.json")).unwrap_or_default();
+    let plugins = read_json(&data.join("plugin_state.json")).unwrap_or_default();
+    state.pins = pins(&config["super_panel"], &plugins);
+    if let Some(theme @ ("dark" | "light" | "system")) = config["ui"]["theme"].as_str() {
+        state.settings.theme = theme.into();
+    }
+    if let Some(key) = config["hotkey"]["global"].as_str() {
+        state.settings.double_alt = key.eq_ignore_ascii_case("DoubleAlt");
     }
     if let Some(config) = read_json(&data.join("triggers.json"))
         && let Some(triggers) = config["triggers"].as_array().or_else(|| config.as_array())
@@ -47,7 +40,7 @@ pub(super) fn import(root: &Path) -> State {
             .into_iter()
             .filter_map(|(id, usage)| {
                 let last = usage["lastUsed"].as_u64().filter(|t| *t > 0)?;
-                let item = recent_item(&id, &usage["meta"], &pins)?;
+                let item = recent_item(&id, &usage["meta"], &pins, &plugins)?;
                 Some((Reverse(last), item))
             })
             .collect::<Vec<_>>();
@@ -92,7 +85,37 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_slice(&read_bounded(path).ok()?).ok()
 }
 
-fn pin(entry: &Value) -> Option<Item> {
+fn pins(panel: &Value, plugins: &Value) -> Vec<Item> {
+    let decoded = panel
+        .as_str()
+        .and_then(|v| serde_json::from_str::<Value>(v).ok());
+    let panel = decoded.as_ref().unwrap_or(panel);
+    let mut items = Vec::new();
+    // V2 supersedes per-plugin flags. Importing those again would resurrect
+    // items the user has explicitly unpinned since the schema change.
+    if panel["pinnedSchemaVersion"].as_u64().unwrap_or_default() < 2
+        && let Some(records) = plugins.as_object()
+    {
+        items.extend(
+            records
+                .iter()
+                .filter(|(_, state)| state["pinned"] == true)
+                .take(10_000)
+                .filter_map(|(id, _)| plugin(id, plugins, true)),
+        );
+    }
+    if let Some(entries) = panel["pinnedEntries"].as_array() {
+        items.extend(
+            entries
+                .iter()
+                .take(10_000)
+                .filter_map(|entry| pin(entry, plugins)),
+        );
+    }
+    items
+}
+
+fn pin(entry: &Value, plugins: &Value) -> Option<Item> {
     match entry["kind"].as_str()? {
         "file" => file(
             entry["path"].as_str()?,
@@ -100,14 +123,21 @@ fn pin(entry: &Value) -> Option<Item> {
                 .iter()
                 .find_map(|key| entry[key].as_str()),
         ),
-        "plugin" | "plugin-feature" => plugin(entry["pluginId"].as_str()?, true),
-        "builtin" if entry["commandKey"] == "system-settings" => plugin("system-settings", false),
+        "plugin" | "plugin-feature" => plugin(entry["pluginId"].as_str()?, plugins, true),
+        "builtin" if entry["commandKey"] == "system-settings" => {
+            plugin("system-settings", plugins, false)
+        }
         "system-tool" => system_tool(entry["toolId"].as_str()?),
         _ => None,
     }
 }
 
-fn recent_item(id: &str, meta: &Value, pins: &HashMap<Cow<'_, str>, &Item>) -> Option<Item> {
+fn recent_item(
+    id: &str,
+    meta: &Value,
+    pins: &HashMap<Cow<'_, str>, &Item>,
+    plugins: &Value,
+) -> Option<Item> {
     if let Some(path) = id.strip_prefix("file:") {
         if meta["path"].as_str() == Some(path) && meta["name"].is_string() {
             return file(path, meta["name"].as_str());
@@ -117,7 +147,10 @@ fn recent_item(id: &str, meta: &Value, pins: &HashMap<Cow<'_, str>, &Item>) -> O
     if let Some(tool) = id.strip_prefix("system-tool:") {
         return system_tool(tool);
     }
-    plugin(id, false).or_else(|| pins.get(format!("plugin:{id}").as_str()).copied().cloned())
+    // Feature-specific commands are not replayed. Open their parent plugin.
+    let id = id.split_once(':').map_or(id, |(plugin, _)| plugin);
+    plugin(id, plugins, false)
+        .or_else(|| pins.get(format!("plugin:{id}").as_str()).copied().cloned())
 }
 
 fn system_tool(id: &str) -> Option<Item> {
@@ -128,7 +161,10 @@ fn system_tool(id: &str) -> Option<Item> {
     })
 }
 
-fn plugin(id: &str, allow_external: bool) -> Option<Item> {
+fn plugin(id: &str, plugins: &Value, pinned: bool) -> Option<Item> {
+    if plugins[id]["revoked"] == true || plugins[id]["enabled"] == false {
+        return None;
+    }
     let title = match id {
         "calculator" => "计算器",
         "json-format" => "JSON 格式化",
@@ -145,7 +181,7 @@ fn plugin(id: &str, allow_external: bool) -> Option<Item> {
                 target: "tool:settings".into(),
             });
         }
-        _ if allow_external && valid_id(id) => {
+        _ if (pinned || plugins[id].is_object()) && valid_id(id) => {
             return Some(Item {
                 name: id.into(),
                 target: format!("plugin:{id}"),

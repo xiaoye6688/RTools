@@ -37,6 +37,7 @@ impl Catalog {
         let key = name.trim().to_lowercase();
         self.apps.len() < MAX_APPS
             && !key.is_empty()
+            && !key.chars().any(char::is_control)
             && !self.names.contains(&key)
             && ![
                 "uninstall",
@@ -56,7 +57,10 @@ impl Catalog {
 
     fn insert(&mut self, name: &str, target: &str) {
         self.names.insert(name.to_lowercase());
-        self.compact_names.insert(compact(name));
+        let key = compact(name);
+        if !key.is_empty() {
+            self.compact_names.insert(key);
+        }
         self.targets.insert(target.to_lowercase());
         self.apps.push(App::new(name, target));
     }
@@ -95,7 +99,9 @@ impl Catalog {
                 continue;
             }
             if let Some(actual) = resolved.as_deref().filter(|p| local_drive(p)) {
-                if !actual.exists() {
+                // A protected package can be launchable through its .lnk even
+                // when file metadata is inaccessible. Only skip known misses.
+                if !desktop && matches!(actual.try_exists(), Ok(false)) {
                     continue;
                 }
                 self.targets.insert(actual.to_string_lossy().to_lowercase());
@@ -168,9 +174,13 @@ impl Catalog {
                             .unwrap_or_default()
                             != 0
                         || !string("ParentKeyName").is_empty()
-                        || ["update", "hotfix", "security"]
-                            .iter()
-                            .any(|s| string("ReleaseType").to_lowercase().contains(s))
+                    {
+                        continue;
+                    }
+                    let release = string("ReleaseType").to_ascii_lowercase();
+                    if ["update", "hotfix", "security"]
+                        .iter()
+                        .any(|s| release.contains(s))
                     {
                         continue;
                     }
@@ -256,6 +266,9 @@ fn local_drive(path: &Path) -> bool {
 }
 
 fn registry_exe(value: &str) -> Option<PathBuf> {
+    if value.contains(['\0', '\n', '\r']) {
+        return None;
+    }
     let trimmed = value.trim();
     let exe = if let Some(tail) = trimmed.strip_prefix('"') {
         tail.split_once('"')?.0
@@ -272,16 +285,17 @@ fn registry_exe(value: &str) -> Option<PathBuf> {
 }
 
 fn launchable_exe(path: &Path) -> bool {
-    if !local_drive(path) || !ext_is(path, "exe") {
-        return false;
-    }
+    local_drive(path) && ext_is(path, "exe") && !is_maintenance_tool(path) && path.is_file()
+}
+
+fn is_maintenance_tool(path: &Path) -> bool {
     let normalized = path.to_string_lossy().replace('/', "\\").to_lowercase();
     let stem = path
         .file_stem()
         .unwrap_or_default()
         .to_string_lossy()
         .to_lowercase();
-    ![
+    [
         r"\package cache\",
         r"\windows\installer\",
         r"\difx\",
@@ -289,7 +303,7 @@ fn launchable_exe(path: &Path) -> bool {
     ]
     .iter()
     .any(|s| normalized.contains(s))
-        && ![
+        || [
             "unins",
             "maintenancetool",
             "dpinst",
@@ -303,8 +317,9 @@ fn launchable_exe(path: &Path) -> bool {
         ]
         .iter()
         .any(|s| stem.contains(s))
-        && !["install", "update"].contains(&stem.as_str())
-        && path.is_file()
+        || stem
+            .split(|ch: char| !ch.is_alphabetic())
+            .any(|word| word.ends_with("install") || word == "update")
 }
 
 fn noisy_registry_name(value: &str) -> bool {
@@ -312,7 +327,6 @@ fn noisy_registry_name(value: &str) -> bool {
     [
         "redistributable",
         "驱动程序包",
-        " driver",
         "hotfix",
         "security update",
         "update for",
@@ -321,6 +335,12 @@ fn noisy_registry_name(value: &str) -> bool {
     ]
     .iter()
     .any(|s| lower.contains(s))
+        || lower.split(|ch: char| !ch.is_alphanumeric()).any(|word| {
+            word == "driver"
+                || word.strip_prefix("kb").is_some_and(|suffix| {
+                    suffix.len() >= 5 && suffix.bytes().all(|b| b.is_ascii_digit())
+                })
+        })
         || (lower.contains(".net")
             && ["runtime", "sdk", "hosting", "targeting"]
                 .iter()
@@ -328,15 +348,28 @@ fn noisy_registry_name(value: &str) -> bool {
 }
 
 fn compact(value: &str) -> String {
-    let lower = value.split('(').next().unwrap_or_default().to_lowercase();
+    // Keep the product suffix in e.g. "Vendor (64-bit) Editor". Dropping
+    // everything after '(' would hide all other products from that vendor.
+    let mut lower = value.to_lowercase().replace("版本", " ");
+    while let Some(left) = lower.find('(') {
+        let Some(right) = lower[left..].find(')') else {
+            break;
+        };
+        lower.replace_range(left..=left + right, " ");
+    }
     lower
         .split_whitespace()
         .filter(|w| {
-            !matches!(*w, "x64" | "x86" | "64-bit" | "32-bit" | "version" | "版本")
-                && !(w.contains('.')
-                    && w.trim_start_matches('v')
-                        .bytes()
-                        .all(|b| b.is_ascii_digit() || b == b'.'))
+            let version = w
+                .trim_start_matches('v')
+                .split(['+', '-'])
+                .next()
+                .unwrap_or_default();
+            !matches!(
+                *w,
+                "x64" | "x86" | "64bit" | "32bit" | "64-bit" | "32-bit" | "version"
+            ) && !(version.contains('.')
+                && version.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
         })
         .flat_map(str::chars)
         .filter(|c| c.is_alphanumeric())
@@ -354,16 +387,17 @@ fn install_location_exe(
     }
     let name = compact(name);
     let folder = compact(dir.file_name()?.to_str()?);
-    // Limit work per untrusted registry entry. Never pick an arbitrary executable in a folder.
+    // A localized display name (e.g. 微信) may not contain the executable's
+    // English name. A match with the install folder is another strong signal.
     fs::read_dir(dir)
         .ok()?
         .flatten()
         .take(120)
         .map(|entry| entry.path())
+        .filter(|path| ext_is(path, "exe"))
         .find(|path| {
             let exe = compact(&path.file_stem().unwrap_or_default().to_string_lossy());
-            (exe == name || (folder == exe && exe.len() >= 3 && name.contains(&exe)))
-                && allowed(path)
+            !exe.is_empty() && (exe == name || exe == folder) && allowed(path)
         })
 }
 
@@ -414,14 +448,34 @@ mod tests {
                 .contains(&compact("Visual Studio Code (User)"))
         );
         assert_eq!(compact("软件 v2.2.0 x64"), compact("软件"));
+        assert_eq!(compact("软件版本2.3.4-beta"), compact("软件"));
+        assert_eq!(compact("Vendor (64-bit) Editor"), compact("Vendor Editor"));
+        assert_ne!(
+            compact("Vendor (64-bit) Editor"),
+            compact("Vendor (64-bit) Player")
+        );
         assert_ne!(compact("示例 3"), compact("示例 4"));
         assert!(catalog.accepts("Helper"));
         assert!(!catalog.accepts("App Help"));
         assert!(!catalog.accepts("卸载程序"));
+        assert!(!catalog.accepts("name\0with a hidden suffix"));
     }
 
     #[test]
     fn runtime_installers_are_not_apps() {
+        for path in [
+            r"C:\tools\NPFInstall.exe",
+            r"C:\tools\unins000.exe",
+            r"C:\tools\crashreport.exe",
+            r"C:\tools\OneDriveSetup.exe",
+            r"C:\tools\electron-update.exe",
+            r"C:\Program Files\WindowsApps\package\app.exe",
+        ] {
+            assert!(is_maintenance_tool(Path::new(path)), "{path}");
+        }
+        assert!(!is_maintenance_tool(Path::new(r"C:\tools\launcher.exe")));
+        assert!(noisy_registry_name("Driver (64-bit)"));
+        assert!(noisy_registry_name("Windows (KB123456)"));
         assert!(noisy_registry_name("Microsoft .NET Runtime 8.0"));
         assert!(noisy_registry_name("Microsoft Visual C++ Redistributable"));
         assert!(!noisy_registry_name("Visual Studio"));

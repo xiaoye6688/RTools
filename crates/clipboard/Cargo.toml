@@ -1,0 +1,26 @@
+[package]
+name = "ztools-clipboard"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+arboard = { version = "3.6.1", features = ["image-data"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(windows)'.dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+postcard = { version = "1.1.3", default-features = false, features = ["alloc"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory",
+    "Win32_System_Threading", "Win32_System_Ole", "Win32_Security_Cryptography",
+    "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell",
+] }
+image = { version = "0.25", default-features = false, features = ["bmp"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSData", "NSString"] }
+image = { version = "0.25", default-features = false, features = ["tiff"] }

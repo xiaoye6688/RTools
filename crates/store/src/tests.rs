@@ -240,6 +240,42 @@ fn import_is_one_time_respects_existing_deletions_and_keeps_opt_ins_disabled() {
 }
 
 #[test]
+fn legacy_plugin_flags_cannot_resurrect_disabled_or_unpinned_plugins() {
+    let root = tempdir().unwrap();
+    old_profile(
+        root.path(),
+        json!({"super_panel":{"pinnedEntries":[
+            {"kind":"plugin","pluginId":"calculator"},
+            {"kind":"plugin","pluginId":"revoked-tool"}
+        ]}}),
+    );
+    fs::write(
+        root.path().join("DataV2/plugin_state.json"),
+        json!({
+            "todo":{"pinned":true},
+            "revoked-tool":{"pinned":true,"revoked":true},
+            "disabled-tool":{"pinned":true,"enabled":false}
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let state = legacy::import(root.path());
+    assert_eq!(
+        state
+            .pins
+            .iter()
+            .map(|p| p.target.as_str())
+            .collect::<Vec<_>>(),
+        ["tool:todo", "tool:calculator"]
+    );
+    old_profile(
+        root.path(),
+        json!({"super_panel":{"pinnedSchemaVersion":2,"pinnedEntries":[]}}),
+    );
+    assert!(legacy::import(root.path()).pins.is_empty());
+}
+
+#[test]
 fn reject_unsupported_and_unsafe_legacy_targets() {
     let root = tempdir().unwrap();
     let local = if cfg!(windows) {

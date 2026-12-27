@@ -1,5 +1,5 @@
 use std::{
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf, Prefix},
     ptr,
     sync::OnceLock,
 };
@@ -78,11 +78,25 @@ fn valid_store_id(id: &str) -> bool {
 }
 
 fn allowed(target: &str) -> bool {
-    system::known_virtual(target)
-        || target.strip_prefix(APPS_PREFIX).is_some_and(valid_store_id)
-        || (Path::new(target).is_absolute()
-            && !target.starts_with(r"\\.\")
-            && Path::new(target).exists())
+    if let Some(id) = target.strip_prefix(APPS_PREFIX) {
+        return valid_store_id(id);
+    }
+    let path = Path::new(target);
+    if !path.is_absolute() {
+        return system::known_virtual(target);
+    }
+    // Reject Win32 device namespaces before probing the filesystem. Local,
+    // UNC and verbatim disk paths remain valid for user-selected files.
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return false;
+    };
+    match prefix.kind() {
+        Prefix::Disk(_) | Prefix::VerbatimDisk(_) => path.exists(),
+        Prefix::UNC(server, _) | Prefix::VerbatimUNC(server, _) => {
+            server != "." && server != "?" && path.exists()
+        }
+        _ => false,
+    }
 }
 
 pub fn open(target: &str) -> Result<(), String> {
@@ -207,6 +221,9 @@ mod tests {
             r"shell:MyComputerFolder\..",
             "https://example.test",
             r"\\.\PhysicalDrive0",
+            r"\\?\GLOBALROOT\Device",
+            r"\\.\pipe\name",
+            "//./PhysicalDrive0",
             r".\relative.exe",
             "ztools:environment-variables --extra",
         ] {
