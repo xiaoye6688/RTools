@@ -35,7 +35,7 @@ ztools-tools = { path = "crates/tools" }
 ztools-utilities = { path = "crates/utilities" }
 ztools-wasm = { path = "crates/wasm" }
 ztools-builtin = { path = "crates/builtin" }
-iced = { version = "0.14.0", default-features = false, features = ["tiny-skia", "crisp", "tokio", "advanced-shaping", "image-without-codecs", "svg", "x11"] }
+iced = { version = "0.14.0", default-features = false, features = ["advanced", "tiny-skia", "crisp", "tokio", "advanced-shaping", "image-without-codecs", "svg", "x11"] }
 image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg"] }
 
 [build-dependencies]

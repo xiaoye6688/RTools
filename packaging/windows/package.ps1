@@ -3,6 +3,7 @@
 param(
     [switch] $SkipBuild,
     [switch] $Installer,
+    [switch] $LegacyJs,
     [string] $MakeNsis = 'makensis.exe',
     [string] $OutputDirectory
 )
@@ -26,7 +27,8 @@ $version = $Matches[1]
 if (-not $SkipBuild) {
     Push-Location -LiteralPath $root
     try {
-        cargo build --locked --release --package ztools-rust --target-dir $target
+        $features = if ($LegacyJs) { @('--features','legacy-js') } else { @('--no-default-features') }
+        cargo build --locked --release --package ztools-rust --target-dir $target @features
         if ($LASTEXITCODE -ne 0) { throw "Cargo 构建失败，退出码 $LASTEXITCODE" }
     } finally { Pop-Location }
 }
@@ -61,6 +63,7 @@ foreach ($path in $files.Values) {
 }
 $arch = Get-WindowsArchitecture $binary
 $name = "ZTools-Rust-$version-windows-$arch"
+if ($LegacyJs) { $name += '-legacy-js' }
 $zip = Join-Path $out "$name.zip"
 $setup = Join-Path $out "$name-setup.exe"
 [void][IO.Directory]::CreateDirectory($out)

@@ -325,7 +325,8 @@ impl Launcher {
             };
             tiles = tiles.push(self.tile(i + start, item, pinned.then_some(index)))
         }
-        tiles.height(79).into()
+        let row = tiles.height(79).into();
+        if pinned { pointer::ordered(row) } else { row }
     }
     fn home(&self) -> Element<'_, Msg> {
         let mut rows = column![].spacing(3);

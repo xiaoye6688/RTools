@@ -9,6 +9,7 @@ mod organizer;
 mod pictures;
 #[cfg_attr(not(feature = "legacy-js"), path = "native_plugins.rs")]
 mod plugins;
+mod pointer;
 mod productivity;
 mod smoke;
 mod snippets;
