@@ -163,11 +163,11 @@ fn convert(raw: &str, from: &str, to: &str) -> Option<Result<String, String>> {
             (celsius / scale + end, name.to_string(), 2)
         }
         Dimension::Storage if to.len() <= 3 && to.ends_with('b') => (
-            amount * factor / scale,
+            amount * (factor / scale),
             to.to_ascii_uppercase().replace("IB", "iB"),
             4,
         ),
-        _ => (amount * factor / scale, to.to_string(), 4),
+        _ => (amount * (factor / scale), to.to_string(), 4),
     };
     if !result.is_finite() {
         return Some(Err("换算结果超出数值范围".into()));
@@ -264,6 +264,7 @@ mod tests {
             ("255转十六进制", "0xFF"),
             ("1.5km转米", "1500 米"),
             ("1e-3m to cm", "0.1 cm"),
+            ("1e308km to km", "1e308 km"),
             ("1 inch in cm", "2.54 cm"),
             ("4斤等于多少公斤", "2 公斤"),
             ("1公顷换算成亩", "15 亩"),

@@ -106,6 +106,9 @@ impl Launcher {
                 }
             }
             Msg::Drop(path) => {
+                if self.page == Page::Tool("archive") {
+                    return self.archives.dropped(path).map(Msg::Archives);
+                }
                 if matches!(
                     self.page,
                     Page::Tool("file-compare" | "json-format" | "crypto-tool")
@@ -140,7 +143,10 @@ impl Launcher {
             }
             Msg::Started(item, result) => match result {
                 Ok(()) => {
-                    self.state.record(item);
+                    // Web searches may contain personal queries. Only manual pins persist.
+                    if !item.target.starts_with(links::PREFIX) {
+                        self.state.record(item);
+                    }
                     self.persist();
                     if self.is_launcher() {
                         return self.refresh();
@@ -230,10 +236,7 @@ impl Launcher {
                     .map(Msg::History);
             }
             Msg::Plugins(msg) => {
-                let changed = matches!(
-                    &msg,
-                    plugins::Msg::Discovered(Ok(_)) | plugins::Msg::InstalledResult(Ok(_))
-                );
+                let changed = msg.changes_catalog();
                 let task = self.plugin.update(msg).map(Msg::Plugins);
                 if !changed {
                     return task;
@@ -283,6 +286,19 @@ impl Launcher {
                 return Task::batch([self.show(), self.tools.captured(result).map(Msg::Toolkit)]);
             }
             Msg::Toolkit(msg) => return self.tools.update(msg).map(Msg::Toolkit),
+            Msg::Monitor(msg) if self.page == Page::Tool("monitor") => {
+                return self.monitor.update(msg).map(Msg::Monitor);
+            }
+            Msg::Monitor(_) => {}
+            Msg::Productivity(msg) => {
+                let action = self.productivity.update(msg).map(Msg::Productivity);
+                if let Some(notice) = self.productivity.take_notice() {
+                    self.notice = Some(notice);
+                }
+                return action;
+            }
+            Msg::Snippets(msg) => return self.snippets.update(msg).map(Msg::Snippets),
+            Msg::Archives(msg) => return self.archives.update(msg).map(Msg::Archives),
             Msg::Smoke(step) => return self.test_step(step),
         }
         Task::none()

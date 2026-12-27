@@ -306,6 +306,12 @@ impl Runner {
     }
 }
 
+impl Msg {
+    pub fn changes_catalog(&self) -> bool {
+        matches!(self, Self::Discovered(Ok(_)) | Self::InstalledResult(Ok(_)))
+    }
+}
+
 pub struct Panel {
     local: Vec<Plugin>,
     market: Option<Vec<Listing>>,

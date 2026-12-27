@@ -67,7 +67,12 @@ pub(super) fn format_number(value: f64) -> String {
         return value.to_string();
     }
     // Drop the least significant floating-point noise, e.g. 0.1 + 0.2.
-    let rounded = format!("{value:.14e}").parse::<f64>().unwrap_or(value);
+    // The rounded decimal representation of f64::MAX can exceed f64::MAX.
+    let rounded = format!("{value:.14e}")
+        .parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite())
+        .unwrap_or(value);
     if (1e-6..1e21).contains(&value.abs()) {
         rounded.to_string()
     } else {
@@ -275,6 +280,18 @@ mod tests {
         }
         assert_eq!(run("sin(30)", true).unwrap(), "0.5");
         assert_eq!(run("9007199254740993", false).unwrap(), "9007199254740993");
+    }
+
+    #[test]
+    fn finite_boundaries_remain_finite() {
+        for n in [f64::MAX, -f64::MAX, f64::MIN_POSITIVE, f64::from_bits(1)] {
+            let output = calculate(&format!("{n:e} + 0"))
+                .unwrap()
+                .parse::<f64>()
+                .unwrap();
+            assert!(output.is_finite() && output != 0.0);
+        }
+        assert!(calculate("1.7976931348623157e308 * 2").is_none());
     }
 
     #[test]

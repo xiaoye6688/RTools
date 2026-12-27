@@ -128,6 +128,9 @@ impl Library {
             .collect()
     }
     pub fn category(&self, item: &Item) -> &'static str {
+        if item.target.starts_with(crate::links::PREFIX) {
+            return "浏览器";
+        }
         if item.target.starts_with("copy:") {
             return "复制结果";
         }
@@ -174,6 +177,13 @@ impl Library {
             };
         }
         let mut result = Vec::new();
+        if let Some(action) = crate::links::link(search).or_else(|| crate::links::local(search)) {
+            return vec![action];
+        }
+        // Avoid unbounded normalization on pasted documents.
+        if search.len() > 1024 {
+            return result;
+        }
         if search.len() <= 512
             && (search.starts_with('=')
                 || search.contains(['+', '-', '*', '/', '^', '%', '(', '×', '÷']))
@@ -207,6 +217,9 @@ impl Library {
             push(&e.item, &e.key);
         }
         for item in state.pins.iter().chain(&state.recent) {
+            if is_plugin(&item.target) {
+                continue;
+            }
             push(item, &SearchKey::new(&item.name, ""));
         }
         ranked.sort_by_key(|v| std::cmp::Reverse(v.0));

@@ -56,6 +56,10 @@ impl Launcher {
             Page::Tool(id) => {
                 let body = match id {
                     "settings" => self.settings(),
+                    "calendar" | "focus" => self.productivity.view().map(Msg::Productivity),
+                    "archive" => self.archives.view().map(Msg::Archives),
+                    "snippets" | "emoji" => self.snippets.view().map(Msg::Snippets),
+                    "monitor" => self.monitor.view().map(Msg::Monitor),
                     "memo" | "todo" => self.notes.view(&self.state).map(Msg::Organizer),
                     "plugins" => self.plugin.view().map(Msg::Plugins),
                     "clipboard" => self.clips.view(self.history.as_ref()).map(Msg::History),
@@ -197,6 +201,8 @@ impl Launcher {
                 .into()
         } else if let Some(handle) = self.icons.get(&item.target) {
             image(handle.clone()).width(length).height(length).into()
+        } else if item.target.starts_with(links::PREFIX) {
+            glyph("search", size).into()
         } else if item.target.starts_with("copy:") {
             self.icon(&tool_item("calculator"), size)
         } else {

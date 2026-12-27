@@ -31,6 +31,12 @@ tools! {
     "clipboard" => ("剪贴板历史", "clipboard 剪贴 复制 粘贴"),
     "screenshot" => ("截图", "screenshot 屏幕 截屏"),
     "system-info" => ("系统信息", "system info 电脑 配置"),
+    "snippets" => ("常用文本", "snippets 文本片段 快捷短语 快捷回复"),
+    "emoji" => ("表情符号", "emoji 颜文字 符号"),
+    "archive" => ("ZIP 压缩", "zip 压缩 解压 打包 归档"),
+    "monitor" => ("进程与资源", "monitor 任务管理器 进程 CPU 内存"),
+    "calendar" => ("日历", "calendar 日程 月历 日期"),
+    "focus" => ("专注计时", "focus 番茄钟 计时器 休息"),
     "plugins" => ("插件中心", "plugin wasm 插件市场"),
     "settings" => ("设置", "settings 偏好设置 快捷键 主题"),
 }

@@ -29,6 +29,11 @@ const PAGES: &[&str] = &[
     "clipboard",
     "plugins",
     "qr-code",
+    "snippets",
+    "emoji",
+    "archive",
+    "calendar",
+    "focus",
     "dark",
 ];
 impl Run {

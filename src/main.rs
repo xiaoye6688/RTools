@@ -1,10 +1,16 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod actions;
+mod archives;
 mod history;
 mod library;
+mod links;
+mod monitor;
 mod organizer;
+#[cfg_attr(not(feature = "legacy-js"), path = "native_plugins.rs")]
 mod plugins;
+mod productivity;
 mod smoke;
+mod snippets;
 mod style;
 mod toolkit;
 mod views;
@@ -37,6 +43,7 @@ const HOME_HEIGHT: u32 = 426;
 const PANEL_HEIGHT: u32 = 522;
 
 fn main() -> iced::Result {
+    #[cfg(feature = "legacy-js")]
     if ztools_plugins::run_worker_if_requested() {
         return Ok(());
     }
@@ -139,12 +146,20 @@ enum Msg {
     Plugins(plugins::Msg),
     Toolkit(toolkit::Msg),
     History(history::Msg),
+    Archives(archives::Msg),
+    Monitor(monitor::Msg),
+    Snippets(snippets::Msg),
+    Productivity(productivity::Msg),
     Captured(Result<Vec<u8>, String>),
     Picked(Result<String, String>),
     Smoke(smoke::Step),
 }
 
 struct Launcher {
+    productivity: productivity::Panel,
+    archives: archives::Panel,
+    monitor: monitor::Panel,
+    snippets: snippets::Panel,
     state: State,
     library: Library,
     apps_loading: bool,
@@ -257,6 +272,10 @@ impl Launcher {
         let history = state.settings.clipboard.then(new_history);
         let (icon_queue, icons) = icon_workers();
         let mut app = Self {
+            productivity: Default::default(),
+            archives: Default::default(),
+            monitor: Default::default(),
+            snippets: Default::default(),
             icon_queue,
             state,
             library,
@@ -319,6 +338,15 @@ impl Launcher {
             }
             _ => None,
         });
+        let events = if self.visible && self.page == Page::Tool("monitor") {
+            Subscription::batch([events, self.monitor.subscription().map(Msg::Monitor)])
+        } else {
+            events
+        };
+        let events = Subscription::batch([
+            events,
+            self.productivity.subscription().map(Msg::Productivity),
+        ]);
         if self.history.is_some()
             || self.index.as_ref().is_some_and(|i| i.is_scanning()) && self.visible
         {
@@ -422,7 +450,7 @@ impl Launcher {
         let targets: Vec<_> = self
             .visible_items()
             .iter()
-            .filter(|i| is_external(&i.target))
+            .filter(|i| is_external(&i.target) && !i.target.starts_with(links::PREFIX))
             .map(|i| i.target.clone())
             .collect();
         if self.requested.len() > 480 {
@@ -444,7 +472,9 @@ impl Launcher {
         self.offset = 0;
         self.editing = false;
         self.query.clear();
-        self.notice = None;
+        if self.visible {
+            self.notice = None;
+        }
         self.library.update_plugins(self.plugin.entries());
         Task::batch([self.refresh(), self.focus()])
     }
@@ -457,7 +487,11 @@ impl Launcher {
             "memo" | "todo" => self.notes.open(id, &self.state).map(Msg::Organizer),
             "plugins" => self.plugin.open(target).map(Msg::Plugins),
             "settings" => Task::none(),
+            "calendar" | "focus" => self.productivity.open(id).map(Msg::Productivity),
             "clipboard" => self.clips.open().map(Msg::History),
+            "archive" => self.archives.open().map(Msg::Archives),
+            "snippets" | "emoji" => self.snippets.open(id).map(Msg::Snippets),
+            "monitor" => self.monitor.open().map(Msg::Monitor),
             _ => self
                 .tools
                 .open(
@@ -502,9 +536,12 @@ impl Launcher {
         let target = item.target.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || ztools_catalog::open(&target))
-                    .await
-                    .unwrap_or_else(|e| Err(e.to_string()))
+                tokio::task::spawn_blocking(move || match target.strip_prefix(links::PREFIX) {
+                    Some(link) => links::open(link),
+                    None => ztools_catalog::open(&target),
+                })
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()))
             },
             move |result| Msg::Started(item.clone(), result),
         )
