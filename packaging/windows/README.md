@@ -38,7 +38,12 @@ $compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
 .\packaging\windows\package.ps1 -SkipBuild -Installer -MakeNsis 'C:\Program Files (x86)\NSIS\makensis.exe'
 ```
 
-向导只安装到当前用户的 `%LOCALAPPDATA%\Programs\RTools`，创建开始菜单快捷方式和卸载项。原版 ZTools 的安装目录、快捷方式和开机启动项均保持原状。升级或卸载前请在托盘中退出 RTools。卸载时保留用户数据和额外文件，仅在开机启动项仍指向本次安装的程序时移除该启动项。
+首页显示应用版本、CPU 架构和可复制的安装路径。向导会区分首次安装、更新、重装和安装旧版。检测到 RTools 正在运行时，请从系统托盘退出后点「重试」。
+
+- 只安装到当前用户的 `%LOCALAPPDATA%\Programs\RTools`，自动创建开始菜单快捷方式和卸载项。原版 ZTools 的目录、快捷方式和开机启动项保持原状。
+- 「创建桌面快捷方式」默认关闭。已有同名桌面快捷方式时保留原文件。卸载时仅在安装程序创建的桌面快捷方式修改时间未变时移除它。
+- 「完成后打开 RTools」默认开启。取消勾选后，安装成功时停留在完成页，应用不会自动启动。
+- 卸载前请从托盘退出 RTools。卸载会保留用户设置、插件和额外文件，仅在开机启动项仍指向本次安装的程序时移除该启动项。
 
 ## 产物与校验
 

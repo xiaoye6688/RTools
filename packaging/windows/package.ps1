@@ -125,7 +125,8 @@ if ($Installer) {
     $candidate = Join-Path $out "$name-$([guid]::NewGuid().ToString('N')).tmp.exe"
     try {
         # 安装向导与 ZIP 必须使用同一个已核对架构的程序。
-        & $compiler /V2 /INPUTCHARSET UTF8 "/DROOT=$root" "/DBINARY=$binary" "/DVERSION=$version" "/DSETUP=$candidate" "$PSScriptRoot\installer.nsi"
+        $displayArch = if ($arch -eq 'arm64') { 'ARM64' } else { $arch }
+        & $compiler /V2 /INPUTCHARSET UTF8 "/DROOT=$root" "/DBINARY=$binary" "/DVERSION=$version" "/DARCH=$displayArch" "/DSETUP=$candidate" "$PSScriptRoot\installer.nsi"
         if ($LASTEXITCODE -ne 0) { throw "NSIS 编译失败，退出码 $LASTEXITCODE" }
         [void](Get-WindowsArchitecture $candidate)
         $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($candidate)
