@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>io.github.xiaoye6688.rtools</string>
+    <key>CFBundleName</key><string>RTools</string>
+    <key>CFBundleExecutable</key><string>rtools</string>
+    <key>CFBundleIconFile</key><string>RTools.icns</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>LSMinimumSystemVersion</key><string>12.0</string>
+    <!-- 查询其他应用的显示名称时，使用用户偏好的语言。 -->
+    <key>CFBundleAllowMixedLocalizations</key><true/>
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>

@@ -58,6 +58,7 @@ Mac 版关闭主窗口后会留在菜单栏。再次从访达打开应用，或�
 | 输入 | 作用 |
 | --- | --- |
 | `jsq` | 搜索计算器等拼音匹配项 |
+| `微信`、`wx`、`weixin`、`WeChat` | 在中文 Mac 上查找微信。应用名称跟随系统语言，也可以按原文件名搜索 |
 | `(2+3)*6` | 显示计算结果，按回车复制 |
 | `ext:pdf`、`type:folder`、`size:>1mb` | 在桌面、文档、下载的本地文件名与属性索引中筛选 |
 | 本地完整路径 | 由系统打开文件或目录。选中本地路径后按 Ctrl + O 定位 |
@@ -118,6 +119,7 @@ cargo run --locked -p rtools --example focus_target
 
 ```powershell
 # 使用全新目录运行窗口自检。只在当前脚本进程中设置测试环境变量。
+# 如需核对本地化应用名称，可在运行前设置 $env:RTOOLS_SMOKE_QUERY = 'we'，额外保存 app-search.png。
 $env:RTOOLS_NO_HOTKEYS = '1'
 $env:RTOOLS_DATA_DIR = Join-Path $env:TEMP ("RTools-check-" + [guid]::NewGuid())
 cargo run --locked -p rtools -- --smoke-test

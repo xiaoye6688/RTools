@@ -20,7 +20,8 @@ esac
 # 与 Windows 安装包及发布 Tag 同用根清单中的版本。
 version=$(awk -F'"' '/^version[[:space:]]*=/ {print $2; exit}' Cargo.toml)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Cargo.toml 需要 x.y.z 版本号。" >&2; exit 1; }
-export MACOSX_DEPLOYMENT_TARGET=12.0
+MACOSX_DEPLOYMENT_TARGET=$(plutil -extract LSMinimumSystemVersion raw -o - packaging/macos/Info.plist)
+export MACOSX_DEPLOYMENT_TARGET
 out=target/packed/dist
 name="RTools-$version-macos-$arch$suffix.dmg"
 cargo build --locked --release -p rtools --target "$target" --target-dir target/packed "${features[@]}"
@@ -36,24 +37,9 @@ mkdir -p "$contents/MacOS" "$contents/Resources"
 install -m 755 "target/packed/$target/release/rtools" "$exe"
 [[ $(lipo -archs "$exe") == "$cpu" ]] || { echo "二进制架构与 $arch 不符。" >&2; exit 1; }
 cp assets/RTools.icns "$contents/Resources/"
-cat > "$contents/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleIdentifier</key><string>io.github.xiaoye6688.rtools</string>
-    <key>CFBundleName</key><string>RTools</string>
-    <key>CFBundleExecutable</key><string>rtools</string>
-    <key>CFBundleIconFile</key><string>RTools.icns</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>$version</string>
-    <key>CFBundleVersion</key><string>$version</string>
-    <key>LSMinimumSystemVersion</key><string>$MACOSX_DEPLOYMENT_TARGET</string>
-    <key>LSUIElement</key><true/>
-    <key>NSHighResolutionCapable</key><true/>
-</dict>
-</plist>
-PLIST
+cp packaging/macos/Info.plist "$contents/Info.plist"
+plutil -insert CFBundleShortVersionString -string "$version" "$contents/Info.plist"
+plutil -insert CFBundleVersion -string "$version" "$contents/Info.plist"
 plutil -lint "$contents/Info.plist"
 # 保留编译器生成的程序，发布流程不执行签名或公证。
 cmp "target/packed/$target/release/rtools" "$exe"

@@ -58,6 +58,9 @@ impl Run {
         }
         fs::create_dir_all(&dir).ok()?;
         let mut pages = PAGES.to_vec();
+        if std::env::var("RTOOLS_SMOKE_QUERY").is_ok_and(|q| !q.trim().is_empty()) {
+            pages.insert(1, "app-search");
+        }
         if cfg!(feature = "legacy-js") && std::env::args().any(|a| a == "--smoke-market") {
             let pos = pages.iter().position(|&x| x == "workspace-dark").unwrap();
             pages.insert(pos, "market");
@@ -135,6 +138,11 @@ impl Launcher {
                 run.frame += 1;
                 let next = run.pages.get(run.frame).copied();
                 let action = match next {
+                    // 只检查搜索结果，不启动查到的本地程序。
+                    Some("app-search") => {
+                        let query = std::env::var("RTOOLS_SMOKE_QUERY").unwrap_or_default();
+                        self.update(Msg::Query(query))
+                    }
                     Some("query") => self.update(Msg::Query("jsq".into())),
                     Some("pinned") => {
                         assert!(

@@ -5,6 +5,7 @@ use pinyin::ToPinyin;
 pub struct SearchKey {
     name: TextKey,
     keywords: Option<TextKey>,
+    alternate_name: bool,
 }
 
 impl SearchKey {
@@ -12,6 +13,15 @@ impl SearchKey {
         Self {
             name: TextKey::new(name.trim()),
             keywords: (!keywords.trim().is_empty()).then(|| TextKey::new(keywords.trim())),
+            alternate_name: false,
+        }
+    }
+
+    /// 应用的本地化标题和原文件名都是名称。普通工具关键词仍然降低权重。
+    pub fn with_alternate_name(name: &str, alternate: &str) -> Self {
+        Self {
+            alternate_name: true,
+            ..Self::new(name, alternate)
         }
     }
 }
@@ -37,7 +47,8 @@ impl SearchQuery {
         for word in &self.words {
             let direct = key.name.matches(word);
             let alias = key.keywords.as_ref().and_then(|k| k.matches(word));
-            total += direct.max(alias.map(|n| n * 3 / 4))?;
+            let weighted = alias.map(|n| if key.alternate_name { n } else { n * 3 / 4 });
+            total += direct.max(weighted)?;
         }
         Some(total / self.words.len() as i64)
     }
@@ -264,6 +275,17 @@ mod tests {
         assert!(score("code pdf", "Visual Studio Code", "代码编辑器").is_none());
         assert!(score("c#", "C++", "").is_none());
         assert_eq!(score("", "", ""), Some(0));
+    }
+
+    #[test]
+    fn localized_app_preserves_original_name_priority() {
+        let app = SearchKey::with_alternate_name("微信", "WeChat");
+        for word in ["we", "wechat"] {
+            let query = SearchQuery::new(word);
+            assert_eq!(query.score(&app), score(word, "WeChat", ""));
+            assert!(query.score(&app) > score(word, "工具", "WeChat"));
+        }
+        assert!(SearchQuery::new("微信 chat").score(&app).is_some());
     }
 
     #[test]

@@ -87,16 +87,20 @@ impl Entry {
                 let alias = Path::new(&app.target)
                     .file_stem()
                     .and_then(|x| x.to_str())
-                    .unwrap_or("")
-                    .to_owned();
-                Self::new(
-                    Item {
+                    .unwrap_or("");
+                let key = if cfg!(target_os = "macos") {
+                    SearchKey::with_alternate_name(&app.name, alias)
+                } else {
+                    SearchKey::new(&app.name, alias)
+                };
+                Self {
+                    key,
+                    item: Item {
                         name: app.name,
                         target: app.target,
                     },
                     category,
-                    &alias,
-                )
+                }
             })
             .collect()
     }
@@ -146,15 +150,32 @@ impl Library {
             .chain(&self.plugins)
     }
     pub fn shelf(&self, state: &State, section: Shelf) -> Vec<Item> {
-        match section {
-            Shelf::Recent => state.recent.clone(),
-            Shelf::Pinned => state.pins.clone(),
-            s => self
-                .all()
-                .filter(|entry| entry.category == s)
-                .map(|entry| entry.item.clone())
-                .collect(),
-        }
+        let saved = match section {
+            Shelf::Recent => &state.recent,
+            Shelf::Pinned => &state.pins,
+            s => {
+                return self
+                    .all()
+                    .filter(|entry| entry.category == s)
+                    .map(|entry| entry.item.clone())
+                    .collect();
+            }
+        };
+        // 旧版可能保存了英文名称。仅更新展示，保留固定顺序、启动路径和原始记录。
+        #[cfg(target_os = "macos")]
+        return saved
+            .iter()
+            .map(|item| {
+                if item.target.ends_with(".app")
+                    && let Some(app) = self.apps.iter().find(|app| app.item.target == item.target)
+                {
+                    return app.item.clone();
+                }
+                item.clone()
+            })
+            .collect();
+        #[cfg(not(target_os = "macos"))]
+        saved.clone()
     }
     pub fn home(&self, state: &State) -> [Shelf; ROWS] {
         let first = if state.recent.is_empty() {
@@ -276,6 +297,45 @@ pub fn step(lengths: &[usize], current: usize, direction: i32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn localized_app_keeps_filename_and_pinyin_search_and_refreshes_saved_labels() {
+        let mut state = State::default();
+        let old = Item {
+            name: "WeChat".into(),
+            target: "/Applications/WeChat.app".into(),
+        };
+        state.toggle_pin(old.clone());
+        state.record(old.clone());
+        let mut library = Library::default();
+        assert_eq!(
+            library.shelf(&state, Shelf::Pinned),
+            std::slice::from_ref(&old)
+        );
+        library.apps = Entry::apps(
+            vec![rtools_catalog::App {
+                name: "微信".into(),
+                target: old.target.clone(),
+            }],
+            Shelf::Apps,
+        );
+        let current = Item {
+            name: "微信".into(),
+            target: old.target.clone(),
+        };
+        for q in ["微信", "we", "WeChat", "weixin", "wx"] {
+            let results = library.results(&state, q, None);
+            let mut matched = results.iter().filter(|i| i.target == old.target);
+            assert_eq!(matched.next(), Some(&current), "{q}");
+            assert!(matched.next().is_none());
+        }
+        for shelf in [Shelf::Recent, Shelf::Pinned, Shelf::Apps] {
+            assert_eq!(library.shelf(&state, shelf), std::slice::from_ref(&current));
+        }
+        assert_eq!(state.pins[0], old);
+        assert_eq!(state.recent[0], old);
+    }
+
     #[test]
     fn navigation_skips_empty_grid_rows() {
         assert_eq!(step(&[9, 0, 4], 8, 1), 12);
