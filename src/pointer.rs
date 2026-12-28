@@ -1,7 +1,7 @@
 //! Keep the press and release positions distinct even when they arrive in
 //! one redraw. Iced passes a frame-wide cursor to the widget tree, while the
 //! event stream still contains each intermediate CursorMoved position.
-use super::Msg;
+use super::{Msg, context_menu::Target};
 use iced::{
     Element, Event, Length, Point, Rectangle, Renderer, Size, Theme,
     advanced::{
@@ -11,11 +11,11 @@ use iced::{
     mouse,
 };
 
-pub fn ordered(content: Element<'static, Msg>) -> Element<'static, Msg> {
-    Element::new(PinRow(content))
+pub fn target(source: Target, content: impl Into<Element<'static, Msg>>) -> Element<'static, Msg> {
+    Element::new(ItemArea(content.into(), source))
 }
 
-struct PinRow(Element<'static, Msg>);
+struct ItemArea(Element<'static, Msg>, Target);
 #[derive(Default)]
 struct Position(Option<Point>);
 impl Position {
@@ -23,14 +23,16 @@ impl Position {
         match event {
             Event::Mouse(mouse::Event::CursorMoved { position }) => self.0 = Some(*position),
             Event::Mouse(mouse::Event::CursorLeft | mouse::Event::CursorEntered)
-            | Event::Window(iced::window::Event::Unfocused) => self.0 = None,
+            | Event::Window(iced::window::Event::Unfocused | iced::window::Event::Resized(_)) => {
+                self.0 = None
+            }
             Event::Mouse(mouse::Event::ButtonPressed(_) | mouse::Event::ButtonReleased(_)) => {}
             _ => return current,
         }
         self.0.map(mouse::Cursor::Available).unwrap_or(current)
     }
 }
-impl Widget<Msg, Theme, Renderer> for PinRow {
+impl Widget<Msg, Theme, Renderer> for ItemArea {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<Position>()
     }
@@ -71,11 +73,28 @@ impl Widget<Msg, Theme, Renderer> for PinRow {
             .state
             .downcast_mut::<Position>()
             .for_event(event, cursor);
+        // 工作台可以滚动，命中测试用滚动区换算过的坐标，菜单定位仍用窗口坐标。
+        let hit = match self.1 {
+            Target::Workspace(_) => cursor,
+            Target::Entry(_) => ordered,
+        };
+        // 仅在按下右键时发送坐标，不让每次移动鼠标都重建整张应用列表。
+        if matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right))
+        ) && let Some(point) = ordered.position()
+            && hit.is_over(layout.bounds())
+            && hit.is_over(*viewport)
+        {
+            shell.publish(Msg::MenuAt(self.1, point));
+            shell.capture_event();
+            return;
+        }
         self.0.as_widget_mut().update(
             &mut tree.children[0],
             event,
             layout,
-            ordered,
+            hit,
             renderer,
             clipboard,
             shell,

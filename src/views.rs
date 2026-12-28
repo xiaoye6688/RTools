@@ -5,9 +5,9 @@ use iced::{
         Space, button, column, container, image, mouse_area, row, scrollable, svg, text, text_input,
     },
 };
-use style::{BOLD, action, card, glyph, key, line, pill, secondary, selectable, soft};
+use style::{BOLD, action, glyph, key, line, pill, secondary, selectable, soft};
 
-fn shorten(s: &str, units: usize) -> String {
+pub(super) fn shorten(s: &str, units: usize) -> String {
     let mut used = 0;
     let mut result = String::new();
     for c in s.chars() {
@@ -37,9 +37,12 @@ fn hint<'a>(label: &'a str) -> Element<'a, Msg> {
 impl Launcher {
     pub fn view(&self, id: window::Id) -> Element<'_, Msg> {
         if id != self.window {
-            return self.main_view();
+            return context_menu::Menu::layer(self.menu_for(id), self.main_view());
         }
         let body = match self.page {
+            Page::Home | Page::Shelf(Shelf::Pinned) if self.pin_editor.is_some() => {
+                self.pin_editor_view()
+            }
             Page::Home | Page::Shelf(_) => column![
                 self.search_bar(),
                 line(),
@@ -74,7 +77,7 @@ impl Launcher {
                 page.push(container(body).width(Fill).height(Fill).padding([12, 15]))
             }
         };
-        mouse_area(
+        let launcher = mouse_area(
             container(body.width(Fill).height(Fill))
                 .padding(1)
                 .style(style::surface)
@@ -82,8 +85,8 @@ impl Launcher {
                 .height(Fill)
                 .clip(true),
         )
-        .on_release(Msg::DropPin(None))
-        .into()
+        .on_release(Msg::DropPin(None));
+        context_menu::Menu::layer(self.menu_for(id), launcher.into())
     }
     pub(super) fn notice_bar(&self) -> Element<'_, Msg> {
         container(
@@ -123,7 +126,7 @@ impl Launcher {
             text_input("搜索应用、文件或工具，输入算式直接计算", &self.query)
                 .id(SEARCH)
                 .on_input(Msg::Query)
-                .on_submit(Msg::Submit)
+                .on_submit_maybe(self.menu.is_none().then_some(Msg::Submit))
                 .padding([6, 3])
                 .size(20)
                 .width(Fill)
@@ -134,18 +137,16 @@ impl Launcher {
         if self.searching() {
             bar = bar.push(icon_button("close", Msg::Query(String::new())))
         }
-        bar = bar
-            .push(
-                button(
-                    row![glyph("grid", 16), text("主窗口").size(13)]
-                        .spacing(6)
-                        .align_y(Center),
-                )
-                .on_press(Msg::Native(desktop::Event::Main))
-                .padding([7, 8])
-                .style(soft),
+        bar = bar.push(
+            button(
+                row![glyph("grid", 16), text("主窗口").size(13)]
+                    .spacing(6)
+                    .align_y(Center),
             )
-            .push(icon_button("settings", Msg::Launch(tool_item("settings"))));
+            .on_press(Msg::Native(desktop::Event::Main))
+            .padding([7, 8])
+            .style(soft),
+        );
         container(bar)
             .center_y(57)
             .padding([0, 13])
@@ -218,81 +219,51 @@ impl Launcher {
         }
     }
     fn tile(&self, index: usize, item: &Item, pin: Option<usize>) -> Element<'static, Msg> {
-        let manage = self.editing && self.page == Page::Shelf(Shelf::Pinned);
         let name = text(shorten(&item.name, 19))
             .size(12)
             .align_x(Center)
             .width(Fill);
-        let content: Element<Msg> = if manage {
-            let small =
-                |name: &str, msg| button(glyph(name, 14)).on_press(msg).padding(5).style(soft);
-            let controls = row![
-                small("back", Msg::Shift(index, -1)),
-                small("close", Msg::Pin(item.clone())),
-                small("next", Msg::Shift(index, 1))
-            ]
-            .align_y(Center);
-            column![
-                self.icon(item, 24),
-                text(shorten(&item.name, 9)).size(11),
-                controls
-            ]
-            .align_x(Center)
-            .into()
-        } else {
-            column![
-                self.icon(item, 32),
-                container(name).height(34).width(Fill).clip(true)
-            ]
-            .spacing(5)
-            .align_x(Center)
-            .into()
-        };
+        let content = column![
+            self.icon(item, 32),
+            container(name).height(34).width(Fill).clip(true)
+        ]
+        .spacing(5)
+        .align_x(Center);
         let tile = container(content).width(Fill).height(72).clip(true);
-        if manage {
-            return container(tile)
-                .width(81)
-                .height(79)
-                .padding([3, 0])
-                .style(card)
-                .into();
-        }
         if let Some(pin) = pin {
             let selected = self.selected == index;
             let hover = self.pin_hover == Some(pin);
             let moving = self.pin_drag.is_some();
             let source = self.pin_drag.is_some_and(|(start, _)| start == pin);
-            let content =
-                container(tile)
-                    .width(81)
-                    .height(79)
-                    .padding([4, 4])
-                    .style(move |theme: &Theme| {
-                        let palette = style::palette(theme);
-                        let bg = if source || selected {
-                            palette.selected
-                        } else if hover {
-                            palette.hover
-                        } else {
-                            iced::Color::TRANSPARENT
-                        };
-                        let border = if moving && hover {
-                            style::border(style::ACCENT, 8.)
-                        } else {
-                            iced::Border::default().rounded(8.)
-                        };
-                        container::Style {
-                            background: Some(bg.into()),
-                            border,
-                            ..Default::default()
-                        }
-                    });
+            let content = container(tile)
+                .width(75)
+                .height(TILE_HEIGHT)
+                .padding([4, 1])
+                .style(move |theme: &Theme| {
+                    let palette = style::palette(theme);
+                    let bg = if source || selected {
+                        palette.selected
+                    } else if hover {
+                        palette.hover
+                    } else {
+                        iced::Color::TRANSPARENT
+                    };
+                    let border = if moving && hover {
+                        style::border(style::ACCENT, 8.)
+                    } else {
+                        iced::Border::default().rounded(8.)
+                    };
+                    container::Style {
+                        background: Some(bg.into()),
+                        border,
+                        ..Default::default()
+                    }
+                });
             return mouse_area(content)
                 .on_press(Msg::GrabPin(pin))
                 .on_enter(Msg::HoverPin(pin, true))
                 .on_exit(Msg::HoverPin(pin, false))
                 .on_release(Msg::DropPin(Some(pin)))
-                .on_right_press(Msg::Pin(item.clone()))
                 .interaction(if moving {
                     iced::mouse::Interaction::Grabbing
                 } else {
@@ -300,84 +271,105 @@ impl Launcher {
                 })
                 .into();
         }
-        mouse_area(
-            button(tile)
-                .width(81)
-                .height(79)
-                .padding([4, 4])
-                .style(selectable(self.selected == index))
-                .on_press(Msg::Launch(item.clone())),
-        )
-        .on_right_press(Msg::Pin(item.clone()))
-        .into()
+        button(tile)
+            .width(75)
+            .height(TILE_HEIGHT)
+            .padding([4, 1])
+            .style(selectable(self.selected == index))
+            .on_press(Msg::Launch(item.clone()))
+            .into()
     }
-    fn tile_row(&self, start: usize, items: &[Item], pinned: bool) -> Element<'static, Msg> {
-        let mut tiles = row![].spacing(0);
-        for (i, item) in items.iter().take(COLUMNS).enumerate() {
-            let index = if self.page == Page::Home {
-                i
-            } else {
-                i + start
-            };
-            tiles = tiles.push(self.tile(i + start, item, pinned.then_some(index)))
+    fn tiles(
+        &self,
+        start: usize,
+        items: &[Item],
+        pin_start: Option<usize>,
+    ) -> Element<'static, Msg> {
+        let mut rows = column![].spacing(ROW_GAP);
+        for (row_index, chunk) in items.chunks(COLUMNS).enumerate() {
+            let mut tiles = row![].spacing(7);
+            for (col, item) in chunk.iter().enumerate() {
+                let i = row_index * COLUMNS + col;
+                tiles = tiles.push(pointer::target(
+                    context_menu::Target::Entry(start + i),
+                    self.tile(start + i, item, pin_start.map(|base| base + i)),
+                ));
+            }
+            rows = rows.push(tiles.height(TILE_HEIGHT));
         }
-        let row = tiles.height(79).into();
-        if pinned { pointer::ordered(row) } else { row }
+        rows.into()
     }
     fn home(&self) -> Element<'_, Msg> {
         let mut rows = column![].spacing(3);
-        let mut start = 0;
-        for section in self.library.home(&self.state) {
-            let items = self.library.shelf(&self.state, section);
-            let count = items.len();
-            let more = match section {
-                Shelf::Pinned if count == 0 => "选择应用".to_owned(),
-                Shelf::Tools => format!("全部 {count}"),
-                _ => format!("展开 {count}"),
-            };
-            let target = if count == 0 { Shelf::Apps } else { section };
-            let header = row![
-                text(section.title()).font(BOLD).size(13),
-                space(),
-                button(
-                    row![text(more).size(12), glyph("next", 13)]
-                        .spacing(3)
-                        .align_y(Center)
-                )
-                .on_press(Msg::Browse(target))
-                .padding([3, 6])
-                .style(soft)
-            ]
-            .align_y(Center);
-            let content: Element<Msg> = if items.is_empty() {
-                button(
-                    container(
-                        row![glyph("add", 20), hint("右键固定应用，或拖入文件和文件夹")]
-                            .spacing(8)
+        for group in self.library.home(&self.state) {
+            let section = group.shelf;
+            let count = group.total;
+            let pinned = section == Shelf::Pinned;
+            let mut header = row![text(section.title()).font(BOLD).size(13)]
+                .spacing(9)
+                .align_y(Center);
+            if pinned {
+                if count == 0 {
+                    header = header.push(hint("右键选择「固定到首页」，或拖入文件和文件夹"));
+                } else if count > MAX_PINS {
+                    header = header.push(
+                        text(format!("共 {count} 项，显示前 {MAX_PINS} 项"))
+                            .size(12)
+                            .style(secondary),
+                    );
+                } else {
+                    header = header.push(
+                        text(format!("{count} / {MAX_PINS}"))
+                            .size(12)
+                            .style(secondary),
+                    );
+                }
+            }
+            header = header.push(space());
+            if pinned && count > 0 {
+                header = header.push(self.edit_pins_button());
+            } else {
+                let more = match section {
+                    Shelf::Pinned => "选择应用".to_owned(),
+                    Shelf::Tools => format!("全部 {count}"),
+                    _ => format!("展开 {count}"),
+                };
+                header = header.push(
+                    button(
+                        row![text(more).size(12), glyph("next", 13)]
+                            .spacing(3)
                             .align_y(Center),
                     )
-                    .center_x(Fill)
-                    .center_y(71),
-                )
-                .padding(2)
-                .width(Fill)
-                .height(79)
-                .style(soft)
-                .on_press(Msg::Browse(Shelf::Apps))
-                .into()
-            } else {
-                self.tile_row(start, &items, section == Shelf::Pinned)
-            };
-            rows = rows.push(column![
-                container(header).width(Fill).height(27).padding([0, 6]),
-                content
-            ]);
-            start += items.len().min(COLUMNS);
+                    .on_press(Msg::Browse(if count == 0 { Shelf::Apps } else { section }))
+                    .padding([3, 6])
+                    .style(soft),
+                );
+            }
+            let mut block = column![container(header).width(Fill).height(27).padding([0, 6])];
+            if !group.range.is_empty() {
+                block = block.push(self.tiles(
+                    group.range.start,
+                    &self.items[group.range],
+                    pinned.then_some(0),
+                ));
+            }
+            rows = rows.push(block);
         }
         container(rows).width(Fill).center_y(Fill).into()
     }
+    fn edit_pins_button(&self) -> Element<'static, Msg> {
+        button(
+            row![glyph("sort", 15), text("整理").size(13)]
+                .spacing(6)
+                .align_y(Center),
+        )
+        .padding([4, 7])
+        .style(soft)
+        .on_press(Msg::EditPins)
+        .into()
+    }
     fn grid(&self, section: Shelf) -> Element<'_, Msg> {
-        let mut tabs = row![].spacing(2).align_y(Center);
+        let mut tabs = row![].spacing(5).align_y(Center);
         for s in Shelf::ALL {
             tabs = tabs.push(
                 button(text(s.title()).size(13))
@@ -388,10 +380,7 @@ impl Launcher {
         }
         tabs = tabs.push(space());
         if section == Shelf::Pinned && !self.items.is_empty() {
-            tabs = tabs.push(pill(
-                if self.editing { "完成" } else { "整理" },
-                Msg::EditPins,
-            ));
+            tabs = tabs.push(self.edit_pins_button());
         }
         if section == Shelf::Plugins {
             tabs = tabs.push(pill("插件中心", Msg::Launch(tool_item("plugins"))))
@@ -399,7 +388,7 @@ impl Launcher {
         let mut grid = column![container(tabs).center_y(42).width(Fill)].spacing(9);
         if self.items.is_empty() {
             let info = match section {
-                Shelf::Pinned => "右键应用或工具，即可固定到首页",
+                Shelf::Pinned => "右键点击应用或工具，选择「固定到首页」",
                 Shelf::Recent => "打开应用或工具后，最近记录会显示在这里",
                 Shelf::Plugins => "前往插件中心管理插件",
                 _ if self.apps_loading => "正在查找本地应用…",
@@ -407,13 +396,11 @@ impl Launcher {
             };
             grid = grid.push(container(hint(info)).center(Fill))
         } else {
-            for (i, items) in self.visible_items().chunks(COLUMNS).enumerate() {
-                grid = grid.push(self.tile_row(
-                    self.offset + i * COLUMNS,
-                    items,
-                    section == Shelf::Pinned,
-                ));
-            }
+            grid = grid.push(self.tiles(
+                self.offset,
+                self.visible_items(),
+                (section == Shelf::Pinned).then_some(self.offset),
+            ));
         }
         grid.into()
     }
@@ -439,15 +426,12 @@ impl Launcher {
                 .align_y(Center)
                 .spacing(12);
             let mut entry = row![
-                mouse_area(
-                    button(content)
-                        .on_press(Msg::Launch(item.clone()))
-                        .style(selectable(i == self.selected))
-                        .padding([6, 12])
-                        .height(51)
-                        .width(Fill)
-                )
-                .on_right_press(Msg::Pin(item.clone()))
+                button(content)
+                    .on_press(Msg::Launch(item.clone()))
+                    .style(selectable(i == self.selected))
+                    .padding([6, 12])
+                    .height(51)
+                    .width(Fill)
             ]
             .align_y(Center);
             if path {
@@ -461,7 +445,7 @@ impl Launcher {
                         .padding(7),
                 )
             }
-            list = list.push(entry)
+            list = list.push(pointer::target(context_menu::Target::Entry(i), entry))
         }
         // 列表始终从搜索框下方开始，结果变少或翻到末页时首行位置不变。
         list.width(Fill).height(Fill).into()
@@ -520,7 +504,9 @@ impl Launcher {
                 }))
                 .push(key("Enter"));
         } else {
-            bar = bar.push(hint("右键固定  ·  拖入文件添加")).push(space());
+            bar = bar
+                .push(hint("右键查看操作  ·  拖入文件添加"))
+                .push(space());
         }
         bar = bar
             .push(hint(if self.page == Page::Home {

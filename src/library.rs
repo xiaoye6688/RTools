@@ -7,9 +7,17 @@ use std::{
 };
 
 pub const COLUMNS: usize = 9;
-pub const ROWS: usize = 3;
-pub const PAGE: usize = COLUMNS * ROWS;
+pub const PAGE: usize = COLUMNS * 3;
+pub const MAX_PINS: usize = COLUMNS * 2;
+pub const HOME_CAPACITY: usize = COLUMNS + MAX_PINS + COLUMNS;
 pub const LIST: usize = 7;
+
+/// 首页各组在搜索结果中的连续区间。绘制、键盘和拖放共用同一套下标。
+pub struct HomeGroup {
+    pub shelf: Shelf,
+    pub total: usize,
+    pub range: std::ops::Range<usize>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shelf {
@@ -177,13 +185,32 @@ impl Library {
         #[cfg(not(target_os = "macos"))]
         saved.clone()
     }
-    pub fn home(&self, state: &State) -> [Shelf; ROWS] {
+    pub fn home(&self, state: &State) -> [HomeGroup; 3] {
         let first = if state.recent.is_empty() {
-            Shelf::System
+            (Shelf::System, self.system.len())
         } else {
-            Shelf::Recent
+            (Shelf::Recent, state.recent.len())
         };
-        [first, Shelf::Pinned, Shelf::Tools]
+        let mut start = 0;
+        [
+            first,
+            (Shelf::Pinned, state.pins.len()),
+            (Shelf::Tools, self.tools.len()),
+        ]
+        .map(|(shelf, total)| {
+            let limit = if shelf == Shelf::Pinned {
+                MAX_PINS
+            } else {
+                COLUMNS
+            };
+            let range = start..start + total.min(limit);
+            start = range.end;
+            HomeGroup {
+                shelf,
+                total,
+                range,
+            }
+        })
     }
     pub fn results(&self, state: &State, search: &str, section: Option<Shelf>) -> Vec<Item> {
         let search = search.trim();
@@ -193,7 +220,11 @@ impl Library {
             } else {
                 self.home(state)
                     .into_iter()
-                    .flat_map(|s| self.shelf(state, s).into_iter().take(COLUMNS))
+                    .flat_map(|group| {
+                        self.shelf(state, group.shelf)
+                            .into_iter()
+                            .take(group.range.len())
+                    })
                     .collect()
             };
         }
@@ -334,6 +365,25 @@ mod tests {
         }
         assert_eq!(state.pins[0], old);
         assert_eq!(state.recent[0], old);
+    }
+
+    #[test]
+    fn home_pins_wrap_once_and_keep_older_overflow_in_the_shelf() {
+        let library = Library::default();
+        let mut state = State::default();
+        state.record(tool_item("settings"));
+        for count in [0, 1, 8, 9, 10, 17, 18, 19, 32] {
+            state.pins = (0..count).map(|i| tool_item(&format!("pin-{i}"))).collect();
+            let [recent, pins, tools] = library.home(&state);
+            let items = library.results(&state, "", None);
+            let shown = count.min(18);
+            assert_eq!(recent.range, 0..1);
+            assert_eq!(pins.range, 1..1 + shown);
+            assert_eq!(items[pins.range], state.pins[..shown]);
+            assert_eq!(tools.range, 1 + shown..items.len());
+            assert_eq!(items[tools.range.start], tool_item("calculator"));
+            assert_eq!(library.results(&state, "", Some(Shelf::Pinned)), state.pins);
+        }
     }
 
     #[test]

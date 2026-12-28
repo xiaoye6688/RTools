@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod actions;
 mod archives;
+mod context_menu;
 mod history;
 mod hub;
 mod library;
@@ -8,6 +9,7 @@ mod links;
 mod monitor;
 mod organizer;
 mod pictures;
+mod pin_editor;
 #[cfg_attr(not(feature = "legacy-js"), path = "native_plugins.rs")]
 mod plugins;
 mod pointer;
@@ -27,7 +29,8 @@ use iced::{
     window,
 };
 use library::{
-    COLUMNS, Entry, LIST, Library, PAGE, Shelf, file_item, is_external, is_plugin, tool_item,
+    COLUMNS, Entry, HOME_CAPACITY, LIST, Library, MAX_PINS, PAGE, Shelf, file_item, is_external,
+    is_plugin, tool_item,
 };
 use rtools_clipboard::History;
 use rtools_desktop as desktop;
@@ -43,8 +46,19 @@ use std::{
 const TITLE: &str = "RTools · 快捷搜索";
 const SEARCH: &str = "launcher-search";
 const WIDTH: u32 = 760;
-const HOME_HEIGHT: u32 = 426;
+const TILE_HEIGHT: u32 = 79;
+const ROW_GAP: u32 = 9;
+const GRID_HEIGHT: u32 = 426;
 const PANEL_HEIGHT: u32 = 522;
+
+fn home_height(pins: usize) -> u32 {
+    // 空组只保留添加入口，行间距只算在实际存在的两行之间。
+    match pins {
+        0 => GRID_HEIGHT - TILE_HEIGHT,
+        1..=COLUMNS => GRID_HEIGHT,
+        _ => GRID_HEIGHT + (TILE_HEIGHT + ROW_GAP),
+    }
+}
 
 fn main() -> iced::Result {
     #[cfg(feature = "legacy-js")]
@@ -85,7 +99,12 @@ fn main() -> iced::Result {
     .default_font(style::FONT)
     .theme(|app: &Launcher, _| app.theme())
     .style(|_, theme: &Theme| iced::theme::Style {
-        background_color: iced::Color::TRANSPARENT,
+        // macOS 在原生图层裁剪圆角，先铺同色底，避免半透明边缘混入黑色。
+        background_color: if cfg!(target_os = "macos") {
+            style::palette(theme).bg
+        } else {
+            iced::Color::TRANSPARENT
+        },
         text_color: style::palette(theme).fg,
     })
     .subscription(Launcher::subscription)
@@ -142,6 +161,10 @@ enum Msg {
     Browse(Shelf),
     Turn(i32),
     Launch(Item),
+    MenuAt(context_menu::Target, iced::Point),
+    MenuHover(context_menu::Action),
+    MenuPick(context_menu::Action),
+    CloseMenu,
     Submit,
     Started(Item, Result<(), String>),
     Pin(Item),
@@ -153,6 +176,7 @@ enum Msg {
     Reveal(Item),
     Dismiss,
     EditPins,
+    FinishPins(bool),
     Change(OptionKey),
     Save(u64),
     Tick,
@@ -191,7 +215,8 @@ struct Launcher {
     saving: u64,
     dirty: bool,
     index: Option<FileIndex>,
-    editing: bool,
+    menu: Option<context_menu::Menu>,
+    pin_editor: Option<pin_editor::Editor>,
     pin_drag: Option<(usize, bool)>,
     pin_hover: Option<usize>,
     awaiting_index: bool,
@@ -293,7 +318,7 @@ impl Launcher {
         let history = state.settings.clipboard.then(new_history);
         let (icon_queue, icons) = icon_workers();
         let (window, open) = window::open(window::Settings {
-            size: Size::new(WIDTH as f32, HOME_HEIGHT as f32),
+            size: Size::new(WIDTH as f32, home_height(state.pins.len()) as f32),
             position: window::Position::Centered,
             resizable: false,
             decorations: false,
@@ -334,7 +359,8 @@ impl Launcher {
             revision: 0,
             saving: 0,
             dirty: false,
-            editing: false,
+            menu: None,
+            pin_editor: None,
             pin_drag: None,
             pin_hover: None,
             awaiting_index: false,
@@ -360,7 +386,12 @@ impl Launcher {
     }
     fn subscription(&self) -> Subscription<Msg> {
         // 只把相关事件交给对应窗口，避免在插件市场滚动时给搜索结果翻页。
-        let events = event::listen_with(|event, _, id| match event {
+        let events = event::listen_with(|event, status, id| match event {
+            iced::Event::Mouse(iced::mouse::Event::WheelScrolled { .. })
+                if status == event::Status::Captured =>
+            {
+                None
+            }
             iced::Event::Window(
                 window::Event::CloseRequested
                 | window::Event::Focused
@@ -401,17 +432,24 @@ impl Launcher {
     fn is_launcher(&self) -> bool {
         !matches!(self.page, Page::Tool(_))
     }
-    fn height(&self) -> u32 {
-        if !self.is_launcher() {
-            PANEL_HEIGHT
-        } else if self.searching() {
-            472
-        } else {
-            HOME_HEIGHT
+    fn window_size(&self) -> (u32, u32) {
+        if self.pin_editor.is_some() {
+            return pin_editor::size(self.visible_items().len());
         }
+        let height = match self.page {
+            Page::Tool(_) => PANEL_HEIGHT,
+            _ if self.searching() => 472,
+            Page::Home => home_height(self.state.pins.len()),
+            Page::Shelf(Shelf::Pinned) => {
+                let rows = self.visible_items().len().div_ceil(COLUMNS).max(1);
+                GRID_HEIGHT - (PAGE / COLUMNS - rows) as u32 * (TILE_HEIGHT + ROW_GAP)
+            }
+            Page::Shelf(_) => GRID_HEIGHT,
+        };
+        (WIDTH, height)
     }
     fn focus(&self) -> Task<Msg> {
-        if self.visible && self.is_launcher() {
+        if self.visible && self.is_launcher() && self.pin_editor.is_none() {
             operation::focus(SEARCH)
         } else {
             Task::none()
@@ -422,10 +460,12 @@ impl Launcher {
             return Task::none();
         }
         self.visible = true;
-        desktop::show(TITLE, WIDTH, self.height());
+        let (width, height) = self.window_size();
+        desktop::show(TITLE, width, height);
         self.focus()
     }
     fn hide(&mut self) {
+        self.menu = None;
         self.pin_drag = None;
         self.pin_hover = None;
         self.awaiting_index = false;
@@ -436,7 +476,7 @@ impl Launcher {
         self.focused = false;
         desktop::hide(TITLE);
         self.page = Page::Home;
-        self.editing = false;
+        self.pin_editor = None;
         self.query.clear();
         self.revision += 1;
         self.loading_files = false;
@@ -462,7 +502,11 @@ impl Launcher {
             Page::Shelf(s) => Some(s),
             _ => None,
         };
-        self.items = self.library.results(&self.state, &self.query, section);
+        self.items = if let Some(editor) = &self.pin_editor {
+            self.library.shelf(&editor.draft, Shelf::Pinned)
+        } else {
+            self.library.results(&self.state, &self.query, section)
+        };
         self.selected = self.selected.min(self.items.len().saturating_sub(1));
         self.offset = self.selected / self.capacity() * self.capacity();
         self.revision += 1;
@@ -479,7 +523,15 @@ impl Launcher {
         Task::batch([lookup, self.load_icons()])
     }
     fn capacity(&self) -> usize {
-        if self.searching() { LIST } else { PAGE }
+        if self.searching() {
+            LIST
+        } else if self.pin_editor.is_some() || self.page == Page::Shelf(Shelf::Pinned) {
+            MAX_PINS
+        } else if self.page == Page::Home {
+            HOME_CAPACITY
+        } else {
+            PAGE
+        }
     }
     fn visible_items(&self) -> &[Item] {
         let start = self.offset.min(self.items.len());
@@ -508,6 +560,7 @@ impl Launcher {
         Task::none()
     }
     fn navigate(&mut self, page: Page) -> Task<Msg> {
+        self.menu = None;
         self.pin_hover = None;
         self.pin_drag = None;
         self.pictures.reset(false);
@@ -516,7 +569,7 @@ impl Launcher {
         self.page = page;
         self.selected = 0;
         self.offset = 0;
-        self.editing = false;
+        self.pin_editor = None;
         self.query.clear();
         if self.visible {
             self.notice = None;
@@ -525,6 +578,7 @@ impl Launcher {
         Task::batch([self.refresh(), self.focus()])
     }
     fn open_tool(&mut self, id: &'static str, target: Option<&str>) -> Task<Msg> {
+        self.menu = None;
         match id {
             "settings" => return self.open_section(Section::Settings, None),
             "plugins" => return self.open_section(Section::Plugins, target),
@@ -535,7 +589,7 @@ impl Launcher {
         self.awaiting_index = false;
         self.pictures.reset(id == "ocr");
         self.page = Page::Tool(id);
-        self.editing = false;
+        self.pin_editor = None;
         self.notice = None;
         self.revision += 1;
         let work = match id {

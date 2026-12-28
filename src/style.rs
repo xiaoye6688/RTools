@@ -67,7 +67,7 @@ pub fn surface(theme: &Theme) -> container::Style {
     container::Style {
         background: Some(p.bg.into()),
         text_color: Some(p.fg),
-        border: border(p.border, 11.),
+        border: border(p.border, rtools_desktop::LAUNCHER_RADIUS),
         ..Default::default()
     }
 }
@@ -172,6 +172,12 @@ pub fn glyph<'a>(name: &str, size: u32) -> svg::Svg<'a> {
     let path = match name {
         "search" => "M21 21l-5.3-5.3M18 10a8 8 0 1 1-16 0a8 8 0 1 1 16 0",
         "pin" => "M9 3h6m-5 0-1 8-3 3v1h12v-1l-3-3-1-8m-2 12v6",
+        "open" => "M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M14 3h7v7M21 3 10 14",
+        "copy" => {
+            "M9 8h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM3 15V5a2 2 0 0 1 2-2h10"
+        }
+        "forget" => "M20 10a8.5 8.5 0 1 0-9 10.5M12 7v5l2 1M16 16l5 5m0-5-5 5",
+        "first" => "M5 4h14M12 8v12M6 14l6-6 6 6",
         "back" => "M14 5l-7 7 7 7M7 12h14",
         "close" => "M5 5l14 14M19 5L5 19",
         "grid" => "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -182,6 +188,10 @@ pub fn glyph<'a>(name: &str, size: u32) -> svg::Svg<'a> {
         "folder" => "M3 6h6l2 2h10v11H3z",
         "settings" => "M4 6h16M4 12h16M4 18h16M9 4v4M16 10v4M8 16v4",
         "add" => "M12 4v16M4 12h16",
+        "grip" => "M9 5h.1M15 5h.1M9 12h.1M15 12h.1M9 19h.1M15 19h.1",
+        "sort" => "M6 3v18m-4-4 4 4 4-4M14 7l4-4 4 4m-4-4v18",
+        "forward" => "M10 5l7 7-7 7M17 12H3",
+        "unpin" => "M3 3l18 18M9 3h6m-1 0 1 8 3 3m-8-6-1 3-3 3v1h9m-3 0v6",
         "file" => "M6 3h8l5 5v13H6zM14 3v6h5M9 13h7M9 16h5",
         "next" => "M9 6l6 6-6 6",
         _ => "M4 12h16",

@@ -30,6 +30,20 @@ impl Section {
 impl Launcher {
     pub(super) fn window_event(&mut self, id: window::Id, event: iced::Event) -> Task<Msg> {
         use iced::{Event, keyboard::Event::KeyPressed, window::Event as Window};
+        if self.menu_for(id).is_some() {
+            match &event {
+                Event::Keyboard(KeyPressed { key, modifiers, .. }) => {
+                    return self.menu_key(key, *modifiers);
+                }
+                Event::Mouse(iced::mouse::Event::WheelScrolled { .. }) => {
+                    return self.handle(Msg::CloseMenu);
+                }
+                Event::Window(
+                    Window::Unfocused | Window::CloseRequested | Window::FileDropped(_),
+                ) => self.menu = None,
+                _ => {}
+            }
+        }
         if Some(id) == self.main_window {
             return match event {
                 Event::Window(Window::CloseRequested) => self.close_main(),
@@ -68,6 +82,7 @@ impl Launcher {
     }
 
     pub(super) fn present_main(&mut self) -> Task<Msg> {
+        self.menu = None;
         #[cfg(target_os = "macos")]
         desktop::set_main_open(true);
         if self.visible {
@@ -274,16 +289,21 @@ impl Launcher {
             let mut tiles = row![].spacing(10);
             for id in tools {
                 let item = tool_item(id);
+                let active = self
+                    .menu
+                    .as_ref()
+                    .is_some_and(|m| m.target == context_menu::Target::Workspace(id));
                 let tile = column![self.icon(&item, 36), text(item.name).size(14)]
                     .spacing(9)
                     .align_x(Center);
-                tiles = tiles.push(
+                tiles = tiles.push(pointer::target(
+                    context_menu::Target::Workspace(id),
                     button(container(tile).center_x(Fill).center_y(88))
-                        .style(|theme, status| {
-                            let mut base = style::selectable(false)(theme, status);
+                        .style(move |theme, status| {
+                            let mut base = style::selectable(active)(theme, status);
                             let p = palette(theme);
                             base.border = style::border(
-                                if matches!(status, button::Status::Hovered) {
+                                if active || matches!(status, button::Status::Hovered) {
                                     style::ACCENT
                                 } else {
                                     p.border
@@ -295,7 +315,7 @@ impl Launcher {
                         .padding(0)
                         .width(Fill)
                         .on_press(Msg::QuickTool(id)),
-                );
+                ));
             }
             groups = groups.push(column![text(title).size(15).font(BOLD), tiles].spacing(10));
         }

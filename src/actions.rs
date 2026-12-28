@@ -2,10 +2,11 @@ use super::*;
 
 impl Launcher {
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
-        let old_height = self.height();
+        let old_size = self.window_size();
         let work = self.handle(msg);
-        if self.visible && self.height() != old_height {
-            desktop::resize(TITLE, WIDTH, self.height());
+        let (width, height) = self.window_size();
+        if self.visible && (width, height) != old_size {
+            desktop::resize(TITLE, width, height);
         }
         work
     }
@@ -83,10 +84,11 @@ impl Launcher {
                 }
             }
             Msg::Query(query) => {
+                self.menu = None;
                 self.pin_drag = None;
                 self.pin_hover = None;
                 self.query = query;
-                self.editing = false;
+                self.pin_editor = None;
                 self.selected = 0;
                 self.notice = None;
                 return self.refresh();
@@ -130,7 +132,11 @@ impl Launcher {
                 if self.is_launcher()
                     && let Some(item) = file_item(path)
                 {
-                    if !self.state.is_pinned(&item.target) {
+                    let pins = self
+                        .pin_editor
+                        .as_ref()
+                        .map_or(&self.state, |edit| &edit.draft);
+                    if !pins.is_pinned(&item.target) {
                         return self.handle(Msg::Pin(item));
                     }
                     self.notice = Some("已在固定区".into())
@@ -143,11 +149,25 @@ impl Launcher {
                         .offset
                         .saturating_add_signed(step as isize * self.capacity() as isize);
                     if start < self.items.len() {
+                        self.pin_hover = None;
                         return self.select(start);
                     }
                 }
             }
             Msg::Launch(item) => return self.launch(item),
+            Msg::MenuAt(target, position) => return self.show_menu(target, position),
+            Msg::MenuHover(action) => {
+                if let Some(menu) = &mut self.menu {
+                    menu.highlight = Some(action);
+                }
+            }
+            Msg::MenuPick(action) => return self.pick_menu(action),
+            Msg::CloseMenu => {
+                self.menu = None;
+                return self.focus();
+            }
+            Msg::Submit if self.menu.is_some() => {}
+            Msg::Submit if self.pin_editor.is_some() => return self.finish_pins(true),
             Msg::Submit => {
                 if let Some(item) = self.items.get(self.selected) {
                     return self.launch(item.clone());
@@ -170,6 +190,9 @@ impl Launcher {
                 }
             },
             Msg::GrabPin(index) => {
+                if self.pin_editor.is_some() {
+                    self.selected = index;
+                }
                 self.pin_drag = Some((index, false));
                 self.pin_hover = Some(index);
             }
@@ -189,41 +212,50 @@ impl Launcher {
                 if let (Some((from, moved)), Some(to)) = (self.pin_drag.take(), target) {
                     if from == to
                         && !moved
+                        && self.pin_editor.is_none()
                         && let Some(item) = self.state.pins.get(to)
                     {
                         return self.launch(item.clone());
                     }
-                    if self.state.move_pin(from, to) {
-                        let offset = if self.page == Page::Home {
-                            self.library
-                                .shelf(&self.state, self.library.home(&self.state)[0])
-                                .len()
-                                .min(COLUMNS)
-                        } else {
-                            0
-                        };
-                        self.selected = offset + to;
-                        self.persist();
-                        return Task::batch([self.refresh(), self.focus()]);
-                    }
+                    return self.reorder_pin(from, to);
                 }
             }
             Msg::Pin(item) => {
                 self.pin_drag = None;
                 self.pin_hover = None;
                 if !item.target.starts_with("copy:") {
-                    self.state.toggle_pin(item);
+                    let editing = self.pin_editor.is_some();
+                    let state = self
+                        .pin_editor
+                        .as_mut()
+                        .map_or(&mut self.state, |edit| &mut edit.draft);
+                    // 所有入口共用限制。旧配置可以超过上限，始终允许整理和移除。
+                    if state.pins.len() >= MAX_PINS && !state.is_pinned(&item.target) {
+                        self.notice = Some(format!("最多固定 {MAX_PINS} 项，请先取消一个固定项"));
+                        return Task::none();
+                    }
+                    self.notice = None;
+                    let home = !editing && self.page == Page::Home && self.query.trim().is_empty();
+                    let previous = home.then(|| self.library.home(state)[1].range.clone());
+                    state.toggle_pin(item);
+                    if editing {
+                        return self.refresh();
+                    }
+                    // 固定区变长或缩短时，保持下方已选工具不变。
+                    if let Some(previous) = previous {
+                        let end = previous.start + state.pins.len().min(MAX_PINS);
+                        if self.selected >= previous.end {
+                            self.selected = end + (self.selected - previous.end);
+                        } else if self.selected >= end {
+                            self.selected = end.saturating_sub(1);
+                        }
+                    }
                     self.persist();
                     return Task::batch([self.refresh(), self.focus()]);
                 }
             }
             Msg::Shift(index, dir) => {
-                let to = index.saturating_add_signed(dir as isize);
-                if self.state.move_pin(index, to) {
-                    self.selected = to;
-                    self.persist();
-                    return self.refresh();
-                }
+                return self.reorder_pin(index, index.saturating_add_signed(dir as isize));
             }
             Msg::Forget(item) => {
                 self.state
@@ -239,10 +271,8 @@ impl Launcher {
                     self.hide()
                 }
             }
-            Msg::EditPins => {
-                self.editing = !self.editing;
-                return self.focus();
-            }
+            Msg::EditPins => return self.start_pins(),
+            Msg::FinishPins(save) => return self.finish_pins(save),
             Msg::Dismiss => self.notice = None,
             Msg::Change(key) => return self.change(key),
             Msg::Save(seq) => {
@@ -381,7 +411,7 @@ impl Launcher {
         self.focused = false;
         desktop::hide(TITLE)
     }
-    fn select(&mut self, index: usize) -> Task<Msg> {
+    pub(super) fn select(&mut self, index: usize) -> Task<Msg> {
         self.selected = index.min(self.items.len().saturating_sub(1));
         self.offset = self.selected / self.capacity() * self.capacity();
         self.load_icons()
@@ -391,7 +421,7 @@ impl Launcher {
             self.library
                 .home(&self.state)
                 .into_iter()
-                .map(|s| self.library.shelf(&self.state, s).len().min(COLUMNS))
+                .flat_map(|group| self.items[group.range].chunks(COLUMNS).map(|row| row.len()))
                 .collect()
         } else {
             self.items
@@ -402,11 +432,10 @@ impl Launcher {
     }
     fn key(&mut self, key: Key, mods: keyboard::Modifiers) -> Task<Msg> {
         let command = mods.command();
+        if self.pin_editor.is_some() {
+            return self.pin_key(key, mods);
+        }
         if key == Key::Named(Named::Escape) {
-            if self.editing {
-                self.editing = false;
-                return self.focus();
-            }
             if self.page == Page::Home {
                 self.hide();
                 return Task::none();

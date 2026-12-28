@@ -1,5 +1,8 @@
 //! Native desktop integration. Only the UI thread calls show, resize and hide.
 
+/// 快捷窗边框与系统裁剪共用逻辑像素，缩放由各平台处理。
+pub const LAUNCHER_RADIUS: f32 = 11.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
     Toggle,

@@ -14,9 +14,9 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSEvent, NSEventMask, NSEventModifierFlags,
-    NSEventType, NSFloatingWindowLevel, NSMenu, NSMenuItem, NSScreen, NSStatusBar,
-    NSStatusBarButton, NSStatusItem, NSVariableStatusItemLength, NSWindow,
+    NSApplication, NSApplicationActivationPolicy, NSColor, NSEvent, NSEventMask,
+    NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSMenu, NSMenuItem, NSScreen,
+    NSStatusBar, NSStatusBarButton, NSStatusItem, NSVariableStatusItemLength, NSWindow,
     NSWindowCollectionBehavior,
 };
 use objc2_core_graphics::CGPreflightListenEventAccess;
@@ -478,6 +478,18 @@ pub fn show(title: &str, width: u32, height: u32) {
         if let Some(screen) = screen_at_mouse(mtm) {
             window.setFrame_display(frame(screen.visibleFrame(), None, width, height), true);
         }
+        // softbuffer 在 macOS 上会忽略像素的透明通道。让系统按内容图层的
+        // 圆角裁剪它的所有子图层，窗口高度变化后仍随边界自动更新。
+        window.setOpaque(false);
+        window.setBackgroundColor(Some(&NSColor::clearColor()));
+        if let Some(view) = window.contentView() {
+            view.setWantsLayer(true);
+            if let Some(layer) = view.layer() {
+                layer.setCornerRadius(f64::from(super::LAUNCHER_RADIUS));
+                layer.setMasksToBounds(true);
+            }
+        }
+        window.invalidateShadow();
         activate(app);
         window.makeKeyAndOrderFront(None);
     });
@@ -490,6 +502,7 @@ pub fn resize(title: &str, width: u32, height: u32) {
             let next = frame(screen.visibleFrame(), Some(old), width, height);
             if old != next {
                 window.setFrame_display(next, true);
+                window.invalidateShadow();
             }
         }
     });
