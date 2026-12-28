@@ -2,7 +2,7 @@
 
 默认包使用纯原生宿主和 WASM。添加 `-LegacyJs` 参数可构建旧插件兼容版，文件名带 `-legacy-js`。两版共用应用标识、安装目录和用户数据，请按需选择其中一种。使用 `-SkipBuild` 时应先确认上次构建的特性与参数一致。
 
-在仓库根目录用 PowerShell 7 执行打包脚本。默认先按 `Cargo.lock` 编译 Rust 发布版，再生成免安装 ZIP。脚本不会启动程序或运行安装向导。
+在仓库根目录用 PowerShell 7 执行打包脚本。默认先按 `Cargo.lock` 编译 Rust 发布版，再生成免安装 ZIP。脚本不会启动程序或运行安装向导。Windows 与 macOS 共用[同一发布流程](../README.md)。
 
 ```powershell
 # 构建并生成 ZIP。需要已配置好的 Windows Rust 编译环境。
@@ -15,7 +15,19 @@ if ($LASTEXITCODE -eq 0) {
 }
 ```
 
-`-SkipBuild` 直接读取 `target\packed\release\ztools-rust.exe`。它不检查源码是否比程序新。更新代码后请重新编译。
+默认按本机工具链打包。`-SkipBuild` 直接读取 `target\packed\release\ztools-rust.exe`。它不检查源码是否比程序新。更新代码后请重新编译。
+
+### 指定 CPU 架构
+
+用 `-Architecture x64` 或 `-Architecture arm64` 指定 MSVC 目标。编译 ARM64 还需安装 Visual Studio 的 ARM64 C++ 生成工具。显式指定架构后，程序路径为 `target\packed\<Rust 目标>\release\ztools-rust.exe`。脚本会核对程序的 PE 架构，并将同一个程序写入 ZIP 和安装向导。
+
+```powershell
+# 首次为两个架构打包时安装目标标准库，以下示例使用 NSIS 的默认安装路径。
+rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc
+$compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+.\packaging\windows\package.ps1 -Architecture x64 -Installer -MakeNsis $compiler
+.\packaging\windows\package.ps1 -Architecture arm64 -Installer -MakeNsis $compiler
+```
 
 ## 可选安装向导
 

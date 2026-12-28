@@ -2,7 +2,16 @@
 
 一个中文桌面启动器，使用 Rust、Iced 和系统原生接口实现。默认构建不含 JavaScript 引擎，运行时不需要 Node.js、Electron、浏览器内核或 WebView。界面、搜索、存储、内置工具和插件宿主独立于原仓库的前端与客户端。
 
-本分支针对 Windows 开发。macOS 提供 AppKit、Vision 和菜单栏适配，已做编译检查，尚未完成 Mac 真机验收。目前不提供 Linux 桌面版。
+Windows 和 macOS 共用一个版本号和一个 [GitHub Release](https://github.com/xiaoye6688/ZTools/releases)。在同一个 `rust-vX.Y.Z` 版本中按设备选择下载文件。macOS 提供 AppKit、Vision 和菜单栏适配，尚未完成全部功能的真机验收。目前不提供 Linux 桌面版。
+
+| 设备 | 文件名中的平台 | 安装方式 |
+| --- | --- | --- |
+| Windows 64 位 Intel / AMD | `windows-x64` | 运行 `-setup.exe` 或解压 ZIP |
+| Windows ARM64 | `windows-arm64` | 运行 `-setup.exe` 或解压 ZIP |
+| 搭载 Apple 芯片的 Mac | `macos-arm64` | 打开 DMG，将应用拖入 Applications |
+| 搭载 Intel 芯片的 Mac | `macos-x64` | 打开 DMG，将应用拖入 Applications |
+
+自动发布默认原生版。macOS 最低版本为 12.0。Windows 和 macOS 均不做发布者签名，macOS 未经 Apple 公证。系统可能提示无法验证开发者，下载后可使用同一版本的 `SHA256SUMS` 核对文件。
 
 ## 选择构建
 
@@ -56,7 +65,7 @@ OCR 使用本机语言模型。图片输入上限为 32 MiB 和 3200 万像素�
 
 ## 构建与验证
 
-使用支持 Rust 2024 的稳定工具链、Windows MSVC 构建工具和 Windows SDK。Windows 安装包另需 PowerShell 7 和 NSIS 3。详见[打包步骤](packaging/windows/README.md)。
+使用支持 Rust 2024 的稳定工具链。Windows 需要 MSVC 构建工具和 Windows SDK，安装包另需 PowerShell 7 和 NSIS 3。macOS 需要 Xcode Command Line Tools。详见[自动构建、统一发布和 Mac 打包](packaging/README.md)与 [Windows 打包步骤](packaging/windows/README.md)。
 
 ```powershell
 # 默认构建和兼容构建使用同一个 Cargo.lock。

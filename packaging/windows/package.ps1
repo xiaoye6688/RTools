@@ -4,6 +4,8 @@ param(
     [switch] $SkipBuild,
     [switch] $Installer,
     [switch] $LegacyJs,
+    [ValidateSet('x64', 'arm64')]
+    [string] $Architecture,
     [string] $MakeNsis = 'makensis.exe',
     [string] $OutputDirectory
 )
@@ -14,7 +16,15 @@ if (-not $IsWindows) { throw '请在 Windows 系统中打包。' }
 
 $root = (Resolve-Path -LiteralPath "$PSScriptRoot\..\..").Path
 $target = Join-Path $root 'target\packed'
-$binary = Join-Path $target 'release\ztools-rust.exe'
+# 不传架构时保留原有本机打包路径。显式指定时按 Rust target 隔离产物。
+$buildDir = $target
+$targetArgs = @()
+if ($Architecture) {
+    $triple = if ($Architecture -eq 'arm64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
+    $targetArgs = @('--target', $triple)
+    $buildDir = Join-Path $target $triple
+}
+$binary = Join-Path $buildDir 'release\ztools-rust.exe'
 $example = Join-Path $root 'crates\wasm\examples\ascii-uppercase'
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $target 'dist' }
 $out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
@@ -28,7 +38,7 @@ if (-not $SkipBuild) {
     Push-Location -LiteralPath $root
     try {
         [string[]] $features = if ($LegacyJs) { @('--features','legacy-js') } else { @('--no-default-features') }
-        cargo build --locked --release --package ztools-rust --target-dir $target @features
+        cargo build --locked --release --package ztools-rust --target-dir $target @targetArgs @features
         if ($LASTEXITCODE -ne 0) { throw "Cargo 构建失败，退出码 $LASTEXITCODE" }
     } finally { Pop-Location }
 }
@@ -62,6 +72,9 @@ foreach ($path in $files.Values) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "缺少发布文件 $path" }
 }
 $arch = Get-WindowsArchitecture $binary
+if ($Architecture -and $arch -ne $Architecture) {
+    throw "程序架构不符，期望 $Architecture，实际 $arch。"
+}
 $name = "ZTools-Rust-$version-windows-$arch"
 if ($LegacyJs) { $name += '-legacy-js' }
 $zip = Join-Path $out "$name.zip"
@@ -108,7 +121,8 @@ if ($Installer) {
     $compiler = (Get-Command -Name $MakeNsis -CommandType Application -ErrorAction Stop).Source
     $candidate = Join-Path $out "$name-$([guid]::NewGuid().ToString('N')).tmp.exe"
     try {
-        & $compiler /V2 /INPUTCHARSET UTF8 "/DROOT=$root" "/DVERSION=$version" "/DSETUP=$candidate" "$PSScriptRoot\installer.nsi"
+        # 安装向导与 ZIP 必须使用同一个已核对架构的程序。
+        & $compiler /V2 /INPUTCHARSET UTF8 "/DROOT=$root" "/DBINARY=$binary" "/DVERSION=$version" "/DSETUP=$candidate" "$PSScriptRoot\installer.nsi"
         if ($LASTEXITCODE -ne 0) { throw "NSIS 编译失败，退出码 $LASTEXITCODE" }
         [void](Get-WindowsArchitecture $candidate)
         $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($candidate)

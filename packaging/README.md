@@ -1,0 +1,61 @@
+# ZTools Rust 构建和发布
+
+[GitHub Actions 工作流](../.github/workflows/rust-desktop.yml) 使用根目录 `Cargo.toml` 的 `[package].version`。同一版本只需要一个 Tag。以 `0.1.0` 为例，Windows 和 macOS 的全部文件都放入 `rust-v0.1.0` 对应的同一个 GitHub Release。
+
+## 日常构建
+
+推送到 `rust-native` 或向它提交拉取请求时，Actions 会并行执行 Windows、macOS 的格式检查、Clippy、工作区测试、兼容版主程序测试及四组默认原生版打包。进入本次运行的 Artifacts 区域，按系统和架构下载测试包。每组都带有单独的 `.sha256` 文件，保留 14 天。普通推送和拉取请求不会发布版本。
+
+| 构建目标 | Rust 编译目标 | 发行文件后缀 |
+| --- | --- | --- |
+| Windows x64 | `x86_64-pc-windows-msvc` | `windows-x64-setup.exe`、`windows-x64.zip` |
+| Windows ARM64 | `aarch64-pc-windows-msvc` | `windows-arm64-setup.exe`、`windows-arm64.zip` |
+| Mac Apple 芯片 | `aarch64-apple-darwin` | `macos-arm64.dmg` |
+| Mac Intel | `x86_64-apple-darwin` | `macos-x64.dmg` |
+
+## 发布一个版本
+
+1. 确认要发布的 `rust-native` 提交包含工作流。升级时只调整根包的三段版本号，运行 `cargo check -p ztools-rust` 更新根 `Cargo.lock`，一并提交。内部库可以保留各自版本。
+2. 将提交推送到 `rust-native`，检查日常构建和测试包。仓库默认分支是 Electron 版的 `main`，创建 Tag 时要选中已验证的 **Rust 提交**。
+3. 在该提交上创建并推送一个新 Tag，例如 `rust-v0.1.0`。以下命令假设当前 HEAD 就是要发布的提交。
+
+```bash
+# 核对当前分支、提交和根包版本。只有准备正式发布时才执行后两行。
+git status --short --branch
+git log -1 --oneline
+python3 packaging/release.py --tag rust-v0.1.0
+git tag -a rust-v0.1.0 -m "ZTools Rust 0.1.0"
+git push origin refs/tags/rust-v0.1.0
+```
+
+Actions 会重新构建 Tag 对应的提交。两个系统的检查和四个目标的打包全部成功后，发布任务会复核六个文件的名称、完整性和 SHA-256，再确认远端 Tag 仍指向该提交。最终生成一条含设备下载表、自动更新日志、六个安装或免安装文件及 `SHA256SUMS` 的 Release。
+
+仅发布任务需要仓库 `contents: write` 权限，使用 GitHub 内置令牌。无需预先手动创建 Release，也无需单独创建 Windows 或 macOS Tag。版本不符、缺包或校验失败时不会发布。临时故障可以在原运行中重试失败的任务。若需改动已发布的程序，请递增版本并创建新 Tag，工作流不会覆盖已有 Release。
+
+## 本地打包
+
+[Windows 脚本](windows/README.md) 与 [macOS 脚本](macos/package.sh) 默认都输出到 `target/packed/dist`。以下命令在已安装稳定版 Rust、Xcode Command Line Tools 的 Mac 上从仓库根目录运行。
+
+```bash
+# 安装两个编译目标，允许在同一台 Mac 上打包两个架构。
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+bash packaging/macos/package.sh arm64
+bash packaging/macos/package.sh x64
+
+# 可选的旧插件兼容版只在本地按需生成，文件名带 -legacy-js。
+bash packaging/macos/package.sh arm64 --legacy-js
+```
+
+macOS 脚本会核对程序架构，写入应用图标、版本和最低系统版本，确认应用中的程序与编译产物逐字节相同，并检查 DMG。两个平台均不执行代码签名，macOS 也不提交 Apple 公证。
+
+## 校验
+
+```bash
+# 在仓库根目录验证发布规则，使用 Python 3.11 或更高版本，无需 GitHub 令牌。
+python3 -B -m unittest discover -s packaging -p 'test_*.py'
+
+# 下载后在文件所在目录校验手中的 DMG，替换为实际版本和架构。
+shasum -a 256 ZTools-Rust-0.1.0-macos-arm64.dmg
+```
+
+Windows 可用 `Get-FileHash -Algorithm SHA256 <文件路径>`。将结果与该版本 `SHA256SUMS` 中对应文件名的值比对。校验和用于确认文件传输完整性，不能代替发布者签名。

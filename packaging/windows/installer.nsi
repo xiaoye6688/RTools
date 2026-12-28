@@ -39,7 +39,7 @@ FunctionEnd
 Section "${PRODUCT}"
     SetShellVarContext current
     SetOutPath "$INSTDIR"
-    File "${ROOT}\target\packed\release\ztools-rust.exe"
+    File "${BINARY}"
     File "${ROOT}\LICENSE"
     File "${ROOT}\README.md"
     SetOutPath "$INSTDIR\${EXAMPLE}"
