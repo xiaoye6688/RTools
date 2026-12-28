@@ -2,7 +2,7 @@
 import AppKit
 
 let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-let size = NSSize(width: 620, height: 340)
+let size = NSSize(width: 620, height: 398)
 let accent = NSColor(srgbRed: 0.98, green: 0.38, blue: 0.15, alpha: 1)
 let ink = NSColor(srgbRed: 0.12, green: 0.13, blue: 0.16, alpha: 1)
 let secondary = NSColor(srgbRed: 0.30, green: 0.32, blue: 0.37, alpha: 1)
@@ -47,8 +47,9 @@ for scale in [1, 2] {
     arrow.stroke()
 
     ink.withAlphaComponent(0.10).setFill()
-    NSRect(x: 48, y: 65, width: size.width - 96, height: 1).fill()
-    label("更新前，请先右键点击菜单栏的 Z，选择「退出 ZTools Rust」", y: 306,
+    // 访达的标题栏、路径栏和状态栏可能同时开启，所有提示放在上方 300 点内。
+    NSRect(x: 48, y: size.height - 264, width: size.width - 96, height: 1).fill()
+    label("更新前，请先右键点击菜单栏的 Z，选择「退出 ZTools Rust」", y: 287,
           font: .systemFont(ofSize: 13), color: secondary)
     NSGraphicsContext.restoreGraphicsState()
     bitmap.size = size

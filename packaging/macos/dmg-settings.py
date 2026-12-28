@@ -7,7 +7,7 @@ hide_extensions = ["ZTools Rust.app"]
 icon = "assets/ZTools.icns"
 background = defines["background"]
 
-window_rect = ((160, 140), (620, 340))
+window_rect = ((160, 140), (620, 398))
 default_view = "icon-view"
 show_toolbar = show_sidebar = show_status_bar = show_pathbar = show_tab_view = False
 arrange_by = None
