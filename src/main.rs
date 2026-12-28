@@ -29,18 +29,18 @@ use iced::{
 use library::{
     COLUMNS, Entry, LIST, Library, PAGE, Shelf, file_item, is_external, is_plugin, tool_item,
 };
+use rtools_clipboard::History;
+use rtools_desktop as desktop;
+use rtools_search::FileIndex;
+use rtools_store::{Item, State};
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Mutex, mpsc},
     time::Duration,
 };
-use ztools_clipboard::History;
-use ztools_desktop as desktop;
-use ztools_search::FileIndex;
-use ztools_store::{Item, State};
 
-const TITLE: &str = "ZTools Rust · 快捷搜索";
+const TITLE: &str = "RTools · 快捷搜索";
 const SEARCH: &str = "launcher-search";
 const WIDTH: u32 = 760;
 const HOME_HEIGHT: u32 = 426;
@@ -48,16 +48,16 @@ const PANEL_HEIGHT: u32 = 522;
 
 fn main() -> iced::Result {
     #[cfg(feature = "legacy-js")]
-    if ztools_plugins::run_worker_if_requested() {
+    if rtools_plugins::run_worker_if_requested() {
         return Ok(());
     }
-    let state = ztools_store::load();
+    let state = rtools_store::load();
     let smoke = smoke::Run::from_env();
     // 自检使用独立数据目录，不接管正常实例的托盘、快捷键或单实例锁。
     let events = if smoke.is_some() {
         Ok(mpsc::channel().1)
     } else {
-        match desktop::start("ZTools Rust", state.settings.double_alt) {
+        match desktop::start("RTools", state.settings.double_alt) {
             Err(e) if e == "already-running" => return Ok(()),
             other => other,
         }
@@ -79,7 +79,7 @@ fn main() -> iced::Result {
         if id == app.window {
             TITLE.to_owned()
         } else {
-            "ZTools Rust".to_owned()
+            "RTools".to_owned()
         }
     })
     .default_font(style::FONT)
@@ -95,7 +95,7 @@ fn main() -> iced::Result {
 }
 
 fn app_icon() -> Option<window::Icon> {
-    image::load_from_memory(include_bytes!("../assets/ztools.png"))
+    image::load_from_memory(include_bytes!("../assets/rtools.png"))
         .ok()
         .and_then(|image| {
             let icon = image.into_rgba8();
@@ -222,7 +222,7 @@ fn after(ms: u64, msg: Msg) -> Task<Msg> {
 fn scan() -> Task<Msg> {
     Task::perform(
         async {
-            tokio::task::spawn_blocking(|| Entry::apps(ztools_catalog::scan_apps(), Shelf::Apps))
+            tokio::task::spawn_blocking(|| Entry::apps(rtools_catalog::scan_apps(), Shelf::Apps))
                 .await
                 .unwrap_or_default()
         },
@@ -230,10 +230,10 @@ fn scan() -> Task<Msg> {
     )
 }
 fn new_index() -> FileIndex {
-    FileIndex::start(ztools_search::default_roots())
+    FileIndex::start(rtools_search::default_roots())
 }
 fn new_history() -> History {
-    History::new(ztools_store::data_dir().join("clipboard"))
+    History::new(rtools_store::data_dir().join("clipboard"))
 }
 
 // Long-lived STA workers keep the Shell initialized. A burst of scroll events
@@ -246,11 +246,11 @@ fn icon_workers() -> (mpsc::Sender<String>, Task<Msg>) {
         let queue = rx.clone();
         let tx = output.clone();
         std::thread::spawn(move || {
-            ztools_catalog::with_icon_session(|| {
+            rtools_catalog::with_icon_session(|| {
                 loop {
                     let request = queue.lock().unwrap().recv();
                     let Ok(target) = request else { break };
-                    let handle = ztools_catalog::icon_png(&target, 48).map(Handle::from_bytes);
+                    let handle = rtools_catalog::icon_png(&target, 48).map(Handle::from_bytes);
                     if tx.unbounded_send(Msg::Icon(target, handle)).is_err() {
                         break;
                     }
@@ -288,7 +288,7 @@ impl Launcher {
         if smoke.is_some() {
             smoke::prepare(&mut state);
         }
-        state.settings.launch_at_login = ztools_utilities::auto_start_enabled();
+        state.settings.launch_at_login = rtools_utilities::auto_start_enabled();
         let index = (state.settings.file_search && smoke.is_none()).then(new_index);
         let history = state.settings.clipboard.then(new_history);
         let (icon_queue, icons) = icon_workers();
@@ -447,7 +447,7 @@ impl Launcher {
     }
     fn flush(&mut self) {
         if self.dirty {
-            match ztools_store::save(&self.state) {
+            match rtools_store::save(&self.state) {
                 Ok(()) => self.dirty = false,
                 Err(e) => self.notice = Some(format!("无法保存，{e}")),
             }
@@ -550,7 +550,7 @@ impl Launcher {
                 .tools
                 .open(
                     id,
-                    if id == "calculator" && ztools_tools::calculate(&self.query).is_some() {
+                    if id == "calculator" && rtools_tools::calculate(&self.query).is_some() {
                         &self.query
                     } else {
                         ""
@@ -563,14 +563,14 @@ impl Launcher {
     }
     fn launch(&mut self, item: Item) -> Task<Msg> {
         if let Some(value) = item.target.strip_prefix("copy:") {
-            match ztools_clipboard::copy_text(value) {
+            match rtools_clipboard::copy_text(value) {
                 Ok(()) => self.hide(),
                 Err(e) => self.notice = Some(e),
             }
             return Task::none();
         }
         if let Some(id) = item.target.strip_prefix("tool:") {
-            if let Some(t) = ztools_builtin::get(id) {
+            if let Some(t) = rtools_builtin::get(id) {
                 self.state.record(item);
                 let action = self.open_tool(t.id, None);
                 self.persist();
@@ -592,7 +592,7 @@ impl Launcher {
             async move {
                 tokio::task::spawn_blocking(move || match target.strip_prefix(links::PREFIX) {
                     Some(link) => links::open(link),
-                    None => ztools_catalog::open(&target),
+                    None => rtools_catalog::open(&target),
                 })
                 .await
                 .unwrap_or_else(|e| Err(e.to_string()))

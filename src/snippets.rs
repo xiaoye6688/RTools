@@ -182,7 +182,7 @@ fn shortcut(press: text_editor::KeyPress) -> Option<text_editor::Binding<Msg>> {
 
 impl Panel {
     pub fn open(&mut self, id: &str) -> Task<Msg> {
-        self.open_in(id, &ztools_store::data_dir())
+        self.open_in(id, &rtools_store::data_dir())
     }
 
     fn open_in(&mut self, id: &str, dir: &Path) -> Task<Msg> {
@@ -277,7 +277,7 @@ impl Panel {
         self.feedback = None;
         if self.load_error.is_some() && !self.emoji {
             if matches!(msg, Msg::Reload) {
-                self.reload(&ztools_store::data_dir());
+                self.reload(&rtools_store::data_dir());
             }
             return Task::none();
         }
@@ -339,7 +339,7 @@ impl Panel {
                 };
                 if !body.is_empty() {
                     self.feedback =
-                        Some(ztools_clipboard::copy_text(&body).map(|()| "已复制正文".into()));
+                        Some(rtools_clipboard::copy_text(&body).map(|()| "已复制正文".into()));
                 }
             }
             Msg::Group(index) => {
@@ -349,7 +349,7 @@ impl Panel {
                 return to_top();
             }
             Msg::Symbol(symbol, name) => {
-                let result = ztools_clipboard::copy_text(symbol);
+                let result = rtools_clipboard::copy_text(symbol);
                 self.copied = result.is_ok().then_some(symbol);
                 self.feedback = Some(result.map(|()| format!("已复制  ·  {name}")));
             }

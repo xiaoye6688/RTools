@@ -1,4 +1,4 @@
-# ZTools Rust 构建和发布
+# RTools 构建和发布
 
 [GitHub Actions 工作流](../.github/workflows/rust-desktop.yml) 使用根目录 `Cargo.toml` 的 `[package].version`。同一版本只需要一个 Tag。以 `0.1.0` 为例，Windows 和 macOS 的全部文件都放入 `rust-v0.1.0` 对应的同一个 GitHub Release。
 
@@ -15,8 +15,8 @@
 
 ## 发布一个版本
 
-1. 确认要发布的 `rust-native` 提交包含工作流。升级时只调整根包的三段版本号，运行 `cargo check -p ztools-rust` 更新根 `Cargo.lock`，一并提交。内部库可以保留各自版本。
-2. 将提交推送到 `rust-native`，检查日常构建和测试包。仓库默认分支是 Electron 版的 `main`，创建 Tag 时要选中已验证的 **Rust 提交**。
+1. 确认要发布的 `rust-native` 提交包含工作流。升级时只调整根包的三段版本号，运行 `cargo check -p rtools` 更新根 `Cargo.lock`，一并提交。内部库可以保留各自版本。
+2. 将提交推送到 `rust-native`，检查日常构建和测试包。默认分支为 `rust-native`。只在日常构建通过的提交上创建 Tag。
 3. 在该提交上创建并推送一个新 Tag，例如 `rust-v0.1.0`。以下命令假设当前 HEAD 就是要发布的提交。
 
 ```bash
@@ -24,7 +24,7 @@
 git status --short --branch
 git log -1 --oneline
 python3 packaging/release.py --tag rust-v0.1.0
-git tag -a rust-v0.1.0 -m "ZTools Rust 0.1.0"
+git tag -a rust-v0.1.0 -m "RTools 0.1.0"
 git push origin refs/tags/rust-v0.1.0
 ```
 
@@ -50,6 +50,15 @@ macOS 打包时在临时 Python 虚拟环境中安装锁定版本和校验值的
 
 macOS 脚本会核对程序架构，写入应用图标、版本和最低系统版本，确认应用中的程序与编译产物逐字节相同，并检查 DMG。两个平台均不执行代码签名，macOS 也不提交 Apple 公证。
 
+## 更新图标
+
+修改 [SVG 原稿](../assets/rtools.svg) 后，在 Mac 上从仓库根目录运行以下命令。它生成应用和仓库首页使用的 PNG、Windows 多尺寸 ICO 和 Mac 的 ICNS。其他平台只生成 PNG 和 ICO。日常打包直接读取仓库里的图标。
+
+```bash
+# 提交原稿时一起更新 assets 里的三个导出文件。
+cargo run --locked -p rtools --example export_icons
+```
+
 ## 校验
 
 ```bash
@@ -57,7 +66,7 @@ macOS 脚本会核对程序架构，写入应用图标、版本和最低系统�
 python3 -B -m unittest discover -s packaging -p 'test_*.py'
 
 # 下载后在文件所在目录校验手中的 DMG，替换为实际版本和架构。
-shasum -a 256 ZTools-Rust-0.1.0-macos-arm64.dmg
+shasum -a 256 RTools-0.1.0-macos-arm64.dmg
 ```
 
 Windows 可用 `Get-FileHash -Algorithm SHA256 <文件路径>`。将结果与该版本 `SHA256SUMS` 中对应文件名的值比对。校验和用于确认文件传输完整性，不能代替发布者签名。

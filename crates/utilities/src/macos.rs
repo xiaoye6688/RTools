@@ -81,7 +81,7 @@ pub(super) fn capture(interactive: bool) -> Result<Vec<u8>, String> {
     fs::read(&out.0).map_err(|e| e.to_string())
 }
 
-const LABEL: &str = "io.github.xiaoye6688.ztools-rust";
+const LABEL: &str = "io.github.xiaoye6688.rtools";
 
 fn launch_agent(exe: &Path) -> Result<String, String> {
     let path = exe

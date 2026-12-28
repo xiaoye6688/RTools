@@ -9,6 +9,7 @@ use iced::{
         text_input,
     },
 };
+use rtools_tools::{color_rgba, hint, modes, qr_png_for, run};
 use std::{
     fs::File,
     io::{Read, Write},
@@ -16,7 +17,6 @@ use std::{
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use ztools_tools::{color_rgba, hint, modes, qr_png_for, run};
 
 const MAX_INPUT: usize = 1024 * 1024;
 const LIVE_LIMIT: usize = 32 * 1024;
@@ -62,7 +62,7 @@ impl Output {
     fn generate(id: &str, input: &str, extra: &str, mode: usize) -> Result<Self, String> {
         if id == "system-info" {
             return Ok(Self {
-                text: ztools_utilities::system_info(),
+                text: rtools_utilities::system_info(),
                 ..Self::default()
             });
         }
@@ -360,7 +360,7 @@ impl Panel {
             }
             Msg::Paste(index) => {
                 let ticket = self.reserve(index);
-                return background(ztools_clipboard::read_text, move |r| {
+                return background(rtools_clipboard::read_text, move |r| {
                     Msg::Loaded(index, ticket, None, r)
                 });
             }
@@ -458,8 +458,8 @@ impl Panel {
                 let value = self.output.clone();
                 return background(
                     move || match value.image {
-                        Some((_, bytes)) => ztools_clipboard::copy_png(&bytes),
-                        None => ztools_clipboard::copy_text(&value.text),
+                        Some((_, bytes)) => rtools_clipboard::copy_png(&bytes),
+                        None => rtools_clipboard::copy_text(&value.text),
                     },
                     move |r| Msg::Copied(ticket, r),
                 );
@@ -472,7 +472,7 @@ impl Panel {
                 let now = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .unwrap_or_default();
-                let name = format!("ZTools-{}-{}.png", self.id, now.as_millis());
+                let name = format!("RTools-{}-{}.png", self.id, now.as_millis());
                 self.save_path = Some(
                     std::env::var_os(home)
                         .map(|dir| PathBuf::from(dir).join("Pictures").join(name))
@@ -756,7 +756,7 @@ impl Panel {
         if self.id == "json-format" && field.vacant() {
             header = header.push(action(
                 "填入示例",
-                Msg::Example(r#"{"name":"ZTools","enabled":true,"tools":["计算器","时间戳"]}"#),
+                Msg::Example(r#"{"name":"RTools","enabled":true,"tools":["计算器","时间戳"]}"#),
             ));
         }
         if let Some(name) = field.name.as_deref() {
@@ -1187,7 +1187,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let path =
-            std::env::temp_dir().join(format!("ztools-export-{}-{suffix}.png", std::process::id()));
+            std::env::temp_dir().join(format!("rtools-export-{}-{suffix}.png", std::process::id()));
         let raw = qr_png_for("ztools", "", 0).unwrap();
         let name = path.to_str().unwrap();
         save_png(name, &raw).unwrap();

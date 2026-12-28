@@ -137,8 +137,9 @@ impl State {
 }
 
 fn custom_dir() -> Option<PathBuf> {
-    env::var_os("ZTOOLS_RUST_DATA_DIR")
-        .filter(|v| !v.is_empty())
+    ["RTOOLS_DATA_DIR", "ZTOOLS_RUST_DATA_DIR"]
+        .into_iter()
+        .find_map(|key| env::var_os(key).filter(|v| !v.is_empty()))
         .map(PathBuf::from)
 }
 
@@ -159,8 +160,19 @@ fn app_data_root() -> PathBuf {
         .unwrap_or_else(|| home.join(".local/share"))
 }
 
+// 保持已安装插件和用户数据的绝对路径。新用户使用 RTools，升级时不搬移文件。
+fn profile_dir(root: &Path) -> PathBuf {
+    let current = root.join("RTools");
+    let preview = root.join("ZTools-Rust");
+    if !current.exists() && preview.is_dir() {
+        preview
+    } else {
+        current
+    }
+}
+
 pub fn data_dir() -> PathBuf {
-    custom_dir().unwrap_or_else(|| app_data_root().join("ZTools-Rust"))
+    custom_dir().unwrap_or_else(|| profile_dir(&app_data_root()))
 }
 
 pub fn load() -> State {
@@ -168,13 +180,13 @@ pub fn load() -> State {
         Some(dir) => load_from(&dir, None),
         None => {
             let root = app_data_root();
-            load_from(&root.join("ZTools-Rust"), Some(&root.join("ZTools")))
+            load_from(&profile_dir(&root), Some(&root.join("ZTools")))
         }
     }
 }
 
 pub fn save(state: &State) -> Result<(), String> {
-    save_to(&data_dir(), state).map_err(|err| format!("保存 ZTools 设置和数据失败：{err}"))
+    save_to(&data_dir(), state).map_err(|err| format!("保存 RTools 设置和数据失败：{err}"))
 }
 
 fn read_bounded(file: &Path) -> io::Result<Vec<u8>> {
@@ -207,7 +219,7 @@ fn load_from(dir: &Path, legacy_root: Option<&Path>) -> State {
     {
         let state = legacy::import(root);
         if let Err(err) = save_to(dir, &state) {
-            eprintln!("首次保存 ZTools 数据失败：{err}");
+            eprintln!("首次保存 RTools 数据失败：{err}");
         }
         return state;
     }

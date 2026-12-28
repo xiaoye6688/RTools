@@ -6,13 +6,13 @@ use iced::{
         Space, button, column, container, operation, row, scrollable, text, text_editor, text_input,
     },
 };
+use rtools_store::Item;
+use rtools_wasm::Plugin;
 use std::{
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
 };
-use ztools_store::Item;
-use ztools_wasm::Plugin;
 
 const INPUT: &str = "wasm-input";
 const FILTER: &str = "wasm-filter";
@@ -21,7 +21,7 @@ const LIMIT: usize = 64 * 1024;
 const BATCH: usize = 40;
 
 fn root() -> PathBuf {
-    ztools_store::data_dir().join("wasm-plugins")
+    rtools_store::data_dir().join("wasm-plugins")
 }
 
 fn ensure_root(path: &Path) -> Result<(), String> {
@@ -156,7 +156,7 @@ pub struct Panel {
 
 impl Default for Panel {
     fn default() -> Self {
-        Self::new(ztools_wasm::discover(&root()))
+        Self::new(rtools_wasm::discover(&root()))
     }
 }
 
@@ -228,7 +228,7 @@ impl Panel {
                     || {
                         let path = root();
                         ensure_root(&path)?;
-                        ztools_catalog::open(path.to_str().ok_or("目录路径无法显示")?)
+                        rtools_catalog::open(path.to_str().ok_or("目录路径无法显示")?)
                     },
                     Msg::FolderOpened,
                 );
@@ -255,7 +255,7 @@ impl Panel {
                             ensure_root(&path)?;
                         }
                         fs::read_dir(&path).map_err(|e| format!("无法读取插件目录，{e}"))?;
-                        Ok(ztools_wasm::discover(&path))
+                        Ok(rtools_wasm::discover(&path))
                     },
                     Msg::Catalog,
                 );
@@ -308,7 +308,7 @@ impl Panel {
                 self.output = None;
                 self.running = true;
                 return worker(
-                    move || ztools_wasm::run(&dir, &input),
+                    move || rtools_wasm::run(&dir, &input),
                     move |res| Msg::Completed(revision, res),
                 );
             }
@@ -323,7 +323,7 @@ impl Panel {
             }
             Msg::Copy => {
                 if let Some(text) = self.output.as_deref().filter(|s| !s.is_empty()) {
-                    self.notice = Some(match ztools_clipboard::copy_text(text) {
+                    self.notice = Some(match rtools_clipboard::copy_text(text) {
                         Ok(()) => "已复制全部结果".into(),
                         Err(e) => e,
                     });
@@ -555,7 +555,7 @@ mod tests {
     #[test]
     fn sample_is_optional_and_never_overwrites_an_existing_directory() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(ztools_wasm::discover(dir.path()).is_empty());
+        assert!(rtools_wasm::discover(dir.path()).is_empty());
         let plugin = dir.path().join(SAMPLE);
         fs::create_dir(&plugin).unwrap();
         let existing = plugin.join("plugin.json");
@@ -569,7 +569,7 @@ mod tests {
     fn installed_sample_can_be_opened_from_pins_and_executed_offline() {
         let dir = tempfile::tempdir().unwrap();
         install_sample(dir.path()).unwrap();
-        let plugins = ztools_wasm::discover(dir.path());
+        let plugins = rtools_wasm::discover(dir.path());
         assert_eq!(plugins.len(), 1);
         let mut panel = Panel::new(vec![]);
         let catalog = Msg::Catalog(Ok(plugins));
@@ -580,7 +580,7 @@ mod tests {
         let _ = panel.open(Some(&entries[0].target));
         assert_eq!(panel.active_item(), entries.first());
         assert_eq!(
-            ztools_wasm::run(&panel.current().unwrap().dir, "aБ你好！").unwrap(),
+            rtools_wasm::run(&panel.current().unwrap().dir, "aБ你好！").unwrap(),
             "AБ你好！"
         );
         assert!(panel.output.is_none());
@@ -593,7 +593,7 @@ mod tests {
     fn refreshing_catalog_preserves_user_text_and_remaps_selection() {
         let dir = tempfile::tempdir().unwrap();
         install_sample(dir.path()).unwrap();
-        let mut plugins = ztools_wasm::discover(dir.path());
+        let mut plugins = rtools_wasm::discover(dir.path());
         let mut panel = Panel::new(plugins.clone());
         let _ = panel.open(Some("wasm:ascii-uppercase"));
         panel.input = text_editor::Content::with_text("中文\ninput");
@@ -609,7 +609,7 @@ mod tests {
     fn installation_requires_confirmation_and_running_checks_the_byte_limit() {
         let dir = tempfile::tempdir().unwrap();
         install_sample(dir.path()).unwrap();
-        let mut panel = Panel::new(ztools_wasm::discover(dir.path()));
+        let mut panel = Panel::new(rtools_wasm::discover(dir.path()));
         let _ = panel.update(Msg::Confirm(true));
         let _ = panel.update(Msg::Confirm(false));
         let _ = panel.update(Msg::Install);
@@ -625,7 +625,7 @@ mod tests {
     fn a_late_response_cannot_replace_a_new_session() {
         let dir = tempfile::tempdir().unwrap();
         install_sample(dir.path()).unwrap();
-        let mut panel = Panel::new(ztools_wasm::discover(dir.path()));
+        let mut panel = Panel::new(rtools_wasm::discover(dir.path()));
         let _ = panel.open(Some("wasm:ascii-uppercase"));
         let ticket = panel.revision;
         let _ = panel.open(None);

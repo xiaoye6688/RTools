@@ -146,7 +146,7 @@ impl Launcher {
             .on_press(Msg::Section(section))
         };
         let logo = image(Handle::from_bytes(
-            &include_bytes!("../assets/ztools.png")[..],
+            &include_bytes!("../assets/rtools.png")[..],
         ))
         .width(38)
         .height(38);
@@ -161,7 +161,7 @@ impl Launcher {
         let sidebar = container(
             column![
                 container(
-                    row![logo, text("ZTools Rust").font(BOLD).size(18)]
+                    row![logo, text("RTools").font(BOLD).size(18)]
                         .spacing(10)
                         .align_y(Center)
                 )

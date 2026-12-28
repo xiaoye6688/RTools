@@ -233,7 +233,7 @@ impl Launcher {
                 return self.refresh();
             }
             Msg::Reveal(item) => {
-                if let Err(e) = ztools_catalog::reveal(&item.target) {
+                if let Err(e) = rtools_catalog::reveal(&item.target) {
                     self.notice = Some(e)
                 } else {
                     self.hide()
@@ -315,7 +315,7 @@ impl Launcher {
                 return Task::perform(
                     async {
                         tokio::time::sleep(Duration::from_millis(220)).await;
-                        tokio::task::spawn_blocking(ztools_utilities::pick_color)
+                        tokio::task::spawn_blocking(rtools_utilities::pick_color)
                             .await
                             .unwrap_or_else(|e| Err(e.to_string()))
                     },
@@ -332,9 +332,9 @@ impl Launcher {
                     async move {
                         tokio::time::sleep(Duration::from_millis(220)).await;
                         let capture = if region {
-                            ztools_utilities::screenshot_region
+                            rtools_utilities::screenshot_region
                         } else {
-                            ztools_utilities::screenshot
+                            rtools_utilities::screenshot
                         };
                         tokio::task::spawn_blocking(capture)
                             .await
@@ -477,7 +477,7 @@ impl Launcher {
                 Err(e) => self.notice = Some(e),
             },
             OptionKey::AutoStart => {
-                match ztools_utilities::set_auto_start(!settings.launch_at_login) {
+                match rtools_utilities::set_auto_start(!settings.launch_at_login) {
                     Ok(()) => settings.launch_at_login = !settings.launch_at_login,
                     Err(e) => self.notice = Some(e),
                 }

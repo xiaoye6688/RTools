@@ -30,6 +30,7 @@ use windows_sys::{
     core::w,
 };
 
+// 兼容旧预览版的单实例互斥锁和通知窗口，避免并发写入同一份数据。
 const CLASS: *const u16 = w!("ZTools.Rust.Desktop.Broker");
 const ACTIVATE: u32 = WM_APP + 1;
 const NOTIFY_ICON: u32 = WM_APP + 2;
@@ -79,7 +80,7 @@ pub fn start(title: &str, double_alt: bool) -> Result<mpsc::Receiver<Event>, Str
     let (ready, created) = mpsc::channel();
     let title = title.to_owned();
     thread::Builder::new()
-        .name("ztools-desktop".into())
+        .name("rtools-desktop".into())
         .spawn(move || {
             let _instance_lock = mutex;
             let window = create_broker();
@@ -186,7 +187,7 @@ fn instance_lock() -> Result<OwnedHandle, String> {
             thread::sleep(Duration::from_millis(25));
         }
     }
-    Err("已有 ZTools Rust 进程，但其托盘窗口未就绪".into())
+    Err("已有 RTools 进程，但其托盘窗口未就绪".into())
 }
 
 fn create_broker() -> HWND {

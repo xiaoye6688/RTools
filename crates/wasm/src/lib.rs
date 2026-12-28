@@ -1,4 +1,4 @@
-//! ZTools 纯文本 WASM 插件。每次调用都创建独立的解释器实例，不提供宿主导入或 WASI。
+//! RTools 纯文本 WASM 插件。每次调用都创建独立的解释器实例，不提供宿主导入或 WASI。
 #![forbid(unsafe_code)]
 
 use serde::Deserialize;
@@ -82,7 +82,7 @@ fn read_plugin(dir: &Path) -> Result<Plugin, String> {
         abi,
     } = manifest;
     if abi != 1 {
-        return Err("仅支持 ZTools WASM ABI 1".into());
+        return Err("仅支持 RTools WASM ABI 1".into());
     }
     if id.is_empty()
         || id.len() > 64

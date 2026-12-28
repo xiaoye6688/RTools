@@ -1,10 +1,10 @@
 //! End-to-end worker tests use a custom harness, since the test executable is
 //! itself the worker. Only these local fixtures are executed by cargo test.
+use rtools_plugins::{discover, render_in, run_worker_if_requested, with_input};
 use std::{
     fs,
     path::{Path, PathBuf},
 };
-use ztools_plugins::{discover, render_in, run_worker_if_requested, with_input};
 
 const FORM: &str = r#"
 import { Form, ActionPanel, Action, LocalStorage, useState } from "@ztools/declarative-ui";

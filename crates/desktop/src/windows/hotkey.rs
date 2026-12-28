@@ -15,7 +15,7 @@ pub(super) enum Shortcut {
 
 impl Desktop {
     pub(super) fn configure(&self, hwnd: HWND, double_alt: bool) -> Result<(), String> {
-        if std::env::var_os("ZTOOLS_NO_HOTKEYS").as_deref() == Some("1".as_ref()) {
+        if std::env::var_os("RTOOLS_NO_HOTKEYS").as_deref() == Some("1".as_ref()) {
             return Ok(());
         }
         let next = match (double_alt, self.shortcut.get()) {

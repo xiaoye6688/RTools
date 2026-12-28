@@ -1,4 +1,4 @@
-# ZTools WASM 文本插件
+# RTools WASM 文本插件
 
 一个插件接收一段 UTF-8 文本，返回一段 UTF-8 文本。适合本地格式转换、统计、文本整理等纯计算任务。宿主负责输入和结果呈现。旧版 JavaScript 声明式插件使用独立的加载器。
 
@@ -10,14 +10,14 @@
 
 ```powershell
 # 仅在本仓库的示例目录生成 plugin.wasm，不改动用户插件目录。
-cargo run -p ztools-wasm --example uppercase -- "hello 世界，ZTools Rust!"
-# 预期输出 HELLO 世界，ZTOOLS RUST!
+cargo run -p rtools-wasm --example uppercase -- "hello 世界，RTools!"
+# 预期输出 HELLO 世界，RTOOLS!
 
 # 运行独立测试，包含目录发现、输入输出和资源限制。
-cargo test -p ztools-wasm
+cargo test -p rtools-wasm
 ```
 
-在桌面版试用时，将示例目录里的 `plugin.json` 和 `plugin.wasm` 放在 ZTools Rust 数据目录下的 `wasm-plugins/ascii-uppercase/`。重启应用或刷新插件列表，选择“英文转大写”，输入文本后运行。请只安装来源可信的插件。
+在桌面版试用时，将示例目录里的 `plugin.json` 和 `plugin.wasm` 放在 RTools 数据目录下的 `wasm-plugins/ascii-uppercase/`。重启应用或刷新插件列表，选择“英文转大写”，输入文本后运行。请只安装来源可信的插件。
 
 ## 包格式
 

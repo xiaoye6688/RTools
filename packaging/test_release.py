@@ -10,7 +10,7 @@ from release import check_version, prepare_assets
 
 class ReleaseTests(unittest.TestCase):
     version = "1.2.3"
-    url = "https://github.com/example/ZTools/releases/download/rust-v1.2.3"
+    url = "https://github.com/example/RTools/releases/download/rust-v1.2.3"
 
     def test_single_tag_for_both_platforms(self):
         check_version(self.version, None)
@@ -28,7 +28,7 @@ class ReleaseTests(unittest.TestCase):
         for target in ("windows-x64-setup.exe", "windows-x64.zip",
                        "windows-arm64-setup.exe", "windows-arm64.zip",
                        "macos-arm64.dmg", "macos-x64.dmg"):
-            name = f"ZTools-Rust-{self.version}-{target}"
+            name = f"RTools-{self.version}-{target}"
             data = name.encode("ascii")
             (root / name).write_bytes(data)
             newline = "\r\n" if "windows" in name else "\n"
@@ -51,7 +51,7 @@ class ReleaseTests(unittest.TestCase):
         for problem in ("missing", "no hash", "empty", "changed", "wrong name", "extra"):
             with self.subTest(problem=problem):
                 root = self.packages()
-                dmg = root / "ZTools-Rust-1.2.3-macos-x64.dmg"
+                dmg = root / "RTools-1.2.3-macos-x64.dmg"
                 checksum = dmg.with_suffix(".dmg.sha256")
                 if problem == "missing":
                     dmg.unlink()
@@ -64,7 +64,7 @@ class ReleaseTests(unittest.TestCase):
                 elif problem == "wrong name":
                     checksum.write_text(checksum.read_text().replace("x64", "arm64"))
                 else:
-                    (root / "ZTools-Rust-1.1.0-macos-x64.dmg").touch()
+                    (root / "RTools-1.1.0-macos-x64.dmg").touch()
                 with self.assertRaises(ValueError):
                     prepare_assets(root, self.version, self.url)
                 self.assertFalse((root / "SHA256SUMS").exists())

@@ -1,7 +1,7 @@
 //! Fixtures are compiled from local WAT. No test opens the user's plugin directory.
+use rtools_wasm::{discover, run};
 use std::{fs, path::Path};
 use tempfile::TempDir;
-use ztools_wasm::{discover, run};
 
 fn write_plugin(root: &Path, id: &str, bytes: &[u8]) -> std::path::PathBuf {
     let dir = root.join(id);

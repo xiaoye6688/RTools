@@ -25,7 +25,7 @@ use windows_sys::{
 
 use crate::hex_color;
 
-const OVERLAY_CLASS: PCWSTR = w!("ZToolsRust.Snapshot");
+const OVERLAY_CLASS: PCWSTR = w!("RTools.Snapshot");
 const CANCELLED: &str = "已取消选择";
 const MAX_PIXELS: usize = 64 * 1024 * 1024;
 
@@ -324,7 +324,7 @@ impl Overlay {
             CreateWindowExW(
                 WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
                 OVERLAY_CLASS,
-                w!("ZTools Rust"),
+                w!("RTools"),
                 WS_POPUP,
                 area.x,
                 area.y,

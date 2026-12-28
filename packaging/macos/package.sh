@@ -22,29 +22,29 @@ version=$(awk -F'"' '/^version[[:space:]]*=/ {print $2; exit}' Cargo.toml)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Cargo.toml 需要 x.y.z 版本号。" >&2; exit 1; }
 export MACOSX_DEPLOYMENT_TARGET=12.0
 out=target/packed/dist
-name="ZTools-Rust-$version-macos-$arch$suffix.dmg"
-cargo build --locked --release -p ztools-rust --target "$target" --target-dir target/packed "${features[@]}"
+name="RTools-$version-macos-$arch$suffix.dmg"
+cargo build --locked --release -p rtools --target "$target" --target-dir target/packed "${features[@]}"
 
 # 暂存目录独立于输出，保证不会意外打入同目录的其他架构或旧版本。
 mkdir -p "$out"
 work=$(mktemp -d "target/packed/macos-$arch.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-app="$work/ZTools Rust.app"
+app="$work/RTools.app"
 contents="$app/Contents"
-exe="$contents/MacOS/ztools-rust"
+exe="$contents/MacOS/rtools"
 mkdir -p "$contents/MacOS" "$contents/Resources"
-install -m 755 "target/packed/$target/release/ztools-rust" "$exe"
+install -m 755 "target/packed/$target/release/rtools" "$exe"
 [[ $(lipo -archs "$exe") == "$cpu" ]] || { echo "二进制架构与 $arch 不符。" >&2; exit 1; }
-cp assets/ZTools.icns "$contents/Resources/"
+cp assets/RTools.icns "$contents/Resources/"
 cat > "$contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleIdentifier</key><string>io.github.xiaoye6688.ztools-rust</string>
-    <key>CFBundleName</key><string>ZTools Rust</string>
-    <key>CFBundleExecutable</key><string>ztools-rust</string>
-    <key>CFBundleIconFile</key><string>ZTools.icns</string>
+    <key>CFBundleIdentifier</key><string>io.github.xiaoye6688.rtools</string>
+    <key>CFBundleName</key><string>RTools</string>
+    <key>CFBundleExecutable</key><string>rtools</string>
+    <key>CFBundleIconFile</key><string>RTools.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
@@ -56,7 +56,7 @@ cat > "$contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$contents/Info.plist"
 # 保留编译器生成的程序，发布流程不执行签名或公证。
-cmp "target/packed/$target/release/ztools-rust" "$exe"
+cmp "target/packed/$target/release/rtools" "$exe"
 resources="$contents/Resources"
 cp LICENSE README.md "$resources/"
 mkdir -p "$resources/examples/ascii-uppercase"
@@ -68,7 +68,7 @@ python3 -m venv "$work/venv"
     --require-hashes -r packaging/macos/requirements.txt
 xcrun swift packaging/macos/background.swift "$work"
 "$work/venv/bin/dmgbuild" -s packaging/macos/dmg-settings.py \
-    -D app="$app" -D background="$work/background.png" "ZTools Rust" "$work/$name"
+    -D app="$app" -D background="$work/background.png" "RTools" "$work/$name"
 hdiutil verify "$work/$name"
 (cd "$work" && shasum -a 256 "$name" > "$name.sha256")
 mv "$work/$name" "$work/$name.sha256" "$out/"

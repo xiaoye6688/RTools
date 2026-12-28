@@ -15,7 +15,7 @@ impl Sandbox {
             .unwrap()
             .as_nanos();
         let path = std::env::temp_dir().join(format!(
-            "ztools-clipboard-{}-{nanos}-{suffix}",
+            "rtools-clipboard-{}-{nanos}-{suffix}",
             std::process::id()
         ));
         fs::create_dir(&path).unwrap();

@@ -1,6 +1,6 @@
-# ZTools 本地工具
+# RTools 本地工具
 
-`ztools-tools` 在本机处理文本或生成 PNG。库本身不读写文件、剪贴板或历史记录，也不发起网络请求。时间工具读取系统时钟和时区，UUID 生成使用系统随机源。
+`rtools-tools` 在本机处理文本或生成 PNG。库本身不读写文件、剪贴板或历史记录，也不发起网络请求。时间工具读取系统时钟和时区，UUID 生成使用系统随机源。
 
 ## 调用约定
 
@@ -30,7 +30,7 @@
 在工作区根目录运行以下命令。
 
 ```powershell
-cargo test -p ztools-tools -j 2
-cargo clippy -p ztools-tools -j 2 --all-targets -- -D warnings
-cargo fmt -p ztools-tools -- --check
+cargo test -p rtools-tools -j 2
+cargo clippy -p rtools-tools -j 2 --all-targets -- -D warnings
+cargo fmt -p rtools-tools -- --check
 ```

@@ -65,7 +65,7 @@ pub fn modes(id: &str) -> &'static [&'static str] {
 pub fn hint(id: &str) -> &'static str {
     match id {
         "calculator" => "输入算式或换算，如 (2 + 3) × sqrt(16)、5斤转公斤、255 to hex",
-        "json-format" => r#"输入 JSON，如 {"name":"ZTools","count":3}"#,
+        "json-format" => r#"输入 JSON，如 {"name":"RTools","count":3}"#,
         "timestamp" => "输入时间戳或日期，如 2026-12-28 12:00:00，留空使用当前时间",
         "crypto-tool" => "输入要计算摘要或转换编码的文本",
         "qr-code" => "输入文字或网址",

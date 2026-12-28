@@ -1,7 +1,7 @@
 //! User-directed web and local-path actions. Generating results is always offline.
+use rtools_store::Item;
 use std::path::PathBuf;
 use url::Url;
-use ztools_store::Item;
 
 pub const PREFIX: &str = "link:";
 

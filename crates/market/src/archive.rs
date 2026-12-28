@@ -182,7 +182,7 @@ pub(crate) fn install(
 
     // 隔离暂存目录，避免扫描器在写入过程中看到不完整插件。
     let stage = tempfile::Builder::new()
-        .prefix(".ztools-install-")
+        .prefix(".rtools-install-")
         .tempdir_in(root.parent().ok_or("请使用独立的插件目录")?)
         .map_err(|e| format!("无法创建插件暂存目录：{e}"))?;
     for (path, data) in files {

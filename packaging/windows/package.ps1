@@ -26,7 +26,7 @@ if ($Architecture) {
     $targetArgs = @('--target', $triple)
     $buildDir = Join-Path $target $triple
 }
-$binary = Join-Path $buildDir 'release\ztools-rust.exe'
+$binary = Join-Path $buildDir 'release\rtools.exe'
 $example = Join-Path $root 'crates\wasm\examples\ascii-uppercase'
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $target 'dist' }
 $out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
@@ -40,7 +40,7 @@ if (-not $SkipBuild) {
     Push-Location -LiteralPath $root
     try {
         [string[]] $features = if ($NativeOnly) { @('--no-default-features') } else { @('--features','legacy-js') }
-        cargo build --locked --release --package ztools-rust --target-dir $target @targetArgs @features
+        cargo build --locked --release --package rtools --target-dir $target @targetArgs @features
         if ($LASTEXITCODE -ne 0) { throw "Cargo 构建失败，退出码 $LASTEXITCODE" }
     } finally { Pop-Location }
 }
@@ -64,7 +64,7 @@ function Get-WindowsArchitecture([string] $Path) {
 
 # 只从固定清单取文件。不要扫描 release 目录或用户插件目录。
 $files = [ordered]@{
-    'ztools-rust.exe' = $binary
+    'rtools.exe' = $binary
     'LICENSE' = "$root\LICENSE"
     'README.md' = "$root\README.md"
     'examples/ascii-uppercase/plugin.json' = "$example\plugin.json"
@@ -77,7 +77,7 @@ $arch = Get-WindowsArchitecture $binary
 if ($Architecture -and $arch -ne $Architecture) {
     throw "程序架构不符，期望 $Architecture，实际 $arch。"
 }
-$name = "ZTools-Rust-$version-windows-$arch"
+$name = "RTools-$version-windows-$arch"
 if ($LegacyJs) { $name += '-legacy-js' }
 if ($NativeOnly) { $name += '-native' }
 $zip = Join-Path $out "$name.zip"
@@ -129,7 +129,7 @@ if ($Installer) {
         if ($LASTEXITCODE -ne 0) { throw "NSIS 编译失败，退出码 $LASTEXITCODE" }
         [void](Get-WindowsArchitecture $candidate)
         $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($candidate)
-        if ($info.ProductName -ne 'ZTools Rust' -or $info.FileVersion -ne $version) {
+        if ($info.ProductName -ne 'RTools' -or $info.FileVersion -ne $version) {
             throw '安装包产品名称或版本与发布配置不符。'
         }
         [IO.File]::Move($candidate, $setup, $true)

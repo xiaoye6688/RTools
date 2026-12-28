@@ -192,7 +192,7 @@ impl Panel {
                 );
             }
             Msg::Reveal if matches!(previous, Some(Ok(_))) => {
-                self.result = match ztools_catalog::reveal(&self.output) {
+                self.result = match rtools_catalog::reveal(&self.output) {
                     Ok(()) => previous,
                     Err(e) => Some(Err(e)),
                 };

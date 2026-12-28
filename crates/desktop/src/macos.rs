@@ -37,6 +37,7 @@ thread_local! {
     static TAPS: Cell<OptionTaps> = Cell::default();
 }
 
+// 保留预览版的单实例锁和唤醒通知，两版不能同时写入同一份用户数据。
 fn wake_name() -> &'static NSString {
     ns_string!("io.github.xiaoye6688.ztools-rust.show")
 }
@@ -55,10 +56,10 @@ define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[ivars = MenuState]
-    struct ZToolsMenuTarget;
+    struct RToolsMenuTarget;
 
-    impl ZToolsMenuTarget {
-        #[unsafe(method(ztoolsClick:))]
+    impl RToolsMenuTarget {
+        #[unsafe(method(rtoolsClick:))]
         fn click(&self, button: &NSStatusBarButton) {
             let app = NSApplication::sharedApplication(MainThreadMarker::from(self));
             if let Some(event) = app.currentEvent() {
@@ -82,7 +83,7 @@ define_class!(
             let _ = self.ivars().tx.send(Event::Toggle);
         }
 
-        #[unsafe(method(ztoolsChoose:))]
+        #[unsafe(method(rtoolsChoose:))]
         fn choose(&self, item: &NSMenuItem) {
             let command = match item.tag() {
                 1 => Event::Show,
@@ -94,12 +95,12 @@ define_class!(
             let _ = self.ivars().tx.send(command);
         }
 
-        #[unsafe(method(ztoolsWake:))]
+        #[unsafe(method(rtoolsWake:))]
         fn wake(&self, _notification: &NSNotification) {
             let _ = self.ivars().tx.send(Event::Main);
         }
 
-        #[unsafe(method(ztoolsReopen:withReplyEvent:))]
+        #[unsafe(method(rtoolsReopen:withReplyEvent:))]
         fn reopen(&self, _event: &NSAppleEventDescriptor, _reply: &NSAppleEventDescriptor) {
             let _ = self.ivars().tx.send(Event::Main);
         }
@@ -133,15 +134,15 @@ fn claim_instance() -> Result<File, String> {
     }
 }
 
-fn install_menu(mtm: MainThreadMarker, target: &ZToolsMenuTarget) -> Retained<NSStatusItem> {
+fn install_menu(mtm: MainThreadMarker, target: &RToolsMenuTarget) -> Retained<NSStatusItem> {
     let status = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
     if let Some(button) = status.button(mtm) {
-        button.setTitle(ns_string!("Z"));
-        button.setToolTip(Some(ns_string!("ZTools Rust · 右键打开菜单")));
-        // SAFETY: 此按钮触发 ztoolsClick:，target 在状态栏图标移除前一直有效。
+        button.setTitle(ns_string!("R"));
+        button.setToolTip(Some(ns_string!("RTools · 右键打开菜单")));
+        // SAFETY: 此按钮触发 rtoolsClick:，target 在状态栏图标移除前一直有效。
         unsafe {
             button.setTarget(Some(target));
-            button.setAction(Some(sel!(ztoolsClick:)));
+            button.setAction(Some(sel!(rtoolsClick:)));
         }
         button.sendActionOn(NSEventMask::LeftMouseUp | NSEventMask::RightMouseUp);
     }
@@ -150,7 +151,7 @@ fn install_menu(mtm: MainThreadMarker, target: &ZToolsMenuTarget) -> Retained<NS
         (4, "打开主窗口"),
         (1, "快捷搜索"),
         (2, "设置…"),
-        (3, "退出 ZTools Rust"),
+        (3, "退出 RTools"),
     ] {
         if tag == 3 {
             menu.addItem(&NSMenuItem::separatorItem(mtm));
@@ -161,7 +162,7 @@ fn install_menu(mtm: MainThreadMarker, target: &ZToolsMenuTarget) -> Retained<NS
         // SAFETY: 选择器接收 NSMenuItem，Desktop 在菜单仍可用时持有其 target。
         unsafe {
             item.setTarget(Some(target));
-            item.setAction(Some(sel!(ztoolsChoose:)));
+            item.setAction(Some(sel!(rtoolsChoose:)));
         }
         menu.addItem(&item);
     }
@@ -288,7 +289,7 @@ impl Drop for OptionMonitors {
 
 struct Desktop {
     status: Retained<NSStatusItem>,
-    target: Retained<ZToolsMenuTarget>,
+    target: Retained<RToolsMenuTarget>,
     monitors: Option<OptionMonitors>,
     shortcut: Option<GlobalHotKeyManager>,
     _instance: File,
@@ -321,19 +322,19 @@ pub fn start(_title: &str, double_alt: bool) -> Result<Receiver<Event>, String> 
         };
         let app = NSApplication::sharedApplication(mtm);
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        let allocated = ZToolsMenuTarget::alloc(mtm).set_ivars(MenuState {
+        let allocated = RToolsMenuTarget::alloc(mtm).set_ivars(MenuState {
             tx,
             menu: NSMenu::new(mtm),
         });
         // SAFETY: 该类直接继承 NSObject，使用其标准 init 完成初始化。
-        let target: Retained<ZToolsMenuTarget> = unsafe { msg_send![super(allocated), init] };
+        let target: Retained<RToolsMenuTarget> = unsafe { msg_send![super(allocated), init] };
         // SAFETY: 回调的两个参数均为 Apple 事件描述符，target 在注销回调前由 Desktop 持有。
         // 只处理重新打开事件，保留 winit 对 NSApplicationDelegate 的管理。
         unsafe {
             NSAppleEventManager::sharedAppleEventManager()
                 .setEventHandler_andSelector_forEventClass_andEventID(
                     &target,
-                    sel!(ztoolsReopen:withReplyEvent:),
+                    sel!(rtoolsReopen:withReplyEvent:),
                     CORE_EVENT_CLASS,
                     REOPEN_APPLICATION,
                 );
@@ -343,7 +344,7 @@ pub fn start(_title: &str, double_alt: bool) -> Result<Receiver<Event>, String> 
             NSDistributedNotificationCenter::defaultCenter()
                 .addObserver_selector_name_object_suspensionBehavior(
                     &target,
-                    sel!(ztoolsWake:),
+                    sel!(rtoolsWake:),
                     Some(wake_name()),
                     None,
                     NSNotificationSuspensionBehavior::DeliverImmediately,

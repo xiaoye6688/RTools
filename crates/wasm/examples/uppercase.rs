@@ -8,7 +8,7 @@ fn main() -> Result<(), String> {
     fs::write(dir.join("plugin.wasm"), bytes).map_err(|e| e.to_string())?;
     let input = std::env::args()
         .nth(1)
-        .unwrap_or_else(|| "你好，ZTools!".into());
-    println!("{}", ztools_wasm::run(&dir, &input)?);
+        .unwrap_or_else(|| "你好，RTools!".into());
+    println!("{}", rtools_wasm::run(&dir, &input)?);
     Ok(())
 }

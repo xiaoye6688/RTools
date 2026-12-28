@@ -4,9 +4,9 @@ AllowSkipFiles off
 SetCompressor zlib
 !include "MUI2.nsh"
 
-!define PRODUCT "ZTools Rust"
-!define APP_HOME "$LOCALAPPDATA\Programs\ZTools Rust"
-!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZToolsRust"
+!define PRODUCT "RTools"
+!define APP_HOME "$LOCALAPPDATA\Programs\RTools"
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\RTools"
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 !define EXAMPLE "examples\ascii-uppercase"
 !define MUI_ICON "${ROOT}\assets\icon.ico"
@@ -19,9 +19,9 @@ VIProductVersion "${VERSION}.0"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "FileDescription" "${PRODUCT} 安装向导"
-VIAddVersionKey "LegalCopyright" "ZTools contributors, GPL-3.0-only"
+VIAddVersionKey "LegalCopyright" "RTools and ZTools contributors, GPL-3.0-only"
 
-!define MUI_WELCOMEPAGE_TEXT "此向导会将 ${PRODUCT} ${VERSION} 安装到当前账户的以下目录。$\r$\n$\r$\n${APP_HOME}$\r$\n$\r$\n原版 ZTools 可继续使用。升级前请从托盘退出正在运行的 ${PRODUCT}。"
+!define MUI_WELCOMEPAGE_TEXT "此向导会将 ${PRODUCT} ${VERSION} 安装到当前账户的以下目录。$\r$\n$\r$\n${APP_HOME}$\r$\n$\r$\n升级前请从托盘退出正在运行的 ${PRODUCT}。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -47,10 +47,10 @@ Section "${PRODUCT}"
     File "${ROOT}\crates\wasm\${EXAMPLE}\plugin.wasm"
     SetOutPath "$INSTDIR"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
-    CreateShortcut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\ztools-rust.exe"
+    CreateShortcut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\rtools.exe"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\ztools-rust.exe"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\rtools.exe"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
     WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
@@ -68,16 +68,16 @@ Section "Uninstall"
     SetShellVarContext current
     ; 如果主程序仍在运行，让用户先退出，不能留下仅部分卸载的程序。
     retry:
-    IfFileExists "$INSTDIR\ztools-rust.exe" 0 removed
+    IfFileExists "$INSTDIR\rtools.exe" 0 removed
     ClearErrors
-    Delete "$INSTDIR\ztools-rust.exe"
+    Delete "$INSTDIR\rtools.exe"
     IfErrors 0 removed
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "无法删除程序，请先从托盘退出 ${PRODUCT}。" IDRETRY retry
     Abort
     removed:
-    ReadRegStr $0 HKCU "${RUN_KEY}" "ZToolsRust"
-    StrCmp $0 '"$INSTDIR\ztools-rust.exe" --background' 0 +2
-        DeleteRegValue HKCU "${RUN_KEY}" "ZToolsRust"
+    ReadRegStr $0 HKCU "${RUN_KEY}" "RTools"
+    StrCmp $0 '"$INSTDIR\rtools.exe" --background' 0 +2
+        DeleteRegValue HKCU "${RUN_KEY}" "RTools"
     DeleteRegKey HKCU "${UNINSTALL_KEY}"
     Delete "$SMPROGRAMS\${PRODUCT}.lnk"
     Delete "$INSTDIR\${EXAMPLE}\plugin.json"

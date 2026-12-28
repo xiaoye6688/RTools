@@ -107,7 +107,7 @@ impl Launcher {
             mouse_area(
                 container(
                     image(Handle::from_bytes(
-                        include_bytes!("../assets/ztools.png").as_slice(),
+                        include_bytes!("../assets/rtools.png").as_slice(),
                     ))
                     .width(28)
                     .height(28),
@@ -193,7 +193,7 @@ impl Launcher {
     pub(super) fn icon(&self, item: &Item, size: u32) -> Element<'static, Msg> {
         let length = Length::Fixed(size as f32);
         if let Some(id) = item.target.strip_prefix("tool:")
-            && let Some(tool) = ztools_builtin::get(id)
+            && let Some(tool) = rtools_builtin::get(id)
         {
             svg(svg::Handle::from_memory(tool.icon))
                 .width(length)
@@ -621,7 +621,7 @@ impl Launcher {
             line(),
             container(
                 row![
-                    text(concat!("ZTools Rust  ", env!("CARGO_PKG_VERSION")))
+                    text(concat!("RTools  ", env!("CARGO_PKG_VERSION")))
                         .size(13)
                         .font(BOLD),
                     space(),
@@ -629,7 +629,7 @@ impl Launcher {
                         "数据目录",
                         Msg::Launch(Item {
                             name: "数据目录".into(),
-                            target: ztools_store::data_dir().to_string_lossy().into_owned()
+                            target: rtools_store::data_dir().to_string_lossy().into_owned()
                         })
                     ),
                     pill("插件中心", Msg::Launch(tool_item("plugins"))),

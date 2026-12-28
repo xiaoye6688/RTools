@@ -7,8 +7,8 @@ use iced::{
         text_input,
     },
 };
+use rtools_store::{Note, State, Todo};
 use std::{collections::VecDeque, mem, time::Instant};
-use ztools_store::{Note, State, Todo};
 
 const TITLE: &str = "notes.title";
 const BODY: &str = "notes.body";

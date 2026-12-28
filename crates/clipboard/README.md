@@ -17,4 +17,4 @@ macOS 仅在内存中保存，关闭记录或退出程序后不保留。其他�
 
 ## 验证
 
-`cargo test -p ztools-clipboard -j 2` 使用合成内容和隔离临时目录。测试不主动读取、写入或监听系统剪贴板。macOS 可在装好相应 Rust 目标的主机上用 `cargo check -p ztools-clipboard --target aarch64-apple-darwin` 和 `--target x86_64-apple-darwin` 做源码检查。
+`cargo test -p rtools-clipboard -j 2` 使用合成内容和隔离临时目录。测试不主动读取、写入或监听系统剪贴板。macOS 可在装好相应 Rust 目标的主机上用 `cargo check -p rtools-clipboard --target aarch64-apple-darwin` 和 `--target x86_64-apple-darwin` 做源码检查。

@@ -1,6 +1,6 @@
-# ZTools V2 插件市场
+# RTools 插件市场与 ZTools V2 目录兼容性
 
-`ztools-market` 按需读取[官方公开目录](https://cdn.ztools.cn/plugins-v2/catalog.json)，供 Rust 桌面端浏览和安装声明式 JavaScript 插件。它不依赖 Electron、Node.js 或外部解压程序。此模块不会解释或执行插件代码。
+`rtools-market` 按需读取[官方公开目录](https://cdn.ztools.cn/plugins-v2/catalog.json)，供 Rust 桌面端浏览和安装声明式 JavaScript 插件。它不依赖 Electron、Node.js 或外部解压程序。此模块不会解释或执行插件代码。
 
 ## 使用流程
 
@@ -24,12 +24,12 @@
 默认测试使用内存构造的目录和 ZIP，不联网、不运行插件。
 
 ```sh
-cargo test -p ztools-market -j2
-cargo clippy -p ztools-market --all-targets -j2 -- -D warnings
+cargo test -p rtools-market -j2
+cargo clippy -p rtools-market --all-targets -j2 -- -D warnings
 ```
 
 如需验证在线目录，以下单独的测试只读取公开目录，不下载插件包。
 
 ```sh
-cargo test -p ztools-market -j2 live_catalog_only -- --ignored --nocapture
+cargo test -p rtools-market -j2 live_catalog_only -- --ignored --nocapture
 ```

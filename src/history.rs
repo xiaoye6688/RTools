@@ -4,7 +4,7 @@ use iced::{
     Center, Element, Fill, Task,
     widget::{button, column, container, operation, row, scrollable, space, text, text_input},
 };
-use ztools_clipboard::{Entry, History, Kind};
+use rtools_clipboard::{Entry, History, Kind};
 
 const SEARCH: &str = "clipboard-search";
 const LIST: &str = "clipboard-results";

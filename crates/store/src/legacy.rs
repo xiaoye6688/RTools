@@ -154,7 +154,7 @@ fn recent_item(
 }
 
 fn system_tool(id: &str) -> Option<Item> {
-    let app = ztools_catalog::legacy_system_app(id)?;
+    let app = rtools_catalog::legacy_system_app(id)?;
     Some(Item {
         name: app.name,
         target: app.target,

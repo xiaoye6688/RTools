@@ -22,7 +22,7 @@ mod screen;
 pub(super) use screen::{capture, pick_color};
 
 const STARTUP_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const STARTUP_VALUE: &str = "ZToolsRust";
+const STARTUP_VALUE: &str = "RTools";
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
@@ -217,11 +217,8 @@ mod tests {
 
     #[test]
     fn login_command_is_quoted_and_background_only() {
-        let command = startup_command(Path::new(r"G:\常用工具\My App\ZTools Rust.exe")).unwrap();
-        assert_eq!(
-            command,
-            r#""G:\常用工具\My App\ZTools Rust.exe" --background"#
-        );
+        let command = startup_command(Path::new(r"G:\常用工具\My App\RTools.exe")).unwrap();
+        assert_eq!(command, r#""G:\常用工具\My App\RTools.exe" --background"#);
     }
 
     #[test]

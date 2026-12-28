@@ -3117,6 +3117,186 @@ dependencies = [
 ]
 
 [[package]]
+name = "rtools"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "iced",
+ "image",
+ "resvg",
+ "rtools-builtin",
+ "rtools-catalog",
+ "rtools-clipboard",
+ "rtools-desktop",
+ "rtools-market",
+ "rtools-ocr",
+ "rtools-plugins",
+ "rtools-search",
+ "rtools-store",
+ "rtools-tools",
+ "rtools-utilities",
+ "rtools-wasm",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tempfile",
+ "tokio",
+ "url",
+ "webbrowser",
+ "winresource",
+ "zip",
+]
+
+[[package]]
+name = "rtools-builtin"
+version = "0.1.0"
+
+[[package]]
+name = "rtools-catalog"
+version = "0.1.0"
+dependencies = [
+ "objc2 0.6.4",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "png 0.18.1",
+ "windows",
+ "winreg",
+]
+
+[[package]]
+name = "rtools-clipboard"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "image",
+ "objc2 0.6.4",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "postcard",
+ "serde",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rtools-desktop"
+version = "0.1.0"
+dependencies = [
+ "block2 0.6.2",
+ "dispatch2",
+ "global-hotkey",
+ "objc2 0.6.4",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-graphics",
+ "objc2-foundation 0.3.2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rtools-market"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "ureq",
+ "zip",
+]
+
+[[package]]
+name = "rtools-ocr"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "objc2 0.6.4",
+ "objc2-foundation 0.3.2",
+ "objc2-vision",
+ "windows",
+]
+
+[[package]]
+name = "rtools-plugins"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "boa_engine",
+ "chrono",
+ "chrono-tz",
+ "getrandom 0.3.4",
+ "iana-time-zone",
+ "libc",
+ "png 0.18.1",
+ "rtools-store",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rtools-search"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "junction",
+ "pinyin",
+]
+
+[[package]]
+name = "rtools-store"
+version = "0.1.0"
+dependencies = [
+ "rtools-catalog",
+ "rusty-leveldb",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "rtools-tools"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "chrono-tz",
+ "hmac",
+ "md-5",
+ "png 0.18.1",
+ "qrcode",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "similar",
+ "uuid",
+]
+
+[[package]]
+name = "rtools-utilities"
+version = "0.1.0"
+dependencies = [
+ "block2 0.6.2",
+ "dispatch2",
+ "image",
+ "libc",
+ "objc2 0.6.4",
+ "objc2-app-kit 0.3.2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rtools-wasm"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "wasmi",
+ "wat",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4973,185 +5153,6 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[package]]
-name = "ztools-builtin"
-version = "0.1.0"
-
-[[package]]
-name = "ztools-catalog"
-version = "0.1.0"
-dependencies = [
- "objc2 0.6.4",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "png 0.18.1",
- "windows",
- "winreg",
-]
-
-[[package]]
-name = "ztools-clipboard"
-version = "0.1.0"
-dependencies = [
- "arboard",
- "image",
- "objc2 0.6.4",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "postcard",
- "serde",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "ztools-desktop"
-version = "0.1.0"
-dependencies = [
- "block2 0.6.2",
- "dispatch2",
- "global-hotkey",
- "objc2 0.6.4",
- "objc2-app-kit 0.3.2",
- "objc2-core-graphics",
- "objc2-foundation 0.3.2",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "ztools-market"
-version = "0.1.0"
-dependencies = [
- "serde_json",
- "sha2",
- "tempfile",
- "ureq",
- "zip",
-]
-
-[[package]]
-name = "ztools-ocr"
-version = "0.1.0"
-dependencies = [
- "image",
- "objc2 0.6.4",
- "objc2-foundation 0.3.2",
- "objc2-vision",
- "windows",
-]
-
-[[package]]
-name = "ztools-plugins"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "boa_engine",
- "chrono",
- "chrono-tz",
- "getrandom 0.3.4",
- "iana-time-zone",
- "libc",
- "png 0.18.1",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "windows-sys 0.61.2",
- "ztools-store",
-]
-
-[[package]]
-name = "ztools-rust"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "iced",
- "image",
- "serde",
- "serde_json",
- "sysinfo",
- "tempfile",
- "tokio",
- "url",
- "webbrowser",
- "winresource",
- "zip",
- "ztools-builtin",
- "ztools-catalog",
- "ztools-clipboard",
- "ztools-desktop",
- "ztools-market",
- "ztools-ocr",
- "ztools-plugins",
- "ztools-search",
- "ztools-store",
- "ztools-tools",
- "ztools-utilities",
- "ztools-wasm",
-]
-
-[[package]]
-name = "ztools-search"
-version = "0.1.0"
-dependencies = [
- "dirs",
- "junction",
- "pinyin",
-]
-
-[[package]]
-name = "ztools-store"
-version = "0.1.0"
-dependencies = [
- "rusty-leveldb",
- "serde",
- "serde_json",
- "tempfile",
- "ztools-catalog",
-]
-
-[[package]]
-name = "ztools-tools"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "chrono",
- "chrono-tz",
- "hmac",
- "md-5",
- "png 0.18.1",
- "qrcode",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "similar",
- "uuid",
-]
-
-[[package]]
-name = "ztools-utilities"
-version = "0.1.0"
-dependencies = [
- "block2 0.6.2",
- "dispatch2",
- "image",
- "libc",
- "objc2 0.6.4",
- "objc2-app-kit 0.3.2",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "ztools-wasm"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tempfile",
- "wasmi",
- "wat",
-]
 
 [[package]]
 name = "zune-core"

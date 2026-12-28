@@ -165,7 +165,7 @@ fn popup(hwnd: HWND) -> Option<Event> {
         AppendMenuW(menu, MF_STRING, OPEN, w!("快捷搜索"));
         AppendMenuW(menu, MF_STRING, SETTINGS, w!("设置"));
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
-        AppendMenuW(menu, MF_STRING, EXIT, w!("退出 ZTools Rust"));
+        AppendMenuW(menu, MF_STRING, EXIT, w!("退出 RTools"));
         SetForegroundWindow(hwnd);
         let command = TrackPopupMenu(
             menu,

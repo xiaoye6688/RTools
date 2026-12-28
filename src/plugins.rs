@@ -8,15 +8,15 @@ use iced::{
         text_input,
     },
 };
+use rtools_market::Listing;
+use rtools_plugins::View;
+use rtools_store::{Item, data_dir};
 use std::{
     fs,
     io::{Cursor, ErrorKind},
     path::{Path, PathBuf},
     sync::Arc,
 };
-use ztools_market::Listing;
-use ztools_plugins::View;
-use ztools_store::{Item, data_dir};
 
 const SEARCH: &str = "plugin-search";
 const INPUT: &str = "plugin-input";
@@ -146,9 +146,9 @@ impl Plugin {
             return Err("插件已停用或状态已变化，请刷新".into());
         }
         let view = match self.runtime {
-            Runtime::Js => ztools_plugins::render(&self.dir, input, action)?,
+            Runtime::Js => rtools_plugins::render(&self.dir, input, action)?,
             Runtime::Wasm => View {
-                copy: Some(ztools_wasm::run(&self.dir, input)?),
+                copy: Some(rtools_wasm::run(&self.dir, input)?),
                 ..View::default()
             },
         };
@@ -161,7 +161,7 @@ fn discover() -> Vec<Plugin> {
 }
 
 fn discover_in(js_root: &Path, wasm_root: &Path) -> Vec<Plugin> {
-    let js = ztools_plugins::discover(js_root)
+    let js = rtools_plugins::discover(js_root)
         .into_iter()
         .map(|p| Plugin {
             item: Item {
@@ -173,7 +173,7 @@ fn discover_in(js_root: &Path, wasm_root: &Path) -> Vec<Plugin> {
             dir: p.dir,
             description: p.description,
         });
-    let wasm = ztools_wasm::discover(wasm_root)
+    let wasm = rtools_wasm::discover(wasm_root)
         .into_iter()
         .map(|p| Plugin {
             item: Item {
@@ -287,7 +287,7 @@ impl Runner {
         self.revision += 1;
     }
 
-    fn row(&self, index: usize) -> Option<&ztools_plugins::Row> {
+    fn row(&self, index: usize) -> Option<&rtools_plugins::Row> {
         self.result.as_ref()?.view.rows.get(index)
     }
 
@@ -302,7 +302,7 @@ impl Runner {
             .as_ref()
             .filter(|(i, _)| *i == index)
             .ok_or("请先编辑此字段")?;
-        ztools_plugins::with_input(action, &editor.text())
+        rtools_plugins::with_input(action, &editor.text())
     }
 }
 
@@ -370,6 +370,12 @@ fn background<T: Send + 'static>(
 impl Panel {
     pub fn loading_market(&self) -> bool {
         self.listing
+    }
+
+    pub fn market_counts(&self) -> Option<(usize, usize)> {
+        let items = self.market.as_ref()?;
+        let compatible = items.iter().filter(|p| p.download_url().is_some()).count();
+        Some((items.len(), compatible))
     }
 
     pub fn market_open(&self) -> bool {
@@ -452,7 +458,7 @@ impl Panel {
             }
             Page::Market if !self.listing => {
                 self.listing = true;
-                background(ztools_market::list, Msg::Listed)
+                background(rtools_market::list, Msg::Listed)
             }
             _ => Task::none(),
         }
@@ -510,11 +516,11 @@ impl Panel {
         background(
             move || {
                 if picture {
-                    ztools_clipboard::copy_png(
+                    rtools_clipboard::copy_png(
                         result.view.image.as_deref().ok_or("没有可复制的图片")?,
                     )
                 } else {
-                    ztools_clipboard::copy_text(
+                    rtools_clipboard::copy_text(
                         result.view.copy.as_deref().ok_or("没有可复制的内容")?,
                     )
                 }
@@ -552,7 +558,7 @@ impl Panel {
                         let root = runtime.root();
                         std::fs::create_dir_all(&root)
                             .map_err(|e| format!("无法创建插件目录 · {e}"))?;
-                        ztools_catalog::open(&root.to_string_lossy())
+                        rtools_catalog::open(&root.to_string_lossy())
                     },
                     Msg::FolderResult,
                 );
@@ -586,7 +592,7 @@ impl Panel {
                 self.message = None;
                 return background(
                     move || {
-                        let dir = ztools_market::install(&item, &Runtime::Js.root())?;
+                        let dir = rtools_market::install(&item, &Runtime::Js.root())?;
                         let warning = register(&dir).err();
                         Ok((discover(), warning))
                     },
@@ -1409,7 +1415,7 @@ fn fact<'a>(label: &'a str, value: impl iced::widget::text::IntoFragment<'a>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ztools_plugins::Row;
+    use rtools_plugins::Row;
 
     #[test]
     fn managed_plugin_disable_survives_refresh_and_preserves_files() {
@@ -1421,7 +1427,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let root =
-            std::env::temp_dir().join(format!("ztools-plugins-{}-{nonce}", std::process::id()));
+            std::env::temp_dir().join(format!("rtools-plugins-{}-{nonce}", std::process::id()));
         let dir = root.join("demo");
         let manifest = dir.join("plugin.json");
         let entry = dir.join("main.js");
@@ -1522,13 +1528,13 @@ mod tests {
             description: String::new(),
             state: State::Manual,
         };
-        let output = plugin.execute("你好，ZTools!", None).unwrap();
+        let output = plugin.execute("你好，RTools!", None).unwrap();
         let mut panel = Panel::with_plugins(vec![plugin]);
         let _ = panel.open(Some("wasm:ascii-uppercase"));
         let _ = panel.update(Msg::Rendered(panel.runner.revision, Ok(output)));
         assert_eq!(
             panel.runner.result.as_ref().unwrap().view.copy.as_deref(),
-            Some("你好，ZTOOLS!")
+            Some("你好，RTOOLS!")
         );
         assert!(!panel.runner.copying);
         let _ = panel.view();

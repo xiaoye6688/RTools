@@ -203,7 +203,7 @@ impl Panel {
                 if let Some(img) = self.preview.clone() {
                     self.busy = true;
                     return work(
-                        move || ztools_ocr::recognize(&img.source),
+                        move || rtools_ocr::recognize(&img.source),
                         move |r| Msg::Done(token, r),
                     );
                 }
@@ -218,7 +218,7 @@ impl Panel {
                 }
             }
             Msg::Copy if !self.result.is_empty() => {
-                self.notice = ztools_clipboard::copy_text(&self.result)
+                self.notice = rtools_clipboard::copy_text(&self.result)
                     .map(|_| "已复制".to_owned())
                     .unwrap_or_else(|e| e)
             }

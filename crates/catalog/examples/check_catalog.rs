@@ -1,6 +1,6 @@
 //! Read-only native smoke test. No application names or paths are printed.
+use rtools_catalog::{App, icon_png, scan_apps, system_apps, with_icon_session};
 use std::{collections::HashSet, time::Instant};
-use ztools_catalog::{App, icon_png, scan_apps, system_apps, with_icon_session};
 
 fn check(label: &str, entries: &[&App]) {
     let start = Instant::now();

@@ -9,17 +9,17 @@
 .\packaging\windows\package.ps1
 
 # 若刚完成下面的编译，可复用同一份构建产物。
-cargo build --locked --release --package ztools-rust --target-dir target/packed
+cargo build --locked --release --package rtools --target-dir target/packed
 if ($LASTEXITCODE -eq 0) {
     .\packaging\windows\package.ps1 -SkipBuild
 }
 ```
 
-默认按本机工具链打包。`-SkipBuild` 直接读取 `target\packed\release\ztools-rust.exe`。它不检查源码是否比程序新。更新代码后请重新编译。
+默认按本机工具链打包。`-SkipBuild` 直接读取 `target\packed\release\rtools.exe`。它不检查源码是否比程序新。更新代码后请重新编译。
 
 ### 指定 CPU 架构
 
-用 `-Architecture x64` 或 `-Architecture arm64` 指定 MSVC 目标。编译 ARM64 还需安装 Visual Studio 的 ARM64 C++ 生成工具。显式指定架构后，程序路径为 `target\packed\<Rust 目标>\release\ztools-rust.exe`。脚本会核对程序的 PE 架构，并将同一个程序写入 ZIP 和安装向导。
+用 `-Architecture x64` 或 `-Architecture arm64` 指定 MSVC 目标。编译 ARM64 还需安装 Visual Studio 的 ARM64 C++ 生成工具。显式指定架构后，程序路径为 `target\packed\<Rust 目标>\release\rtools.exe`。脚本会核对程序的 PE 架构，并将同一个程序写入 ZIP 和安装向导。
 
 ```powershell
 # 首次为两个架构打包时安装目标标准库，以下示例使用 NSIS 的默认安装路径。
@@ -38,15 +38,15 @@ $compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
 .\packaging\windows\package.ps1 -SkipBuild -Installer -MakeNsis 'C:\Program Files (x86)\NSIS\makensis.exe'
 ```
 
-向导只安装到当前用户的 `%LOCALAPPDATA%\Programs\ZTools Rust`，创建开始菜单快捷方式和卸载项。原版 ZTools 的安装目录、快捷方式和开机启动项均保持原状。升级或卸载前请在托盘中退出 ZTools Rust。卸载时保留用户数据和额外文件，仅在开机启动项仍指向本次安装的程序时移除该启动项。
+向导只安装到当前用户的 `%LOCALAPPDATA%\Programs\RTools`，创建开始菜单快捷方式和卸载项。原版 ZTools 的安装目录、快捷方式和开机启动项均保持原状。升级或卸载前请在托盘中退出 RTools。卸载时保留用户数据和额外文件，仅在开机启动项仍指向本次安装的程序时移除该启动项。
 
 ## 产物与校验
 
-默认输出到 `target\packed\dist`，可用 `-OutputDirectory` 指定其他目录。文件名包含根清单中的版本号和程序 PE 文件头里的架构，例如 `ZTools-Rust-0.1.0-windows-x64.zip` 和 `ZTools-Rust-0.1.0-windows-x64-setup.exe`。
+默认输出到 `target\packed\dist`，可用 `-OutputDirectory` 指定其他目录。文件名包含根清单中的版本号和程序 PE 文件头里的架构，例如 `RTools-0.1.0-windows-x64.zip` 和 `RTools-0.1.0-windows-x64-setup.exe`。
 
 ZIP 中只包含以下五个文件。脚本会逐项解压计算 SHA-256，与各自的源文件比对，通过后才替换上次生成的同名 ZIP。
 
-- `ztools-rust.exe`
+- `rtools.exe`
 - `LICENSE`
 - `README.md`
 - `examples/ascii-uppercase/plugin.json`
@@ -54,4 +54,4 @@ ZIP 中只包含以下五个文件。脚本会逐项解压计算 SHA-256，与�
 
 每个产物都有对应的 `.sha256` 文件。可用 `Get-FileHash -Algorithm SHA256` 核对传输后的文件内容。此脚本不做代码签名，文件摘要不能证明发布者身份。
 
-解压后运行 `ztools-rust.exe` 即可。免安装版默认仍使用 `%APPDATA%\ZTools-Rust` 保存数据。示例插件不会自动安装。想试用时，将整个 `examples\ascii-uppercase` 文件夹复制到数据目录的 `wasm-plugins` 下，再刷新插件中心。
+解压后运行 `rtools.exe` 即可。免安装版默认仍使用 `%APPDATA%\RTools` 保存数据。示例插件不会自动安装。想试用时，将整个 `examples\ascii-uppercase` 文件夹复制到数据目录的 `wasm-plugins` 下，再刷新插件中心。

@@ -11,6 +11,24 @@ fn item(target: &str) -> Item {
 }
 
 #[test]
+fn rebrand_keeps_the_preview_profile_but_prefers_an_existing_rtools_profile() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    let preview = root.join("ZTools-Rust");
+    let current = root.join("RTools");
+    assert_eq!(profile_dir(root), current);
+    let mut state = State::default();
+    state.settings.theme = "dark".into();
+    save_to(&preview, &state).unwrap();
+    assert_eq!(profile_dir(root), preview);
+    assert_eq!(load_from(&profile_dir(root), None).settings.theme, "dark");
+    save_to(&current, &State::default()).unwrap();
+    assert_eq!(profile_dir(root), current);
+    assert_eq!(load_from(&profile_dir(root), None).settings.theme, "system");
+    assert_eq!(load_from(&preview, None).settings.theme, "dark");
+}
+
+#[test]
 fn safe_defaults_and_old_partial_profiles() {
     let state = State::default();
     assert_eq!(state.settings.theme, "system");

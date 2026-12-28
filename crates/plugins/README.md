@@ -1,4 +1,4 @@
-# ZTools V2 声明式插件兼容层
+# RTools 的 ZTools V2 声明式插件兼容层
 
 主程序和插件进程均由 Rust 编译。只有用户运行旧插件时，独立子进程才会通过 Boa 解释插件的 JavaScript 和内嵌的 `src/compat.mjs` 适配代码。无需安装 Node.js、Electron 或浏览器。原生工具和 WASM 插件走各自的执行路径。
 
@@ -37,14 +37,14 @@
 
 ```powershell
 # 权限、交互、存储及异常处理
-cargo test -p ztools-plugins -j 2
-cargo clippy -p ztools-plugins --all-targets --no-deps -j 2 -- -D warnings
+cargo test -p rtools-plugins -j 2
+cargo clippy -p rtools-plugins --all-targets --no-deps -j 2 -- -D warnings
 
 # 对可信目录中九个原版插件执行带断言的端到端回归
-cargo run -p ztools-plugins --example verify_bundled -j 2 -- G:\ZTools\frontend\public\bundled-plugins
+cargo run -p rtools-plugins --example verify_bundled -j 2 -- G:\ZTools\frontend\public\bundled-plugins
 
 # 查看单个插件的逐步输出。0 表示首行，0=abc 表示编辑首行字段
-cargo run -p ztools-plugins --example check_plugins -j 2 -- G:\ZTools\frontend\public\bundled-plugins file-compare '' 0 '0=abc' '1=abcd' 2
+cargo run -p rtools-plugins --example check_plugins -j 2 -- G:\ZTools\frontend\public\bundled-plugins file-compare '' 0 '0=abc' '1=abcd' 2
 ```
 
 在 Windows 上使用原仓库的九个插件目录实测，以下断言全部通过。验证覆盖插件进程、界面数据和动作，未实际改写系统剪贴板，未在 Mac 上运行。

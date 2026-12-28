@@ -7,6 +7,8 @@ use std::fs;
 pub enum Step {
     Inspect,
     Focused(bool),
+    #[cfg(feature = "legacy-js")]
+    WaitMarket,
     Capture,
     Frame(window::Screenshot),
     Reopen,
@@ -46,11 +48,11 @@ const PAGES: &[&str] = &[
 impl Run {
     pub fn from_env() -> Option<Self> {
         if !std::env::args().any(|a| a == "--smoke-test")
-            || std::env::var("ZTOOLS_NO_HOTKEYS").as_deref() != Ok("1")
+            || std::env::var("RTOOLS_NO_HOTKEYS").as_deref() != Ok("1")
         {
             return None;
         }
-        let dir = PathBuf::from(std::env::var_os("ZTOOLS_RUST_DATA_DIR")?);
+        let dir = PathBuf::from(std::env::var_os("RTOOLS_DATA_DIR")?);
         if !dir.is_absolute() || dir.join("state.json").exists() {
             return None;
         }
@@ -85,7 +87,7 @@ pub fn prepare(state: &mut State) {
     ]
     .map(tool_item)
     .into();
-    state.recent = ztools_catalog::system_apps()
+    state.recent = rtools_catalog::system_apps()
         .into_iter()
         .take(9)
         .map(|app| Item {
@@ -108,13 +110,18 @@ impl Launcher {
                 run.focus.extend([self.focused, yes]);
                 after(60, Msg::Smoke(Step::Capture))
             }
-            Step::Capture => {
-                #[cfg(feature = "legacy-js")]
-                if run.pages[run.frame] == "market" && self.plugin.loading_market() {
-                    return after(150, Msg::Smoke(Step::Capture));
+            #[cfg(feature = "legacy-js")]
+            Step::WaitMarket => {
+                if self.plugin.loading_market() {
+                    return after(150, Msg::Smoke(Step::WaitMarket));
                 }
-                window::screenshot(id).map(|frame| Msg::Smoke(Step::Frame(frame)))
+                let (total, available) = self.plugin.market_counts().expect("未获取到在线目录");
+                assert!(available > 0, "插件市场未返回通过预检的条目");
+                println!("market={total} compatible={available}");
+                // 请求完成和 Iced 提交列表画面是两个事件，避免截到加载占位。
+                after(360, Msg::Smoke(Step::Capture))
             }
+            Step::Capture => window::screenshot(id).map(|frame| Msg::Smoke(Step::Frame(frame))),
             Step::Frame(frame) => {
                 let filename = run.dir.join(format!("{}.png", run.pages[run.frame]));
                 image::save_buffer(
@@ -146,7 +153,7 @@ impl Launcher {
                         assert_eq!(self.page, Page::Shelf(Shelf::Pinned));
                         let _ = self.update(Msg::Shift(1, -1));
                         assert_eq!(self.state.pins, original);
-                        assert_eq!(ztools_store::load().pins, original);
+                        assert_eq!(rtools_store::load().pins, original);
                         let _ = self.update(Msg::GrabPin(0));
                         let _ = self.update(Msg::HoverPin(0, false));
                         let _ = self.update(Msg::DropPin(Some(0)));
@@ -171,7 +178,10 @@ impl Launcher {
                     #[cfg(feature = "legacy-js")]
                     Some("market") => {
                         assert_eq!(self.section, Section::Plugins);
-                        self.update(Msg::Section(Section::Market))
+                        return Task::batch([
+                            self.update(Msg::Section(Section::Market)),
+                            after(150, Msg::Smoke(Step::WaitMarket)),
+                        ]);
                     }
                     Some("workspace-dark") => {
                         #[cfg(feature = "legacy-js")]

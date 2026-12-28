@@ -92,7 +92,7 @@ impl FileIndex {
         let roots = self.0.roots.clone();
         let initial = self.count() == 0;
         if std::thread::Builder::new()
-            .name("ztools-file-index".into())
+            .name("rtools-file-index".into())
             .spawn(move || {
                 let scan = Scan(state);
                 scan.run(roots, initial);

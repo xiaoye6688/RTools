@@ -1,5 +1,5 @@
 [package]
-name = "ztools-plugins"
+name = "rtools-plugins"
 version = "0.1.0"
 edition = "2024"
 publish = false
@@ -16,7 +16,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 tempfile = "3"
-ztools-store = { path = "../store" }
+rtools-store = { path = "../store" }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }

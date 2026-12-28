@@ -1,9 +1,9 @@
+use rtools_search::{FileIndex, SearchKey, SearchQuery};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use ztools_search::{FileIndex, SearchKey, SearchQuery};
 
 struct Fixture(PathBuf);
 
@@ -19,7 +19,7 @@ impl Fixture {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = parent.join(format!("ztools-search-{}-{nonce}-{id}", std::process::id()));
+        let root = parent.join(format!("rtools-search-{}-{nonce}-{id}", std::process::id()));
         fs::create_dir(&root).unwrap();
         Self(root)
     }

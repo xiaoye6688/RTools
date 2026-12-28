@@ -1,8 +1,8 @@
 //! Manual end-to-end smoke test. Supply a trusted plugin directory explicitly.
+use rtools_plugins::{discover, render_in, run_worker_if_requested, with_input};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
-use ztools_plugins::{discover, render_in, run_worker_if_requested, with_input};
 
 fn main() -> ExitCode {
     if run_worker_if_requested() {

@@ -53,7 +53,7 @@ pub fn discover(root: &Path) -> Vec<Plugin> {
 /// for the user; a plugin cannot write the system clipboard on its own.
 pub fn render(dir: &Path, query: &str, action: Option<&str>) -> Result<View, String> {
     render_in(
-        &ztools_store::data_dir().join("plugin-data"),
+        &rtools_store::data_dir().join("plugin-data"),
         dir,
         query,
         action,

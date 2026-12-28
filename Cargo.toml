@@ -1,8 +1,10 @@
 [package]
-name = "ztools-rust"
+name = "rtools"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
+description = "RTools desktop launcher, workspace and plugin manager for Windows and macOS"
+repository = "https://github.com/xiaoye6688/RTools"
 publish = false
 
 [workspace]
@@ -11,7 +13,7 @@ resolver = "3"
 
 [features]
 default = ["legacy-js"]
-legacy-js = ["dep:ztools-market", "dep:ztools-plugins"]
+legacy-js = ["dep:rtools-market", "dep:rtools-plugins"]
 
 [dependencies]
 url = "2"
@@ -23,23 +25,26 @@ sysinfo = {version = "0.37", default-features = false, features = ["system"] }
 tempfile = "3"
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
-ztools-catalog = { path = "crates/catalog" }
-ztools-clipboard = { path = "crates/clipboard" }
-ztools-desktop = { path = "crates/desktop" }
-ztools-market = { path = "crates/market", optional = true }
-ztools-plugins = { path = "crates/plugins", optional = true }
-ztools-ocr = { path = "crates/ocr" }
-ztools-search = { path = "crates/search" }
-ztools-store = { path = "crates/store" }
-ztools-tools = { path = "crates/tools" }
-ztools-utilities = { path = "crates/utilities" }
-ztools-wasm = { path = "crates/wasm" }
-ztools-builtin = { path = "crates/builtin" }
+rtools-catalog = { path = "crates/catalog" }
+rtools-clipboard = { path = "crates/clipboard" }
+rtools-desktop = { path = "crates/desktop" }
+rtools-market = { path = "crates/market", optional = true }
+rtools-plugins = { path = "crates/plugins", optional = true }
+rtools-ocr = { path = "crates/ocr" }
+rtools-search = { path = "crates/search" }
+rtools-store = { path = "crates/store" }
+rtools-tools = { path = "crates/tools" }
+rtools-utilities = { path = "crates/utilities" }
+rtools-wasm = { path = "crates/wasm" }
+rtools-builtin = { path = "crates/builtin" }
 iced = { version = "0.14.0", default-features = false, features = ["advanced", "tiny-skia", "crisp", "tokio", "advanced-shaping", "image-without-codecs", "svg", "x11"] }
 image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg"] }
 
 [build-dependencies]
 winresource = "0.1"
+
+[dev-dependencies]
+resvg = { version = "0.45.1", default-features = false }
 
 [profile.dev]
 debug = 0

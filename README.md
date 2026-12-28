@@ -1,8 +1,22 @@
-# ZTools Rust
+<p align="center">
+  <img src="assets/rtools.png" width="104" alt="RTools 图标">
+</p>
+<h1 align="center">RTools</h1>
+<p align="center">用快捷键找到应用和文件，在工作台处理日常任务。</p>
+<p align="center">
+  <a href="https://github.com/xiaoye6688/RTools/releases">下载 RTools</a> ·
+  <a href="#快捷搜索">快捷搜索</a> ·
+  <a href="crates/market/README.md">插件市场</a> ·
+  <a href="packaging/README.md">构建与发布</a>
+</p>
 
-一个中文桌面启动器，使用 Rust、Iced 和系统原生接口实现。默认构建提供独立主窗口、快捷搜索和在线插件市场，运行时不需要 Node.js、Electron、浏览器内核或 WebView。界面、搜索、存储、内置工具和插件宿主独立于原仓库的前端与客户端。
+RTools 是一款适用于 Windows 和 macOS 的开源桌面启动器。按 **Option + 空格**（Mac）或**双击 Alt**（Windows）即可搜索应用、文件和插件。双击应用图标打开独立工作台，使用便签、日历、图片转文字等 20 个内置工具，或在侧栏管理插件和设置。
 
-Windows 和 macOS 共用一个版本号和一个 [GitHub Release](https://github.com/xiaoye6688/ZTools/releases)。在同一个 `rust-vX.Y.Z` 版本中按设备选择下载文件。macOS 提供 AppKit、Vision 和菜单栏适配，尚未完成全部功能的真机验收。目前不提供 Linux 桌面版。
+![RTools 工作台](docs/workspace.png)
+
+## 下载与安装
+
+在 [GitHub Releases](https://github.com/xiaoye6688/RTools/releases) 打开同一个版本，按电脑的系统和处理器选择文件。
 
 | 设备 | 文件名中的平台 | 安装方式 |
 | --- | --- | --- |
@@ -13,20 +27,22 @@ Windows 和 macOS 共用一个版本号和一个 [GitHub Release](https://github
 
 自动发布包含插件市场的标准版。macOS 最低版本为 12.0。Windows 和 macOS 均不做发布者签名，macOS 未经 Apple 公证。系统可能提示无法验证开发者，下载后可使用同一版本的 `SHA256SUMS` 核对文件。
 
-## 选择构建
+## 版本与运行环境
+
+RTools 使用 Rust、Iced 和系统原生接口实现，运行时不需要另装 Node.js、Electron 或浏览器内核。
 
 | 构建 | 插件支持 | 启动命令 |
 | --- | --- | --- |
-| 标准版（默认） | 内置 Rust 工具、WASM 文本插件、在线市场和部分 V2 声明式插件 | `cargo run --locked --release -p ztools-rust` |
-| 纯原生精简版 | 内置 Rust 工具和 WASM 文本插件，无 JS 引擎和在线市场 | `cargo run --locked --release -p ztools-rust --no-default-features` |
+| 标准版（默认） | 内置 Rust 工具、WASM 文本插件、在线市场和部分 V2 声明式插件 | `cargo run --locked --release -p rtools` |
+| 纯原生精简版 | 内置 Rust 工具和 WASM 文本插件，无 JS 引擎和在线市场 | `cargo run --locked --release -p rtools --no-default-features` |
 
-两个构建共用同一套设置、用户目录和单实例锁。切换时先从托盘退出当前版本。Windows 免安装 ZIP 解压后运行 `ztools-rust.exe`，安装向导默认使用当前用户的独立目录。旧版 ZTools 仍可单独运行，同时运行可能导致唤起热键冲突。
+两个构建共用同一套设置、用户目录和单实例锁。切换时先从托盘退出当前版本。Windows 免安装 ZIP 解压后运行 `rtools.exe`，安装向导默认使用当前用户的独立目录。如果正在使用改名前的 ZTools Rust 预览版，请先退出旧版再启动 RTools。
 
 ## 从这里开始
 
 双击应用进入独立主窗口。工作台按用途列出内置工具，左侧可切换到插件市场、我的插件和设置。主窗口可以调整大小，切换到其他应用时保留当前页面。关闭主窗口后仍可使用快捷搜索。开机自启时只在后台运行。
 
-在「插件市场」中默认显示通过预检的插件，可以搜索名称、作者或描述，或切换到「全部插件」查看不兼容的原因。查看详情、核对来源和权限后再确认安装。已安装的插件可以从「我的插件」或快捷搜索打开。在「我的插件」里可以停用和重新启用从市场安装的插件。
+「插件市场」按需读取 ZTools V2 公开目录，默认显示通过预检的插件，可以搜索名称、作者或描述，或切换到「全部插件」查看不兼容的原因。查看详情、核对来源和权限后再确认安装。已安装的插件可以从「我的插件」或快捷搜索打开。在「我的插件」里可以停用和重新启用从市场安装的插件。
 
 ### 快捷搜索
 
@@ -35,7 +51,7 @@ Windows 和 macOS 共用一个版本号和一个 [GitHub Release](https://github
 3. 右键图标或按 Ctrl + P 固定或取消固定。拖动固定图标调整顺序，展开后可以跨行排序。按 Ctrl + 1 到 9 直接打开前九项。拖入本地文件或文件夹可固定路径。
 4. 点击分组旁的「展开」或「全部」切换最近使用、已固定、本地应用、系统工具、内置工具和我的插件。点击「主窗口」返回主窗口。滚轮、Page Up 和 Page Down 可翻页。按 Ctrl + 逗号打开设置。Mac 上相应组合键使用 Command。
 
-Mac 版关闭主窗口后会留在菜单栏。再次从访达打开应用，或右键菜单栏的 **Z** 选择「打开主窗口」，即可回到主窗口。安装新版本前，请右键点击菜单栏的 **Z**，选择「退出 ZTools Rust」，或在设置中点击「退出程序」。
+Mac 版关闭主窗口后会留在菜单栏。再次从访达打开应用，或右键菜单栏的 **R** 选择「打开主窗口」，即可回到主窗口。安装新版本前，请右键点击菜单栏的 **R**，选择「退出 RTools」，或在设置中点击「退出程序」。
 
 ### 搜索示例
 
@@ -67,7 +83,7 @@ OCR 使用本机语言模型。图片输入上限为 32 MiB 和 3200 万像素�
 
 ## 数据与隐私
 
-默认数据目录为 Windows 的 `%APPDATA%\ZTools-Rust` 或 Mac 的 `~/Library/Application Support/ZTools-Rust`。首次启动只读导入能识别的旧配置、固定项、最近记录、便签正文和待办状态，不改写原目录。便签、日程、常用文本等为本地明文，请勿用来保存密码。
+默认数据目录为 Windows 的 `%APPDATA%\RTools` 或 Mac 的 `~/Library/Application Support/RTools`。若已有 ZTools-Rust 预览版目录且 RTools 目录尚未创建，将直接沿用预览版目录。首次从 Electron 版迁移时，只读导入能识别的设置、固定项、最近记录、便签和待办。便签、日程、常用文本等为本地明文，请勿用来保存密码。
 
 开机自启和剪贴板历史默认关闭。开启后 Windows 使用当前用户的 DPAPI 保存历史，Mac 只在内存中保留。关闭监听不会清除 Windows 上的旧历史。过滤机制不能排除所有敏感内容。详见[数据导入与恢复](crates/store/README.md)及[剪贴板说明](crates/clipboard/README.md)。
 
@@ -77,15 +93,15 @@ OCR 使用本机语言模型。图片输入上限为 32 MiB 和 3200 万像素�
 
 ```powershell
 # 标准版和精简版使用同一个 Cargo.lock。
-cargo build --locked --release -p ztools-rust
-cargo build --locked --release -p ztools-rust --no-default-features
+cargo build --locked --release -p rtools
+cargo build --locked --release -p rtools --no-default-features
 
 # 工作区覆盖各个库。再单独运行精简版主程序测试。
 cargo test --locked --workspace
-cargo test --locked -p ztools-rust --no-default-features
+cargo test --locked -p rtools --no-default-features
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo clippy --locked -p ztools-rust --all-targets --no-default-features -- -D warnings
+cargo clippy --locked -p rtools --all-targets --no-default-features -- -D warnings
 ```
 
 ### 运行隔离测试
@@ -94,20 +110,20 @@ cargo clippy --locked -p ztools-rust --all-targets --no-default-features -- -D w
 
 ```powershell
 # 手动测试焦点、点击窗口外部、输入和固定项拖动。
-cargo build --locked -p ztools-rust
-cargo run --locked -p ztools-rust --example isolated
+cargo build --locked -p rtools
+cargo run --locked -p rtools --example isolated
 # 在第二个终端中运行空白窗口，用来验证失焦。
-cargo run --locked -p ztools-rust --example focus_target
+cargo run --locked -p rtools --example focus_target
 ```
 
 ```powershell
 # 使用全新目录运行窗口自检。只在当前脚本进程中设置测试环境变量。
-$env:ZTOOLS_NO_HOTKEYS = '1'
-$env:ZTOOLS_RUST_DATA_DIR = Join-Path $env:TEMP ("ZTools-check-" + [guid]::NewGuid())
-cargo run --locked -p ztools-rust -- --smoke-test
-Get-Content (Join-Path $env:ZTOOLS_RUST_DATA_DIR 'smoke.txt')
+$env:RTOOLS_NO_HOTKEYS = '1'
+$env:RTOOLS_DATA_DIR = Join-Path $env:TEMP ("RTools-check-" + [guid]::NewGuid())
+cargo run --locked -p rtools -- --smoke-test
+Get-Content (Join-Path $env:RTOOLS_DATA_DIR 'smoke.txt')
 ```
 
 ## 来源与授权
 
-独立分支 `rust-native` 基于 [xiaoye6688/ZTools 的 943d2be](https://github.com/xiaoye6688/ZTools/tree/943d2be6ce55110f44974afd87f0e27802782126) 重新实现。项目标识和九个内置工具图标来自原项目的 `assets`、`electron-client/resources/app` 和 `frontend/public/bundled-plugins`。沿用 GNU GPL 第三版许可证，见 [LICENSE](LICENSE)。
+RTools 在默认分支 `rust-native` 上用 Rust 重新实现桌面启动器。项目源自 [ZToolsTeam/ZTools](https://github.com/ZToolsTeam/ZTools)，保留了 [Electron 版参考代码](https://github.com/xiaoye6688/RTools/tree/943d2be6ce55110f44974afd87f0e27802782126) 和原项目的部分内置工具图标。RTools 使用独立的应用图标与名称。代码采用 [GNU GPL v3.0](LICENSE) 许可证。

@@ -88,7 +88,7 @@ impl Panel {
         if !self.show_calendar || matches!(msg, Msg::Tick) {
             self.timer.update(msg, Instant::now());
         } else if let Some(calendar) = &mut self.calendar {
-            return calendar.update(msg, &ztools_store::data_dir().join("calendar.json"));
+            return calendar.update(msg, &rtools_store::data_dir().join("calendar.json"));
         }
         Task::none()
     }
@@ -184,7 +184,7 @@ fn parse_date(raw: &str) -> Option<NaiveDate> {
 
 impl Calendar {
     fn load(today: NaiveDate) -> Self {
-        Self::from_path(today, &ztools_store::data_dir().join("calendar.json"))
+        Self::from_path(today, &rtools_store::data_dir().join("calendar.json"))
     }
 
     fn from_path(today: NaiveDate, path: &Path) -> Self {

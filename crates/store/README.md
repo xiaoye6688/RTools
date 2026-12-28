@@ -1,14 +1,16 @@
-# ZTools 本地数据
+# RTools 本地数据
 
 首次启动时，启动器在独立目录中保存设置、固定顺序、最近使用的 100 项、便签和待办。默认路径如下。
 
 | 系统 | 目录 |
 | --- | --- |
-| Windows | `%APPDATA%\ZTools-Rust` |
-| macOS | `~/Library/Application Support/ZTools-Rust` |
-| Linux | `$XDG_DATA_HOME/ZTools-Rust`，未设置时使用 `~/.local/share/ZTools-Rust` |
+| Windows | `%APPDATA%\RTools` |
+| macOS | `~/Library/Application Support/RTools` |
+| Linux | `$XDG_DATA_HOME/RTools`，未设置时使用 `~/.local/share/RTools` |
 
-非空环境变量 `ZTOOLS_RUST_DATA_DIR` 可直接指定数据目录。设置后启动器跳过旧版数据导入，适合在空目录中测试。
+若本地已有 `ZTools-Rust` 预览版目录且 RTools 目录尚未创建，RTools 沿用预览版目录，保留配置、插件和存储路径。如果两者都存在，优先使用 RTools。原版 Electron 的数据保持独立。
+
+非空环境变量 `RTOOLS_DATA_DIR` 可直接指定数据目录，仍兼容旧变量 `ZTOOLS_RUST_DATA_DIR`。设置后启动器跳过旧版数据导入，适合在空目录中测试。
 
 ## 旧版导入
 
@@ -27,4 +29,4 @@
 
 ## 验证
 
-运行 `cargo test -p ztools-store -j 2`。测试只使用临时目录和模拟数据库，不访问个人配置。
+运行 `cargo test -p rtools-store -j 2`。测试只使用临时目录和模拟数据库，不访问个人配置。

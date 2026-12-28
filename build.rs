@@ -3,9 +3,9 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         winresource::WindowsResource::new()
             .set_icon("assets/icon.ico")
-            .set("ProductName", "ZTools Rust")
-            .set("FileDescription", "ZTools Rust")
-            .set("OriginalFilename", "ztools-rust.exe")
+            .set("ProductName", "RTools")
+            .set("FileDescription", "RTools")
+            .set("OriginalFilename", "rtools.exe")
             .compile()
             .expect("compile the Windows application icon");
     }

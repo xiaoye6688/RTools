@@ -23,7 +23,7 @@ pub struct History {
 }
 
 impl History {
-    /// The data directory belongs to ZTools Rust. The old client's history is not imported.
+    /// The data directory belongs to RTools. The old client's history is not imported.
     pub fn new(dir: PathBuf) -> Self {
         let (storage, entries, error) = storage::Store::open(dir);
         let next_id = entries.iter().map(|e| e.id).max().unwrap_or(0) + 1;

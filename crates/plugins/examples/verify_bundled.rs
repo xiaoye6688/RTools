@@ -1,7 +1,7 @@
 //! Explicitly run known ZTools sample plugins with temporary storage. Never
 //! invoked by the app, discovery or the default test suite.
+use rtools_plugins::{View, discover, render_in, run_worker_if_requested, with_input};
 use std::path::{Path, PathBuf};
-use ztools_plugins::{View, discover, render_in, run_worker_if_requested, with_input};
 
 fn click(
     root: &Path,

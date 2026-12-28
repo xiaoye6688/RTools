@@ -1,10 +1,10 @@
 //! The same list drives the visible tiles, keyboard navigation and command dispatch.
+use rtools_search::{SearchKey, SearchQuery};
+use rtools_store::{Item, State};
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
 };
-use ztools_search::{SearchKey, SearchQuery};
-use ztools_store::{Item, State};
 
 pub const COLUMNS: usize = 9;
 pub const ROWS: usize = 3;
@@ -44,7 +44,7 @@ impl Shelf {
 
 pub fn tool_item(id: &str) -> Item {
     Item {
-        name: ztools_builtin::get(id).map_or(id, |t| t.name).to_owned(),
+        name: rtools_builtin::get(id).map_or(id, |t| t.name).to_owned(),
         target: format!("tool:{id}"),
     }
 }
@@ -81,7 +81,7 @@ impl Entry {
             category,
         }
     }
-    pub fn apps(apps: Vec<ztools_catalog::App>, category: Shelf) -> Vec<Self> {
+    pub fn apps(apps: Vec<rtools_catalog::App>, category: Shelf) -> Vec<Self> {
         apps.into_iter()
             .map(|app| {
                 let alias = Path::new(&app.target)
@@ -111,8 +111,8 @@ impl Default for Library {
     fn default() -> Self {
         Self {
             apps: Vec::new(),
-            system: Entry::apps(ztools_catalog::system_apps(), Shelf::System),
-            tools: ztools_builtin::TOOLS
+            system: Entry::apps(rtools_catalog::system_apps(), Shelf::System),
+            tools: rtools_builtin::TOOLS
                 .iter()
                 .map(|tool| Entry::new(tool_item(tool.id), Shelf::Tools, tool.keywords))
                 .collect(),
@@ -187,7 +187,7 @@ impl Library {
         if search.len() <= 512
             && (search.starts_with('=')
                 || search.contains(['+', '-', '*', '/', '^', '%', '(', '×', '÷']))
-            && let Some(answer) = ztools_tools::calculate(search.trim_start_matches('=').trim())
+            && let Some(answer) = rtools_tools::calculate(search.trim_start_matches('=').trim())
         {
             result.push(Item {
                 name: format!("= {answer}"),

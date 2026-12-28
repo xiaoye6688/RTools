@@ -32,7 +32,7 @@ def prepare_assets(directory, version, url):
     for device, (platform, suffixes) in DEVICES.items():
         links = []
         for suffix in suffixes:
-            name = f"ZTools-Rust-{version}-{platform}{suffix}"
+            name = f"RTools-{version}-{platform}{suffix}"
             package = directory / name
             checksum = directory / (name + ".sha256")
             expected.update([package, checksum])
@@ -59,7 +59,7 @@ def prepare_assets(directory, version, url):
         "",
         "打开应用进入工作台，可以管理插件和设置。按 Option + 空格（Mac）或双击 Alt（Windows）唤起快捷搜索。",
         "",
-        "插件市场只支持部分 V2 声明式插件，请仅安装可信插件。更新前请先右键点击菜单栏或托盘图标，选择「退出 ZTools Rust」。",
+        "插件市场只支持部分 V2 声明式插件，请仅安装可信插件。更新前请先右键点击菜单栏或托盘图标，选择「退出 RTools」。",
         "",
         "以上安装包未做发布者签名。"
         "macOS 需要 12.0 或更高版本，应用未经 Apple 公证。",
