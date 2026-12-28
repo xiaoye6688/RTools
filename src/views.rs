@@ -463,7 +463,8 @@ impl Launcher {
             }
             list = list.push(entry)
         }
-        container(list).center_y(Fill).width(Fill).into()
+        // 列表始终从搜索框下方开始，结果变少或翻到末页时首行位置不变。
+        list.width(Fill).height(Fill).into()
     }
     fn footer(&self) -> Element<'_, Msg> {
         if self.pin_drag.is_some() {
