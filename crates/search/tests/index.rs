@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ztools_search::{FileIndex, SearchKey, SearchQuery};
@@ -8,6 +9,9 @@ struct Fixture(PathBuf);
 
 impl Fixture {
     fn new() -> Self {
+        // 并行测试可能在同一时钟刻度取到相同的时间戳。
+        static NEXT_FIXTURE: AtomicUsize = AtomicUsize::new(0);
+        let id = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
         let parent = std::env::temp_dir().canonicalize().unwrap();
         #[cfg(windows)]
         let parent = PathBuf::from(parent.to_str().unwrap().trim_start_matches(r"\\?\"));
@@ -15,7 +19,7 @@ impl Fixture {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = parent.join(format!("ztools-search-{}-{nonce}", std::process::id()));
+        let root = parent.join(format!("ztools-search-{}-{nonce}-{id}", std::process::id()));
         fs::create_dir(&root).unwrap();
         Self(root)
     }
@@ -112,7 +116,8 @@ fn nested_and_overlapping_roots_do_not_duplicate_or_include_cache_content() {
     assert_eq!(names(&index, "????.pdf"), ["年度摘要.pdf"]);
     assert_eq!(names(&index, r#""2026 Plans" txt$"#), ["2026 Plans.txt"]);
     assert_eq!(names(&index, r#"^年度摘要.pdf$"#), ["年度摘要.pdf"]);
-    assert!(names(&index, "private").is_empty());
+    // 普通关键词也匹配父目录，macOS 的临时目录通常在 /private 下。
+    assert!(names(&index, "^private.txt$").is_empty());
 }
 
 #[test]
