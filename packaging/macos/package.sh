@@ -24,12 +24,23 @@ MACOSX_DEPLOYMENT_TARGET=$(plutil -extract LSMinimumSystemVersion raw -o - packa
 export MACOSX_DEPLOYMENT_TARGET
 out=target/packed/dist
 name="RTools-$version-macos-$arch$suffix.dmg"
-cargo build --locked --release -p rtools --target "$target" --target-dir target/packed "${features[@]}"
 
 # 暂存目录独立于输出，保证不会意外打入同目录的其他架构或旧版本。
 mkdir -p "$out"
 work=$(mktemp -d "target/packed/macos-$arch.XXXXXXXX")
-trap 'rm -rf "$work"' EXIT
+trap 'wait; rm -rf "$work"' EXIT
+
+# Python 环境和访达背景不依赖可执行文件，趁 Cargo 编译时准备好。
+(
+    python3 -m venv "$work/venv"
+    "$work/venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: \
+        --require-hashes -r packaging/macos/requirements.txt
+    xcrun swift packaging/macos/background.swift "$work"
+) &
+prepare_pid=$!
+cargo build --locked --release -p rtools --target "$target" --target-dir target/packed "${features[@]}"
+wait "$prepare_pid"
+
 app="$work/RTools.app"
 contents="$app/Contents"
 exe="$contents/MacOS/rtools"
@@ -49,10 +60,6 @@ mkdir -p "$resources/examples/ascii-uppercase"
 cp crates/wasm/examples/ascii-uppercase/plugin.{json,wasm} "$resources/examples/ascii-uppercase/"
 
 # 直接写入访达布局，CI 无需启动访达或请求自动化权限。
-python3 -m venv "$work/venv"
-"$work/venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: \
-    --require-hashes -r packaging/macos/requirements.txt
-xcrun swift packaging/macos/background.swift "$work"
 "$work/venv/bin/dmgbuild" -s packaging/macos/dmg-settings.py \
     -D app="$app" -D background="$work/background.png" "RTools" "$work/$name"
 hdiutil verify "$work/$name"

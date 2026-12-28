@@ -6,6 +6,8 @@
 
 推送到 `rust-native` 或向它提交拉取请求时，Actions 会并行执行 Windows、macOS 的格式检查、Clippy、工作区测试、精简版主程序测试及四组标准版打包。标准版包含独立主窗口和在线插件市场。进入本次运行的 Artifacts 区域，按系统和架构下载测试包。每组都带有单独的 `.sha256` 文件，保留 14 天。普通推送和拉取请求不会发布版本。
 
+工作流在安装 Rust 工具链后恢复依赖缓存。测试使用 `target`，打包使用脚本指定的 `target/packed`，按任务、系统和编译目标隔离。仅 `rust-native` 的推送任务成功后写入缓存。首次构建、工具链变更或缓存失效时仍需编译依赖。查看各任务的 `Cache Rust` 步骤可以确认是否命中缓存。
+
 | 构建目标 | Rust 编译目标 | 发行文件后缀 |
 | --- | --- | --- |
 | Windows x64 | `x86_64-pc-windows-msvc` | `windows-x64-setup.exe`、`windows-x64.zip` |
@@ -28,7 +30,9 @@ git tag -a rust-v0.1.0 -m "RTools 0.1.0"
 git push origin refs/tags/rust-v0.1.0
 ```
 
-Actions 会重新构建 Tag 对应的提交。两个系统的检查和四个目标的打包全部成功后，发布任务会复核六个文件的名称、完整性和 SHA-256，再确认远端 Tag 仍指向该提交。最终生成一条含设备下载表、自动更新日志、六个安装或免安装文件及 `SHA256SUMS` 的 Release。
+新 Tag 会先查找本仓库 `rust-native` 上由同一工作流通过推送触发、提交 SHA 完全相同的成功运行。两个系统的测试和四个构建任务必须都已成功，四组产物还须匹配版本且未过期。符合条件时直接发布测试过的文件，本次运行的测试与打包矩阵会显示已跳过。未匹配、查询失败、缺少一组或产物过期时，自动对 Tag 执行完整测试和打包。
+
+发布任务会检查下载产物的摘要、六个文件的名称和 SHA-256，再确认远端 Tag 仍指向该提交。下载后校验失败会阻止发布。最终生成一条含设备下载表、自动更新日志、六个安装或免安装文件及 `SHA256SUMS` 的 Release。
 
 仅发布任务需要仓库 `contents: write` 权限，使用 GitHub 内置令牌。无需预先手动创建 Release，也无需单独创建 Windows 或 macOS Tag。版本不符、缺包或校验失败时不会发布。临时故障可以在原运行中重试失败的任务。若需改动已发布的程序，请递增版本并创建新 Tag，工作流不会覆盖已有 Release。
 
@@ -46,7 +50,7 @@ bash packaging/macos/package.sh x64
 bash packaging/macos/package.sh arm64 --native-only
 ```
 
-macOS 打包时在临时 Python 虚拟环境中安装锁定版本和校验值的 dmgbuild 及其依赖，需要能访问 Python 软件源。使用 AppKit 生成普通及 Retina 背景，直接写入访达布局，不需要自动化控制权限。DMG 只显示左侧的应用和右侧的 Applications 快捷方式。更新时先退出旧版，再将应用拖到右侧。许可证、说明和示例保留在应用包的 Contents/Resources 目录。
+macOS 在 Rust 编译期间并行准备临时 Python 虚拟环境、安装锁定版本和校验值的 dmgbuild 及其依赖，并使用 AppKit 生成普通及 Retina 背景。需要能访问 Python 软件源。编译和准备都成功后才会生成 DMG，直接写入访达布局，无需自动化控制权限。DMG 只显示左侧的应用和右侧的 Applications 快捷方式。更新时先退出旧版，再将应用拖到右侧。许可证、说明和示例保留在应用包的 Contents/Resources 目录。
 
 macOS 脚本会核对程序架构，写入应用图标、版本和最低系统版本，确认应用中的程序与编译产物逐字节相同，并检查 DMG。两个平台均不执行代码签名，macOS 也不提交 Apple 公证。
 
