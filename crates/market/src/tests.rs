@@ -97,7 +97,13 @@ fn installs_only_manifest_and_js_without_overwriting_existing_plugins() {
 #[test]
 fn ignores_bundled_sources_and_tests_without_installing_them() {
     let bytes = fixture(manifest(), |zip| {
-        for name in ["src/helper.ts", "src/index.tsx", "tests/index.test.mjs"] {
+        for name in [
+            "src/helper.ts",
+            "src/index.tsx",
+            "tests/index.test.mjs",
+            "tests/worker-harness.mjs",
+            "tests/fixtures/decode-macos.swift",
+        ] {
             zip.start_file(name, SimpleFileOptions::default()).unwrap();
             zip.write_all(b"// Unused development file").unwrap();
         }
@@ -302,7 +308,9 @@ fn rejects_archive_traversal_native_files_case_collisions_and_symlinks() {
         "dist/INDEX.js",
         "native.node",
         "src/addon.node",
-        "tests/worker.mjs",
+        "dist/worker.mjs",
+        "tests/worker.swift",
+        "tests/fixtures/helper.dylib",
         "dist/index.tsx",
         "dist/addon.dll",
         "addon.dylib",

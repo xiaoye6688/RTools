@@ -99,7 +99,8 @@ fn unpack(
                 return Err("插件脚本超过 64 个文件、2 MiB 或 5 层目录限制".into());
             }
         } else if (path.starts_with("src/") && (path.ends_with(".ts") || path.ends_with(".tsx")))
-            || (path.starts_with("tests/") && path.ends_with(".test.mjs"))
+            || (path.starts_with("tests/") && path.ends_with(".mjs"))
+            || (path.starts_with("tests/fixtures/") && path.ends_with(".swift"))
         {
             // 官方包可能附带 TypeScript 源码及测试，已计入大小上限，绝不解压或执行。
             continue;
