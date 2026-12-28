@@ -95,6 +95,21 @@ fn installs_only_manifest_and_js_without_overwriting_existing_plugins() {
 }
 
 #[test]
+fn ignores_bundled_sources_and_tests_without_installing_them() {
+    let bytes = fixture(manifest(), |zip| {
+        for name in ["src/helper.ts", "src/index.tsx", "tests/index.test.mjs"] {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(b"// Unused development file").unwrap();
+        }
+    });
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = simulated_install(&bytes, &tmp.path().join("plugins")).unwrap();
+    assert!(dir.join("dist/index.js").is_file());
+    assert!(!dir.join("src").exists());
+    assert!(!dir.join("tests").exists());
+}
+
+#[test]
 fn accepts_catalog_variants_and_removes_revoked_or_duplicate_ids() {
     let active = row(b"data");
     let mut revoked = active.clone();
@@ -286,6 +301,9 @@ fn rejects_archive_traversal_native_files_case_collisions_and_symlinks() {
         r"dist\..\bad.js",
         "dist/INDEX.js",
         "native.node",
+        "src/addon.node",
+        "tests/worker.mjs",
+        "dist/index.tsx",
         "dist/addon.dll",
         "addon.dylib",
         "dist/native.wasm",
