@@ -2,6 +2,7 @@
 mod actions;
 mod archives;
 mod history;
+mod hub;
 mod library;
 mod links;
 mod monitor;
@@ -17,6 +18,7 @@ mod style;
 mod toolkit;
 mod views;
 
+use hub::Section;
 use iced::{
     Element, Size, Subscription, Task, Theme, event,
     futures::channel::mpsc::unbounded,
@@ -38,7 +40,7 @@ use ztools_desktop as desktop;
 use ztools_search::FileIndex;
 use ztools_store::{Item, State};
 
-const TITLE: &str = "ZTools Rust";
+const TITLE: &str = "ZTools Rust · 快捷搜索";
 const SEARCH: &str = "launcher-search";
 const WIDTH: u32 = 760;
 const HOME_HEIGHT: u32 = 426;
@@ -50,53 +52,56 @@ fn main() -> iced::Result {
         return Ok(());
     }
     let state = ztools_store::load();
-    let events = match desktop::start(TITLE, state.settings.double_alt) {
-        Err(e) if e == "already-running" => return Ok(()),
-        other => other,
+    let smoke = smoke::Run::from_env();
+    // 自检使用独立数据目录，不接管正常实例的托盘、快捷键或单实例锁。
+    let events = if smoke.is_some() {
+        Ok(mpsc::channel().1)
+    } else {
+        match desktop::start("ZTools Rust", state.settings.double_alt) {
+            Err(e) if e == "already-running" => return Ok(()),
+            other => other,
+        }
     };
-    let initial = Mutex::new(Some((state, events)));
-    let icon = image::load_from_memory(include_bytes!("../assets/ztools.png"))
-        .ok()
-        .and_then(|image| {
-            let icon = image.into_rgba8();
-            let (w, h) = icon.dimensions();
-            window::icon::from_rgba(icon.into_raw(), w, h).ok()
-        });
-    let result = iced::application(
+    let initial = Mutex::new(Some((state, events, smoke)));
+    let result = iced::daemon(
         move || {
-            let (state, events) = initial
+            let (state, events, smoke) = initial
                 .lock()
                 .unwrap()
                 .take()
                 .expect("one launcher per process");
-            Launcher::new(state, events)
+            Launcher::new(state, events, smoke)
         },
         Launcher::update,
         Launcher::view,
     )
-    .title(TITLE)
+    .title(|app: &Launcher, id| {
+        if id == app.window {
+            TITLE.to_owned()
+        } else {
+            "ZTools Rust".to_owned()
+        }
+    })
     .default_font(style::FONT)
-    .theme(Launcher::theme)
+    .theme(|app: &Launcher, _| app.theme())
     .style(|_, theme: &Theme| iced::theme::Style {
         background_color: iced::Color::TRANSPARENT,
         text_color: style::palette(theme).fg,
-    })
-    .window(window::Settings {
-        size: Size::new(WIDTH as f32, HOME_HEIGHT as f32),
-        position: window::Position::Centered,
-        resizable: false,
-        decorations: false,
-        transparent: true,
-        visible: false,
-        level: window::Level::AlwaysOnTop,
-        exit_on_close_request: false,
-        icon,
-        ..Default::default()
     })
     .subscription(Launcher::subscription)
     .run();
     desktop::stop();
     result
+}
+
+fn app_icon() -> Option<window::Icon> {
+    image::load_from_memory(include_bytes!("../assets/ztools.png"))
+        .ok()
+        .and_then(|image| {
+            let icon = image.into_rgba8();
+            let (w, h) = icon.dimensions();
+            window::icon::from_rgba(icon.into_raw(), w, h).ok()
+        })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,6 +122,10 @@ enum OptionKey {
 #[derive(Clone, Debug)]
 enum Msg {
     Ready(window::Id),
+    Window(window::Id, iced::Event),
+    Section(Section),
+    QuickTool(&'static str),
+    QuickSearch,
     Focus(bool),
     Hide,
     Back,
@@ -188,7 +197,9 @@ struct Launcher {
     awaiting_index: bool,
     notice: Option<String>,
     loading_files: bool,
-    window: Option<window::Id>,
+    window: window::Id,
+    main_window: Option<window::Id>,
+    section: Section,
     visible: bool,
     focused: bool,
     background: bool,
@@ -254,8 +265,8 @@ impl Launcher {
     fn new(
         mut state: State,
         events: Result<mpsc::Receiver<desktop::Event>, String>,
+        smoke: Option<smoke::Run>,
     ) -> (Self, Task<Msg>) {
-        let smoke = smoke::Run::from_env();
         let (native, notice) = match events {
             Ok(receiver) => {
                 let (tx, rx) = unbounded();
@@ -281,6 +292,18 @@ impl Launcher {
         let index = (state.settings.file_search && smoke.is_none()).then(new_index);
         let history = state.settings.clipboard.then(new_history);
         let (icon_queue, icons) = icon_workers();
+        let (window, open) = window::open(window::Settings {
+            size: Size::new(WIDTH as f32, HOME_HEIGHT as f32),
+            position: window::Position::Centered,
+            resizable: false,
+            decorations: false,
+            transparent: true,
+            visible: false,
+            level: window::Level::AlwaysOnTop,
+            exit_on_close_request: false,
+            icon: app_icon(),
+            ..Default::default()
+        });
         let mut app = Self {
             pictures: Default::default(),
             productivity: Default::default(),
@@ -298,7 +321,9 @@ impl Launcher {
             notice,
             icons: HashMap::new(),
             requested: HashSet::new(),
-            window: None,
+            window,
+            main_window: None,
+            section: Section::Home,
             visible: false,
             focused: false,
             page: Page::Home,
@@ -321,7 +346,10 @@ impl Launcher {
             tools: Default::default(),
         };
         let first = app.refresh();
-        (app, Task::batch([native, scan(), first, icons]))
+        (
+            app,
+            Task::batch([open.map(Msg::Ready), native, scan(), first, icons]),
+        )
     }
     fn theme(&self) -> Option<Theme> {
         match self.state.settings.theme.as_str() {
@@ -331,24 +359,17 @@ impl Launcher {
         }
     }
     fn subscription(&self) -> Subscription<Msg> {
+        // 只把相关事件交给对应窗口，避免在插件市场滚动时给搜索结果翻页。
         let events = event::listen_with(|event, _, id| match event {
-            iced::Event::Window(w) => match w {
-                window::Event::Opened { .. } => Some(Msg::Ready(id)),
-                window::Event::Focused => Some(Msg::Focus(true)),
-                window::Event::Unfocused => Some(Msg::Focus(false)),
-                window::Event::CloseRequested => Some(Msg::Hide),
-                window::Event::FileDropped(p) => Some(Msg::Drop(p)),
-                _ => None,
-            },
-            iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
-                Some(Msg::Key(key, modifiers))
-            }
-            iced::Event::Mouse(iced::mouse::Event::WheelScrolled { delta }) => {
-                let y = match delta {
-                    iced::mouse::ScrollDelta::Lines { y, .. } => y,
-                    iced::mouse::ScrollDelta::Pixels { y, .. } => y / 12.,
-                };
-                (y.abs() >= 0.5).then_some(Msg::Turn(if y < 0. { 1 } else { -1 }))
+            iced::Event::Window(
+                window::Event::CloseRequested
+                | window::Event::Focused
+                | window::Event::Unfocused
+                | window::Event::FileDropped(_),
+            )
+            | iced::Event::Keyboard(keyboard::Event::KeyPressed { .. })
+            | iced::Event::Mouse(iced::mouse::Event::WheelScrolled { .. }) => {
+                Some(Msg::Window(id, event))
             }
             _ => None,
         });
@@ -363,7 +384,8 @@ impl Launcher {
         ]);
         if self.history.is_some()
             || (self.awaiting_index || self.index.as_ref().is_some_and(|i| i.is_scanning()))
-                && self.visible
+                && (self.visible
+                    || (self.main_window.is_some() && self.section == Section::Settings))
         {
             Subscription::batch([
                 events,
@@ -503,6 +525,11 @@ impl Launcher {
         Task::batch([self.refresh(), self.focus()])
     }
     fn open_tool(&mut self, id: &'static str, target: Option<&str>) -> Task<Msg> {
+        match id {
+            "settings" => return self.open_section(Section::Settings, None),
+            "plugins" => return self.open_section(Section::Plugins, target),
+            _ => {}
+        }
         self.pin_drag = None;
         self.pin_hover = None;
         self.awaiting_index = false;
@@ -513,8 +540,7 @@ impl Launcher {
         self.revision += 1;
         let work = match id {
             "memo" | "todo" => self.notes.open(id, &self.state).map(Msg::Organizer),
-            "plugins" => self.plugin.open(target).map(Msg::Plugins),
-            "settings" | "ocr" | "image" => Task::none(),
+            "ocr" | "image" => Task::none(),
             "calendar" | "focus" => self.productivity.open(id).map(Msg::Productivity),
             "clipboard" => self.clips.open().map(Msg::History),
             "archive" => self.archives.open().map(Msg::Archives),

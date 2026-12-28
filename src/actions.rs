@@ -9,17 +9,30 @@ impl Launcher {
         }
         work
     }
-    fn handle(&mut self, msg: Msg) -> Task<Msg> {
+    pub(super) fn handle(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
-            Msg::Ready(id) => {
-                self.window = Some(id);
-                if !self.background {
-                    let focus = self.show();
-                    if self.smoke.is_some() {
-                        return Task::batch([focus, after(1600, Msg::Smoke(smoke::Step::Inspect))]);
-                    }
-                    return focus;
+            Msg::Ready(id) if id == self.window => {
+                if self.smoke.is_some() {
+                    return Task::batch([
+                        self.show(),
+                        after(1600, Msg::Smoke(smoke::Step::Inspect)),
+                    ]);
                 }
+                if !self.background {
+                    return self.present_main();
+                }
+            }
+            Msg::Ready(id) if self.main_window == Some(id) => return window::gain_focus(id),
+            Msg::Ready(_) => {}
+            Msg::Window(id, event) => return self.window_event(id, event),
+            Msg::Section(page) => return self.open_section(page, None),
+            Msg::QuickTool(id) => {
+                let action = self.launch(tool_item(id));
+                return Task::batch([action, self.show()]);
+            }
+            Msg::Native(desktop::Event::Main) if !self.capturing => return self.present_main(),
+            Msg::Native(desktop::Event::Settings) if !self.capturing => {
+                return self.open_section(Section::Settings, None);
             }
             Msg::Native(desktop::Event::Quit) | Msg::Quit => {
                 self.flush();
@@ -29,15 +42,12 @@ impl Launcher {
                 return self.show();
             }
             Msg::Native(desktop::Event::Toggle) if self.visible => self.hide(),
-            Msg::Native(event) if !self.capturing => {
-                let action = if event == desktop::Event::Settings {
-                    self.open_tool("settings", None)
-                } else {
-                    self.navigate(Page::Home)
-                };
-                return Task::batch([action, self.show()]);
+            Msg::Native(desktop::Event::Show | desktop::Event::Toggle) | Msg::QuickSearch
+                if !self.capturing =>
+            {
+                return Task::batch([self.navigate(Page::Home), self.show()]);
             }
-            Msg::Native(_) => {}
+            Msg::Native(_) | Msg::QuickSearch => {}
             Msg::Focus(focused) => {
                 let lost = self.visible && self.focused && !focused;
                 self.focused = self.visible && focused;
@@ -47,11 +57,7 @@ impl Launcher {
                     return self.focus();
                 }
             }
-            Msg::Drag => {
-                if let Some(id) = self.window {
-                    return window::drag(id);
-                }
-            }
+            Msg::Drag => return window::drag(self.window),
             Msg::Hide => self.hide(),
             Msg::Back => {
                 if self.page == Page::Home && !self.searching() {
@@ -286,6 +292,14 @@ impl Launcher {
             Msg::Plugins(msg) => {
                 let changed = msg.changes_catalog();
                 let task = self.plugin.update(msg).map(Msg::Plugins);
+                #[cfg(feature = "legacy-js")]
+                if matches!(self.section, Section::Plugins | Section::Market) {
+                    self.section = if self.plugin.market_open() {
+                        Section::Market
+                    } else {
+                        Section::Plugins
+                    };
+                }
                 if !changed {
                     return task;
                 }

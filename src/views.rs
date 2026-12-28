@@ -35,7 +35,10 @@ fn hint<'a>(label: &'a str) -> Element<'a, Msg> {
     text(label).size(12).style(secondary).into()
 }
 impl Launcher {
-    pub fn view(&self) -> Element<'_, Msg> {
+    pub fn view(&self, id: window::Id) -> Element<'_, Msg> {
+        if id != self.window {
+            return self.main_view();
+        }
         let body = match self.page {
             Page::Home | Page::Shelf(_) => column![
                 self.search_bar(),
@@ -55,14 +58,12 @@ impl Launcher {
             ],
             Page::Tool(id) => {
                 let body = match id {
-                    "settings" => self.settings(),
                     "ocr" | "image" => self.pictures.view().map(Msg::Pictures),
                     "calendar" | "focus" => self.productivity.view().map(Msg::Productivity),
                     "archive" => self.archives.view().map(Msg::Archives),
                     "snippets" | "emoji" => self.snippets.view().map(Msg::Snippets),
                     "monitor" => self.monitor.view().map(Msg::Monitor),
                     "memo" | "todo" => self.notes.view(&self.state).map(Msg::Organizer),
-                    "plugins" => self.plugin.view().map(Msg::Plugins),
                     "clipboard" => self.clips.view(self.history.as_ref()).map(Msg::History),
                     _ => self.tools.view().map(Msg::Toolkit),
                 };
@@ -84,7 +85,7 @@ impl Launcher {
         .on_release(Msg::DropPin(None))
         .into()
     }
-    fn notice_bar(&self) -> Element<'_, Msg> {
+    pub(super) fn notice_bar(&self) -> Element<'_, Msg> {
         container(
             row![
                 text(shorten(self.notice.as_deref().unwrap_or_default(), 97))
@@ -136,11 +137,11 @@ impl Launcher {
         bar = bar
             .push(
                 button(
-                    row![glyph("grid", 16), text("工作台").size(13)]
+                    row![glyph("grid", 16), text("主窗口").size(13)]
                         .spacing(6)
                         .align_y(Center),
                 )
-                .on_press(Msg::Browse(Shelf::Apps))
+                .on_press(Msg::Native(desktop::Event::Main))
                 .padding([7, 8])
                 .style(soft),
             )
@@ -152,12 +153,7 @@ impl Launcher {
             .into()
     }
     fn header(&self, id: &'static str) -> Element<'_, Msg> {
-        let item = if id == "plugins" {
-            self.plugin.active_item().cloned()
-        } else {
-            None
-        }
-        .unwrap_or_else(|| tool_item(id));
+        let item = tool_item(id);
         let pinned = self.state.is_pinned(&item.target);
         let title = mouse_area(
             container(
@@ -194,7 +190,7 @@ impl Launcher {
         .padding([0, 12])
         .into()
     }
-    fn icon(&self, item: &Item, size: u32) -> Element<'static, Msg> {
+    pub(super) fn icon(&self, item: &Item, size: u32) -> Element<'static, Msg> {
         let length = Length::Fixed(size as f32);
         if let Some(id) = item.target.strip_prefix("tool:")
             && let Some(tool) = ztools_builtin::get(id)
@@ -405,7 +401,7 @@ impl Launcher {
             let info = match section {
                 Shelf::Pinned => "右键应用或工具，即可固定到首页",
                 Shelf::Recent => "打开应用或工具后，最近记录会显示在这里",
-                Shelf::Plugins => "前往插件中心添加本地插件或浏览市场",
+                Shelf::Plugins => "前往插件中心管理插件",
                 _ if self.apps_loading => "正在查找本地应用…",
                 _ => "没有可显示的项目",
             };
@@ -538,7 +534,7 @@ impl Launcher {
             .width(Fill)
             .into()
     }
-    fn settings(&self) -> Element<'_, Msg> {
+    pub(super) fn settings(&self) -> Element<'_, Msg> {
         let s = &self.state.settings;
         let mut themes = row![].spacing(4);
         for (name, id) in [("跟随系统", "system"), ("浅色", "light"), ("深色", "dark")] {

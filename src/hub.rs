@@ -1,0 +1,307 @@
+//! 主窗口与快捷搜索共享数据，各自处理焦点、导航和关闭事件。
+use super::*;
+use iced::{
+    Center, Fill,
+    widget::{Space, button, column, container, image, row, scrollable, text},
+};
+use style::{BOLD, glyph, key, line, palette, pill, secondary};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Section {
+    Home,
+    #[cfg(feature = "legacy-js")]
+    Market,
+    Plugins,
+    Settings,
+}
+
+impl Section {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Home => "工作台",
+            #[cfg(feature = "legacy-js")]
+            Self::Market => "插件市场",
+            Self::Plugins => "我的插件",
+            Self::Settings => "设置",
+        }
+    }
+}
+
+impl Launcher {
+    pub(super) fn window_event(&mut self, id: window::Id, event: iced::Event) -> Task<Msg> {
+        use iced::{Event, keyboard::Event::KeyPressed, window::Event as Window};
+        if Some(id) == self.main_window {
+            return match event {
+                Event::Window(Window::CloseRequested) => self.close_main(),
+                Event::Keyboard(KeyPressed { key, modifiers, .. }) if modifiers.command() => {
+                    match key.as_ref() {
+                        Key::Character(",") => self.open_section(Section::Settings, None),
+                        Key::Character("w") => self.close_main(),
+                        _ => Task::none(),
+                    }
+                }
+                _ => Task::none(),
+            };
+        }
+        if id != self.window {
+            return Task::none();
+        }
+        let msg = match event {
+            Event::Window(Window::Focused) => Msg::Focus(true),
+            Event::Window(Window::Unfocused) => Msg::Focus(false),
+            Event::Window(Window::CloseRequested) => Msg::Hide,
+            Event::Window(Window::FileDropped(path)) => Msg::Drop(path),
+            Event::Keyboard(KeyPressed { key, modifiers, .. }) => Msg::Key(key, modifiers),
+            Event::Mouse(iced::mouse::Event::WheelScrolled { delta }) => {
+                let y = match delta {
+                    iced::mouse::ScrollDelta::Lines { y, .. } => y,
+                    iced::mouse::ScrollDelta::Pixels { y, .. } => y / 12.,
+                };
+                if y.abs() < 0.5 {
+                    return Task::none();
+                }
+                Msg::Turn(if y < 0. { 1 } else { -1 })
+            }
+            _ => return Task::none(),
+        };
+        self.handle(msg)
+    }
+
+    pub(super) fn present_main(&mut self) -> Task<Msg> {
+        #[cfg(target_os = "macos")]
+        desktop::set_main_open(true);
+        if self.visible {
+            self.hide();
+        }
+        if let Some(id) = self.main_window {
+            return Task::batch([window::minimize(id, false), window::gain_focus(id)]);
+        }
+        let (id, open) = window::open(window::Settings {
+            size: Size::new(1020., 680.),
+            min_size: Some(Size::new(900., 540.)),
+            position: window::Position::Centered,
+            exit_on_close_request: false,
+            icon: app_icon(),
+            ..Default::default()
+        });
+        self.main_window = Some(id);
+        open.map(Msg::Ready)
+    }
+
+    pub(super) fn close_main(&mut self) -> Task<Msg> {
+        self.flush();
+        let Some(id) = self.main_window.take() else {
+            return Task::none();
+        };
+        #[cfg(target_os = "macos")]
+        desktop::set_main_open(false);
+        window::close(id)
+    }
+
+    pub(super) fn open_section(&mut self, section: Section, target: Option<&str>) -> Task<Msg> {
+        self.section = section;
+        let show = self.present_main();
+        let content = match section {
+            Section::Plugins => self.plugin.open(target).map(Msg::Plugins),
+            #[cfg(feature = "legacy-js")]
+            Section::Market => self.plugin.update(plugins::Msg::Market).map(Msg::Plugins),
+            _ => Task::none(),
+        };
+        Task::batch([show, content])
+    }
+
+    pub(super) fn main_view(&self) -> Element<'_, Msg> {
+        let nav = |section: Section, icon: &str| {
+            let active = self.section == section;
+            button(
+                row![
+                    glyph(icon, 18),
+                    text(section.label())
+                        .size(15)
+                        .font(if active { BOLD } else { style::FONT })
+                ]
+                .spacing(12)
+                .align_y(Center),
+            )
+            .width(Fill)
+            .padding([11, 14])
+            .style(move |theme, status| {
+                let mut base = style::selectable(active)(theme, status);
+                if active {
+                    base.background = Some(
+                        iced::Color {
+                            a: 0.14,
+                            ..style::ACCENT
+                        }
+                        .into(),
+                    );
+                    base.text_color = if theme.extended_palette().is_dark {
+                        iced::color!(0xffb391)
+                    } else {
+                        iced::color!(0x9d3614)
+                    };
+                }
+                base
+            })
+            .on_press(Msg::Section(section))
+        };
+        let logo = image(Handle::from_bytes(
+            &include_bytes!("../assets/ztools.png")[..],
+        ))
+        .width(38)
+        .height(38);
+        let mut links = column![nav(Section::Home, "grid")].spacing(6);
+        #[cfg(feature = "legacy-js")]
+        {
+            links = links.push(nav(Section::Market, "market"));
+        }
+        links = links
+            .push(nav(Section::Plugins, "box"))
+            .push(nav(Section::Settings, "settings"));
+        let sidebar = container(
+            column![
+                container(
+                    row![logo, text("ZTools Rust").font(BOLD).size(18)]
+                        .spacing(10)
+                        .align_y(Center)
+                )
+                .padding([8, 10]),
+                links,
+                Space::new().height(Fill),
+                line(),
+                container(
+                    text(concat!("版本  ", env!("CARGO_PKG_VERSION")))
+                        .size(13)
+                        .style(secondary)
+                )
+                .padding([0, 14]),
+            ]
+            .spacing(18),
+        )
+        .width(204)
+        .height(Fill)
+        .padding([22, 14])
+        .style(|theme| container::Style::default().background(palette(theme).field));
+
+        let shortcut = if cfg!(target_os = "macos") {
+            "⌥ 空格"
+        } else if self.state.settings.double_alt {
+            "双击 Alt"
+        } else {
+            "Ctrl + 空格"
+        };
+        let search = button(
+            row![
+                glyph("search", 16),
+                text("快捷搜索").size(14),
+                key(shortcut)
+            ]
+            .spacing(9)
+            .align_y(Center),
+        )
+        .style(style::soft)
+        .padding([6, 10])
+        .on_press(Msg::QuickSearch);
+        let mut heading = row![
+            text(self.section.label()).size(25).font(BOLD),
+            Space::new().width(Fill)
+        ]
+        .align_y(Center)
+        .spacing(12);
+        if self.section == Section::Plugins
+            && let Some(item) = self.plugin.active_item()
+        {
+            let label = if self.state.is_pinned(&item.target) {
+                "取消固定"
+            } else {
+                "固定到搜索首页"
+            };
+            heading = heading.push(pill(label, Msg::Pin(item.clone())));
+        }
+        let mut content = column![heading.push(search)].spacing(18);
+        if self.notice.is_some() && !self.visible {
+            content = content.push(self.notice_bar());
+        }
+        let body = match self.section {
+            Section::Home => self.workspace(),
+            Section::Settings => self.settings(),
+            _ => self.plugin.view().map(Msg::Plugins),
+        };
+        let divider = container(Space::new())
+            .width(1)
+            .height(Fill)
+            .style(|theme| container::Style::default().background(palette(theme).border));
+        container(row![
+            sidebar,
+            divider,
+            container(content.push(body).height(Fill))
+                .width(Fill)
+                .height(Fill)
+                .padding([24, 28])
+        ])
+        .width(Fill)
+        .height(Fill)
+        .style(|theme| container::Style::default().background(palette(theme).bg))
+        .into()
+    }
+
+    fn workspace(&self) -> Element<'_, Msg> {
+        let mut groups = column![].spacing(18);
+        for (title, tools) in [
+            (
+                "日常效率",
+                ["memo", "todo", "calendar", "focus", "calculator"],
+            ),
+            (
+                "文本与剪贴板",
+                ["clipboard", "snippets", "emoji", "file-compare", "qr-code"],
+            ),
+            (
+                "图像与文件",
+                ["screenshot", "ocr", "image", "color-picker", "archive"],
+            ),
+            (
+                "开发与系统",
+                [
+                    "json-format",
+                    "timestamp",
+                    "crypto-tool",
+                    "system-info",
+                    "monitor",
+                ],
+            ),
+        ] {
+            let mut tiles = row![].spacing(10);
+            for id in tools {
+                let item = tool_item(id);
+                let tile = column![self.icon(&item, 36), text(item.name).size(14)]
+                    .spacing(9)
+                    .align_x(Center);
+                tiles = tiles.push(
+                    button(container(tile).center_x(Fill).center_y(88))
+                        .style(|theme, status| {
+                            let mut base = style::selectable(false)(theme, status);
+                            let p = palette(theme);
+                            base.border = style::border(
+                                if matches!(status, button::Status::Hovered) {
+                                    style::ACCENT
+                                } else {
+                                    p.border
+                                },
+                                12.,
+                            );
+                            base
+                        })
+                        .padding(0)
+                        .width(Fill)
+                        .on_press(Msg::QuickTool(id)),
+                );
+            }
+            groups = groups.push(column![text(title).size(15).font(BOLD), tiles].spacing(10));
+        }
+        scrollable(groups.padding([2, 8]))
+            .height(Fill)
+            .width(Fill)
+            .into()
+    }
+}

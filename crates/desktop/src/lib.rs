@@ -4,6 +4,7 @@
 pub enum Event {
     Toggle,
     Show,
+    Main,
     Settings,
     Quit,
 }

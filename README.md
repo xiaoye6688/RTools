@@ -1,6 +1,6 @@
 # ZTools Rust
 
-一个中文桌面启动器，使用 Rust、Iced 和系统原生接口实现。默认构建不含 JavaScript 引擎，运行时不需要 Node.js、Electron、浏览器内核或 WebView。界面、搜索、存储、内置工具和插件宿主独立于原仓库的前端与客户端。
+一个中文桌面启动器，使用 Rust、Iced 和系统原生接口实现。默认构建提供独立主窗口、快捷搜索和在线插件市场，运行时不需要 Node.js、Electron、浏览器内核或 WebView。界面、搜索、存储、内置工具和插件宿主独立于原仓库的前端与客户端。
 
 Windows 和 macOS 共用一个版本号和一个 [GitHub Release](https://github.com/xiaoye6688/ZTools/releases)。在同一个 `rust-vX.Y.Z` 版本中按设备选择下载文件。macOS 提供 AppKit、Vision 和菜单栏适配，尚未完成全部功能的真机验收。目前不提供 Linux 桌面版。
 
@@ -11,25 +11,31 @@ Windows 和 macOS 共用一个版本号和一个 [GitHub Release](https://github
 | 搭载 Apple 芯片的 Mac | `macos-arm64` | 打开 DMG，将应用拖入 Applications |
 | 搭载 Intel 芯片的 Mac | `macos-x64` | 打开 DMG，将应用拖入 Applications |
 
-自动发布默认原生版。macOS 最低版本为 12.0。Windows 和 macOS 均不做发布者签名，macOS 未经 Apple 公证。系统可能提示无法验证开发者，下载后可使用同一版本的 `SHA256SUMS` 核对文件。
+自动发布包含插件市场的标准版。macOS 最低版本为 12.0。Windows 和 macOS 均不做发布者签名，macOS 未经 Apple 公证。系统可能提示无法验证开发者，下载后可使用同一版本的 `SHA256SUMS` 核对文件。
 
 ## 选择构建
 
 | 构建 | 插件支持 | 启动命令 |
 | --- | --- | --- |
-| 默认原生版 | 内置 Rust 工具、WASM 文本插件 | `cargo run --locked --release -p ztools-rust` |
-| 旧插件兼容版 | 在原生版基础上加入部分 V2 声明式插件与市场 | `cargo run --locked --release -p ztools-rust --features legacy-js` |
+| 标准版（默认） | 内置 Rust 工具、WASM 文本插件、在线市场和部分 V2 声明式插件 | `cargo run --locked --release -p ztools-rust` |
+| 纯原生精简版 | 内置 Rust 工具和 WASM 文本插件，无 JS 引擎和在线市场 | `cargo run --locked --release -p ztools-rust --no-default-features` |
 
 两个构建共用同一套设置、用户目录和单实例锁。切换时先从托盘退出当前版本。Windows 免安装 ZIP 解压后运行 `ztools-rust.exe`，安装向导默认使用当前用户的独立目录。旧版 ZTools 仍可单独运行，同时运行可能导致唤起热键冲突。
 
 ## 从这里开始
 
+双击应用进入独立主窗口。工作台按用途列出内置工具，左侧可切换到插件市场、我的插件和设置。主窗口可以调整大小，切换到其他应用时保留当前页面。关闭主窗口后仍可使用快捷搜索。开机自启时只在后台运行。
+
+在「插件市场」中默认显示通过预检的插件，可以搜索名称、作者或描述，或切换到「全部插件」查看不兼容的原因。查看详情、核对来源和权限后再确认安装。已安装的插件可以从「我的插件」或快捷搜索打开。在「我的插件」里可以停用和重新启用从市场安装的插件。
+
+### 快捷搜索
+
 1. 在 Windows 双击 Alt 唤起。关闭此偏好后可用 Ctrl + 空格。macOS 可用 Option + 空格，双击 Option 需要输入监控权限。也可以点击托盘或菜单栏图标。
 2. 窗口跟随鼠标所在显示器，在工作区靠上约四分之一处出现。直接输入应用名、拼音首字母或算式。方向键选择，回车打开，点击窗口外隐藏。工具页按 Esc 返回，首页按 Esc 隐藏。
 3. 右键图标或按 Ctrl + P 固定或取消固定。拖动固定图标调整顺序，展开后可以跨行排序。按 Ctrl + 1 到 9 直接打开前九项。拖入本地文件或文件夹可固定路径。
-4. 点击「工作台」切换最近使用、已固定、本地应用、系统工具、内置工具和我的插件。滚轮、Page Up 和 Page Down 可翻页。按 Ctrl + 逗号打开设置。Mac 上相应组合键使用 Command。
+4. 点击分组旁的「展开」或「全部」切换最近使用、已固定、本地应用、系统工具、内置工具和我的插件。点击「主窗口」返回主窗口。滚轮、Page Up 和 Page Down 可翻页。按 Ctrl + 逗号打开设置。Mac 上相应组合键使用 Command。
 
-Mac 版关闭搜索栏后会留在菜单栏。再次从访达打开应用可以唤回搜索栏。安装新版本前，请右键点击菜单栏的 **Z**，选择「退出 ZTools Rust」，或在设置中点击「退出程序」。
+Mac 版关闭主窗口后会留在菜单栏。再次从访达打开应用，或右键菜单栏的 **Z** 选择「打开主窗口」，即可回到主窗口。安装新版本前，请右键点击菜单栏的 **Z**，选择「退出 ZTools Rust」，或在设置中点击「退出程序」。
 
 ### 搜索示例
 
@@ -54,8 +60,8 @@ OCR 使用本机语言模型。图片输入上限为 32 MiB 和 3200 万像素�
 
 ## 插件和迁移范围
 
-- **默认版**可在「插件中心」手动添加本地大写转换示例。WASM 模块采用[文本 ABI](crates/wasm/README.md)，无宿主导入，限制内存、指令预算和输入输出大小。
-- **兼容版**使用 Rust 编写的 Boa 在独立子进程中解释旧脚本与 JavaScript 适配层。支持部分列表、详情、表单、动作、复制建议与隔离存储。仅运行可信插件。详见[兼容接口和限制](crates/plugins/README.md)及[市场安装规则](crates/market/README.md)。
+- **两种版本**均可在「我的插件」管理本地 WASM 插件。纯原生精简版还可直接添加本地大写转换示例。WASM 模块采用[文本 ABI](crates/wasm/README.md)，无宿主导入，限制内存、指令预算和输入输出大小。
+- **标准版**使用 Rust 编写的 Boa 在独立子进程中解释旧脚本与 JavaScript 适配层。支持部分列表、详情、表单、动作、复制建议与隔离存储。仅运行可信插件。详见[兼容接口和限制](crates/plugins/README.md)及[市场安装规则](crates/market/README.md)。
 - 原项目九个内置插件均有原生实现。第三方插件依赖的 Node 模块、Electron API、任意网页视图、原生扩展和完整 React 生命周期尚未支持。市场预检通过不保证可运行。
 - 当前版本覆盖日常启动器和上述本地工具。原项目的账户与云同步、自动更新、浏览器资料读取、语音输入、录屏、完整 Office/PDF 管线、Docker、SSH、系统配置管理和部分高级插件权限尚未移植。请保留原安装和数据以便回退。
 
@@ -70,21 +76,21 @@ OCR 使用本机语言模型。图片输入上限为 32 MiB 和 3200 万像素�
 使用支持 Rust 2024 的稳定工具链。Windows 需要 MSVC 构建工具和 Windows SDK，安装包另需 PowerShell 7 和 NSIS 3。macOS 需要 Xcode Command Line Tools。详见[自动构建、统一发布和 Mac 打包](packaging/README.md)与 [Windows 打包步骤](packaging/windows/README.md)。
 
 ```powershell
-# 默认构建和兼容构建使用同一个 Cargo.lock。
+# 标准版和精简版使用同一个 Cargo.lock。
 cargo build --locked --release -p ztools-rust
-cargo build --locked --release -p ztools-rust --features legacy-js
+cargo build --locked --release -p ztools-rust --no-default-features
 
-# 工作区覆盖各个库。再单独运行带旧版插件界面的主程序测试。
+# 工作区覆盖各个库。再单独运行精简版主程序测试。
 cargo test --locked --workspace
-cargo test --locked -p ztools-rust --all-features
+cargo test --locked -p ztools-rust --no-default-features
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo clippy --locked -p ztools-rust --all-targets --no-default-features -- -D warnings
 ```
 
 ### 运行隔离测试
 
-退出正在运行的 Rust 版后，在仓库根目录执行。手动验证程序只使用构建目录中的模拟固定项。自动渲染检查只捕获启动器自身的窗口画面，不抓取桌面。应用搜索仍会枚举本机已安装程序，截图不要上传到公共仓库。
+退出正在运行的 Rust 版后，在仓库根目录执行。手动验证程序只使用构建目录中的模拟固定项。自动渲染检查只捕获自身的主窗口和搜索浮窗，不抓取桌面。加上 `--smoke-market` 可额外检查在线目录，不下载或运行插件。应用搜索仍会枚举本机已安装程序，截图不要上传到公共仓库。
 
 ```powershell
 # 手动测试焦点、点击窗口外部、输入和固定项拖动。

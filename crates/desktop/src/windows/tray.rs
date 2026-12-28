@@ -16,6 +16,7 @@ const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
 const OPEN: usize = 1;
 const SETTINGS: usize = 2;
 const EXIT: usize = 3;
+const MAIN: usize = 4;
 const ICON: &[u8] = include_bytes!("../../../../assets/icon.ico");
 
 /// Extract the best tray frame from the embedded multi-resolution ICO.
@@ -160,7 +161,8 @@ fn popup(hwnd: HWND) -> Option<Event> {
         if menu.is_null() {
             return None;
         }
-        AppendMenuW(menu, MF_STRING, OPEN, w!("打开搜索"));
+        AppendMenuW(menu, MF_STRING, MAIN, w!("打开主窗口"));
+        AppendMenuW(menu, MF_STRING, OPEN, w!("快捷搜索"));
         AppendMenuW(menu, MF_STRING, SETTINGS, w!("设置"));
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         AppendMenuW(menu, MF_STRING, EXIT, w!("退出 ZTools Rust"));
@@ -177,6 +179,7 @@ fn popup(hwnd: HWND) -> Option<Event> {
         PostMessageW(hwnd, WM_NULL, 0, 0);
         DestroyMenu(menu);
         match command as usize {
+            MAIN => Some(Event::Main),
             OPEN => Some(Event::Show),
             SETTINGS => Some(Event::Settings),
             EXIT => Some(Event::Quit),

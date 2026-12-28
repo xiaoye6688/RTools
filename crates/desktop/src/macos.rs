@@ -75,7 +75,7 @@ define_class!(
                     return;
                 }
                 if event.r#type() == NSEventType::LeftMouseUp && event.clickCount() > 1 {
-                    let _ = self.ivars().tx.send(Event::Show);
+                    let _ = self.ivars().tx.send(Event::Main);
                     return;
                 }
             }
@@ -88,6 +88,7 @@ define_class!(
                 1 => Event::Show,
                 2 => Event::Settings,
                 3 => Event::Quit,
+                4 => Event::Main,
                 _ => return,
             };
             let _ = self.ivars().tx.send(command);
@@ -95,12 +96,12 @@ define_class!(
 
         #[unsafe(method(ztoolsWake:))]
         fn wake(&self, _notification: &NSNotification) {
-            let _ = self.ivars().tx.send(Event::Show);
+            let _ = self.ivars().tx.send(Event::Main);
         }
 
         #[unsafe(method(ztoolsReopen:withReplyEvent:))]
         fn reopen(&self, _event: &NSAppleEventDescriptor, _reply: &NSAppleEventDescriptor) {
-            let _ = self.ivars().tx.send(Event::Show);
+            let _ = self.ivars().tx.send(Event::Main);
         }
     }
 );
@@ -145,7 +146,12 @@ fn install_menu(mtm: MainThreadMarker, target: &ZToolsMenuTarget) -> Retained<NS
         button.sendActionOn(NSEventMask::LeftMouseUp | NSEventMask::RightMouseUp);
     }
     let menu = &target.ivars().menu;
-    for (tag, label) in [(1, "显示搜索栏"), (2, "设置…"), (3, "退出 ZTools Rust")] {
+    for (tag, label) in [
+        (4, "打开主窗口"),
+        (1, "快捷搜索"),
+        (2, "设置…"),
+        (3, "退出 ZTools Rust"),
+    ] {
         if tag == 3 {
             menu.addItem(&NSMenuItem::separatorItem(mtm));
         }
@@ -429,6 +435,34 @@ fn frame(work: NSRect, old: Option<NSRect>, width: u32, height: u32) -> NSRect {
     NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
 }
 
+/// 主窗口在 Dock 和应用切换器中可见，关闭后恢复菜单栏模式。
+pub fn set_main_open(open: bool) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    if open {
+        if app.activationPolicy() != NSApplicationActivationPolicy::Regular {
+            app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+        }
+        activate(&app);
+    } else {
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    }
+}
+
+fn activate(app: &NSApplication) {
+    if app.isHidden() {
+        app.unhideWithoutActivation();
+    }
+    if objc2::available!(macos = 14.0) {
+        app.activate();
+    } else {
+        #[allow(deprecated)]
+        app.activateIgnoringOtherApps(true);
+    }
+}
+
 pub fn show(title: &str, width: u32, height: u32) {
     with_launcher(title, |mtm, app, window| {
         if window.isMiniaturized() {
@@ -443,15 +477,7 @@ pub fn show(title: &str, width: u32, height: u32) {
         if let Some(screen) = screen_at_mouse(mtm) {
             window.setFrame_display(frame(screen.visibleFrame(), None, width, height), true);
         }
-        if app.isHidden() {
-            app.unhideWithoutActivation();
-        }
-        if objc2::available!(macos = 14.0) {
-            app.activate();
-        } else {
-            #[allow(deprecated)]
-            app.activateIgnoringOtherApps(true);
-        }
+        activate(app);
         window.makeKeyAndOrderFront(None);
     });
 }
@@ -472,7 +498,10 @@ pub fn hide(title: &str) {
     with_launcher(title, |_, app, window| {
         let was_key = window.isKeyWindow();
         window.orderOut(None);
-        if was_key && app.isActive() {
+        if was_key
+            && app.isActive()
+            && app.activationPolicy() == NSApplicationActivationPolicy::Accessory
+        {
             app.hide(None);
         }
     });

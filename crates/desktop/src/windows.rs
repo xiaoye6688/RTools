@@ -226,7 +226,7 @@ impl Desktop {
 
     fn on_message(&self, hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> bool {
         match msg {
-            ACTIVATE => self.emit(Event::Show),
+            ACTIVATE => self.emit(Event::Main),
             WM_CLOSE => self.emit(Event::Quit),
             WM_HOTKEY if w == HOTKEY_ID as usize => self.emit(Event::Toggle),
             NOTIFY_ICON => self.tray.on_click(self, hwnd, l),

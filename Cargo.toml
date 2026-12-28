@@ -10,7 +10,7 @@ members = ["crates/*"]
 resolver = "3"
 
 [features]
-default = []
+default = ["legacy-js"]
 legacy-js = ["dep:ztools-market", "dep:ztools-plugins"]
 
 [dependencies]

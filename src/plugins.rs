@@ -341,7 +341,7 @@ impl Panel {
             page: Page::Local,
             filter: String::new(),
             shown: BATCH_SIZE,
-            compatible: false,
+            compatible: true,
             listing: false,
             refreshing: false,
             toggling: None,
@@ -368,6 +368,14 @@ fn background<T: Send + 'static>(
 }
 
 impl Panel {
+    pub fn loading_market(&self) -> bool {
+        self.listing
+    }
+
+    pub fn market_open(&self) -> bool {
+        matches!(self.page, Page::Market | Page::Details(_))
+    }
+
     pub fn entries(&self) -> Vec<Item> {
         self.local
             .iter()
@@ -397,7 +405,7 @@ impl Panel {
             let reason = match self.local.iter().find(|p| p.item.target == target) {
                 Some(p) if self.toggling.as_ref() == Some(&p.dir) => "正在更改插件状态，请稍候。",
                 Some(p) if p.state == State::Disabled => {
-                    "这个插件已停用，可在「已安装」中重新启用。"
+                    "这个插件已停用，可在「我的插件」中重新启用。"
                 }
                 Some(p) if p.state == State::Invalid => "插件管理标记异常，请检查目录后刷新。",
                 Some(p) => {
@@ -593,7 +601,7 @@ impl Panel {
                         if let Some(warning) = warning {
                             format!("已安装 {id}，但{warning}，请手动管理。")
                         } else if self.installed(&id) {
-                            format!("已安装 {id}，可在「已安装」或启动器中打开。")
+                            format!("已安装 {id}，可在「我的插件」或启动器中打开。")
                         } else {
                             format!("已保存 {id}，当前兼容模式无法加载此插件。")
                         }
@@ -771,19 +779,28 @@ impl Panel {
         } else {
             self.refreshing
         };
+        // 主窗口侧栏已经区分市场和本地，工具栏只保留当前列表的筛选操作。
+        let filter: Element<'_, Msg> = if market {
+            let choice = |label, active| {
+                button(text(label).size(14))
+                    .padding([7, 14])
+                    .style(selectable(active))
+                    .on_press_maybe((!active).then_some(Msg::Compatible))
+            };
+            row![
+                choice("通过预检", self.compatible),
+                choice("全部插件", !self.compatible)
+            ]
+            .spacing(6)
+            .into()
+        } else {
+            text(format!("已安装 {} 个插件", self.local.len()))
+                .size(14)
+                .style(secondary)
+                .into()
+        };
         let toolbar = row![
-            button(
-                text(format!("已安装  {}", self.local.len()))
-                    .size(13)
-                    .font(BOLD)
-            )
-            .padding([7, 12])
-            .style(selectable(!market))
-            .on_press(Msg::Installed),
-            button(text("插件市场").size(13).font(BOLD))
-                .padding([7, 12])
-                .style(selectable(market))
-                .on_press(Msg::Market),
+            filter,
             space::horizontal(),
             search,
             button(text(if busy { "刷新中" } else { "刷新" }).size(13))
@@ -822,7 +839,7 @@ impl Panel {
                 } else if self.installing.as_ref() == Some(&item.id) {
                     "安装中"
                 } else if ok {
-                    "查看安装"
+                    "查看详情"
                 } else {
                     "不兼容"
                 };
@@ -905,17 +922,7 @@ impl Panel {
                     .size(12)
                     .style(secondary),
                 space::horizontal(),
-                button(
-                    text(if self.compatible {
-                        "显示全部插件"
-                    } else {
-                        "只看兼容插件"
-                    })
-                    .size(13)
-                )
-                .on_press(Msg::Compatible)
-                .padding([6, 10])
-                .style(selectable(self.compatible)),
+                text("安装前请核对来源和权限").size(12).style(secondary),
             ]
         } else {
             row![
@@ -956,7 +963,7 @@ impl Panel {
             )
         } else if market && self.compatible && self.filter.trim().is_empty() {
             (
-                "没有兼容的插件",
+                "没有通过预检的插件",
                 "当前仅支持部分声明式 JS 插件。",
                 Some(("显示全部插件", Msg::Compatible)),
             )
@@ -1102,7 +1109,7 @@ impl Panel {
 
     fn runner_view<'a>(&'a self, plugin: &'a Plugin) -> Element<'a, Msg> {
         let header = row![
-            back("已安装"),
+            back("我的插件"),
             text(short(&plugin.item.target, 58))
                 .style(secondary)
                 .size(12),
@@ -1306,7 +1313,7 @@ fn short(value: &str, width: usize) -> String {
 fn entry(name: &str, description: &str, by: &str, status: &str, msg: Msg) -> Element<'static, Msg> {
     let title = row![
         text(short(name, 34)).size(14).font(BOLD),
-        text(short(by, 22)).size(11).style(secondary),
+        text(short(by, 22)).size(12).style(secondary),
     ]
     .spacing(9)
     .align_y(Center);
@@ -1318,7 +1325,11 @@ fn entry(name: &str, description: &str, by: &str, status: &str, msg: Msg) -> Ele
         row![
             mark(name),
             details,
-            text(status.to_owned()).size(12).style(secondary),
+            text(status.to_owned())
+                .size(13)
+                .style(|theme| iced::widget::text::Style {
+                    color: Some(style::palette(theme).subtle),
+                }),
             glyph("next", 14)
         ]
         .spacing(11)

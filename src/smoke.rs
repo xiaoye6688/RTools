@@ -15,6 +15,7 @@ pub enum Step {
 }
 pub struct Run {
     pub dir: PathBuf,
+    pages: Vec<&'static str>,
     frame: usize,
     focus: Vec<bool>,
 }
@@ -23,13 +24,11 @@ const PAGES: &[&str] = &[
     "query",
     "pinned",
     "edit-pins",
-    "settings",
     "calculator",
     "memo",
     "todo",
     "json-format",
     "clipboard",
-    "plugins",
     "qr-code",
     "snippets",
     "emoji",
@@ -38,6 +37,10 @@ const PAGES: &[&str] = &[
     "focus",
     "ocr",
     "image",
+    "workspace",
+    "settings",
+    "plugins",
+    "workspace-dark",
     "dark",
 ];
 impl Run {
@@ -52,8 +55,14 @@ impl Run {
             return None;
         }
         fs::create_dir_all(&dir).ok()?;
+        let mut pages = PAGES.to_vec();
+        if cfg!(feature = "legacy-js") && std::env::args().any(|a| a == "--smoke-market") {
+            let pos = pages.iter().position(|&x| x == "workspace-dark").unwrap();
+            pages.insert(pos, "market");
+        }
         Some(Self {
             dir,
+            pages,
             frame: 0,
             focus: vec![],
         })
@@ -90,9 +99,7 @@ impl Launcher {
         let Some(run) = &mut self.smoke else {
             return Task::none();
         };
-        let Some(id) = self.window else {
-            return iced::exit();
-        };
+        let id = self.main_window.unwrap_or(self.window);
         match step {
             Step::Inspect => {
                 operation::is_focused(SEARCH).map(|yes| Msg::Smoke(Step::Focused(yes)))
@@ -101,9 +108,15 @@ impl Launcher {
                 run.focus.extend([self.focused, yes]);
                 after(60, Msg::Smoke(Step::Capture))
             }
-            Step::Capture => window::screenshot(id).map(|frame| Msg::Smoke(Step::Frame(frame))),
+            Step::Capture => {
+                #[cfg(feature = "legacy-js")]
+                if run.pages[run.frame] == "market" && self.plugin.loading_market() {
+                    return after(150, Msg::Smoke(Step::Capture));
+                }
+                window::screenshot(id).map(|frame| Msg::Smoke(Step::Frame(frame)))
+            }
             Step::Frame(frame) => {
-                let filename = run.dir.join(format!("{}.png", PAGES[run.frame]));
+                let filename = run.dir.join(format!("{}.png", run.pages[run.frame]));
                 image::save_buffer(
                     filename,
                     &frame.rgba,
@@ -113,7 +126,7 @@ impl Launcher {
                 )
                 .expect("write Iced frame");
                 run.frame += 1;
-                let next = PAGES.get(run.frame).copied();
+                let next = run.pages.get(run.frame).copied();
                 let action = match next {
                     Some("query") => self.update(Msg::Query("jsq".into())),
                     Some("pinned") => {
@@ -140,9 +153,45 @@ impl Launcher {
                         assert_eq!(self.page, Page::Shelf(Shelf::Pinned));
                         self.update(Msg::EditPins)
                     }
-                    Some("dark") => {
+                    Some("workspace") => self.update(Msg::Native(desktop::Event::Main)),
+                    Some("settings") => {
+                        let main = self.main_window.expect("主窗口已打开");
+                        assert!(!self.visible && main != self.window);
+                        let _ = self.update(Msg::Window(
+                            main,
+                            iced::Event::Window(window::Event::Unfocused),
+                        ));
+                        assert_eq!(self.main_window, Some(main));
+                        self.update(Msg::Native(desktop::Event::Settings))
+                    }
+                    Some("plugins") => {
+                        assert_eq!(self.section, Section::Settings);
+                        self.update(Msg::Launch(tool_item("plugins")))
+                    }
+                    #[cfg(feature = "legacy-js")]
+                    Some("market") => {
+                        assert_eq!(self.section, Section::Plugins);
+                        self.update(Msg::Section(Section::Market))
+                    }
+                    Some("workspace-dark") => {
+                        #[cfg(feature = "legacy-js")]
+                        if self.section == Section::Market {
+                            assert!(self.plugin.market_open());
+                        }
                         self.state.settings.theme = "dark".into();
-                        self.navigate(Page::Home)
+                        self.update(Msg::Section(Section::Home))
+                    }
+                    Some("dark") => {
+                        let main = self.main_window.expect("主窗口已打开");
+                        let search = self.update(Msg::QuickSearch);
+                        assert_eq!(self.main_window, Some(main));
+                        assert!(self.visible);
+                        let close = self.update(Msg::Window(
+                            main,
+                            iced::Event::Window(window::Event::CloseRequested),
+                        ));
+                        assert!(self.visible && self.main_window.is_none());
+                        Task::batch([search, close])
                     }
                     Some(tool) => self.open_tool(tool, None),
                     None => {
@@ -175,11 +224,13 @@ impl Launcher {
                 );
                 let dir = run.dir.clone();
                 self.smoke = None;
+                // 窗口实际焦点已经记录。独立模拟一次完整的获得和失去焦点事件。
+                let _ = self.update(Msg::Focus(true));
                 let _ = self.update(Msg::Focus(false));
                 assert!(!self.visible);
                 fs::write(
                     dir.join("smoke.txt"),
-                    format!("{report} handler_checks=pin-reorder,reload,escape,blur"),
+                    format!("{report} handler_checks=pin-reorder,reload,escape,blur,main,settings,plugins,close-main"),
                 )
                 .expect("write diagnostics");
                 iced::exit()

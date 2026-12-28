@@ -175,6 +175,10 @@ pub fn glyph<'a>(name: &str, size: u32) -> svg::Svg<'a> {
         "back" => "M14 5l-7 7 7 7M7 12h14",
         "close" => "M5 5l14 14M19 5L5 19",
         "grid" => "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+        "market" => {
+            "M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0M5 13v7h14v-7M10 20v-4h4v4"
+        }
+        "box" => "M12 2l9 5v10l-9 5-9-5V7l9-5zM3 7l9 5 9-5M12 12v10M8 5l9 5",
         "folder" => "M3 6h6l2 2h10v11H3z",
         "settings" => "M4 6h16M4 12h16M4 18h16M9 4v4M16 10v4M8 16v4",
         "add" => "M12 4v16M4 12h16",
