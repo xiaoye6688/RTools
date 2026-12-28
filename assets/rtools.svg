@@ -1,11 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
   <title>RTools</title>
   <defs>
-    <!-- 824 × 824 的连续圆角底板。左侧两个方块共用弧度更大的 inset 轮廓。 -->
+    <!-- 824 × 824 的连续圆角底板。左侧两个色块和右下角箭头共用 inset 轮廓。 -->
     <path id="tile" d="M526 0C592 0 638 1.2 676 12 710.2 21.72 739 40.6 761.2 62.8 783.4 85 802.28 113.8 812 148 822.8 186 824 232 824 298 V526 C824 592 822.8 638 812 676 802.28 710.2 783.4 739 761.2 761.2 739 783.4 710.2 802.28 676 812 638 822.8 592 824 526 824 H298 C232 824 186 822.8 148 812 113.8 802.28 85 783.4 62.8 761.2 40.6 739 21.72 710.2 12 676 1.2 638 0 592 0 526 V298 C0 232 1.2 186 12 148 21.72 113.8 40.6 85 62.8 62.8 85 40.6 113.8 21.72 148 12 186 1.2 232 0 298 0 Z"/>
     <path id="inset" d="M417.23 0C507.32 0 570.11 1.64 621.98 16.38 668.66 29.65 707.98 55.42 738.28 85.72 768.58 116.03 794.35 155.34 807.62 202.02 822.36 253.89 824 316.68 824 406.77 V417.23 C824 507.32 822.36 570.11 807.62 621.98 794.35 668.66 768.58 707.98 738.28 738.28 707.98 768.58 668.66 794.35 621.98 807.62 570.11 822.36 507.32 824 417.23 824 H406.77 C316.68 824 253.89 822.36 202.02 807.62 155.34 794.35 116.03 768.58 85.72 738.28 55.42 707.98 29.65 668.66 16.38 621.98 1.64 570.11 0 507.32 0 417.23 V406.77 C0 316.68 1.64 253.89 16.38 202.02 29.65 155.34 55.42 116.03 85.72 85.72 116.03 55.42 155.34 29.65 202.02 16.38 253.89 1.64 316.68 0 406.77 0 Z"/>
     <path id="cap" d="M412 0 A412 412 0 0 1 412 824 H406.77 C316.68 824 253.89 822.36 202.02 807.62 155.34 794.35 116.03 768.58 85.72 738.28 55.42 707.98 29.65 668.66 16.38 621.98 1.64 570.11 0 507.32 0 417.23 V406.77 C0 316.68 1.64 253.89 16.38 202.02 29.65 155.34 55.42 116.03 85.72 85.72 116.03 55.42 155.34 29.65 202.02 16.38 253.89 1.64 316.68 0 406.77 0 Z"/>
-    <path id="arrow" d="M114 710 V114 H710 M114 114 L710 710" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="228"/>
+    <!-- 斜尾沿用色块外弧。右侧和底部对称挖空，两个圆头单独绘制。 -->
+    <path id="notch" d="M464 -8 V228 C416 228 410 249 445 284
+        L750 589 C786 625 802.45 646.37 782.84 680.37
+        L736.7 760.37 H880 V-8 Z" fill="#000"/>
+    <path id="arm" d="M412 0 H680 a114 114 0 0 1 0 228 H412 Z" fill="#fff"/>
+    <mask id="arrow-mask" maskUnits="userSpaceOnUse" x="-8" y="-8" width="840" height="840">
+      <use xlink:href="#inset" fill="#fff"/>
+      <use xlink:href="#notch"/>
+      <use xlink:href="#notch" transform="matrix(0 1 1 0 0 0)"/>
+      <use xlink:href="#arm"/>
+      <use xlink:href="#arm" transform="matrix(0 1 1 0 0 0)"/>
+    </mask>
     <linearGradient id="porcelain" x1="0" x2="0" y1="0" y2="1">
       <stop stop-color="#FFFFFF"/><stop offset=".65" stop-color="#F9F9FD"/><stop offset="1" stop-color="#EEEFF6"/>
     </linearGradient>
@@ -28,11 +39,13 @@
       <feGaussianBlur stdDeviation="5"/>
     </filter>
     <g id="mark">
-      <!-- 四个单元各 340 × 340，间距 16，四周留白 64。 -->
+      <!-- 四个单元格各 340 × 340，间距 16，外边距 64。 -->
       <use xlink:href="#inset" transform="translate(164 164) scale(.41262136)" fill="url(#top)"/>
       <use xlink:href="#cap" transform="translate(520 164) scale(.41262136)" fill="url(#right)"/>
       <use xlink:href="#inset" transform="translate(164 520) scale(.41262136)" fill="url(#base)"/>
-      <use xlink:href="#arrow" transform="translate(520 520) scale(.41262136)" stroke="url(#accent)"/>
+      <g transform="translate(520 520) scale(.41262136)">
+        <rect width="824" height="824" fill="url(#accent)" mask="url(#arrow-mask)"/>
+      </g>
     </g>
   </defs>
   <use xlink:href="#tile" transform="translate(100 108)" fill="#242041" opacity=".20" filter="url(#shadow)"/>
