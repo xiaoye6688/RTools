@@ -21,8 +21,8 @@ use objc2_app_kit::{
 };
 use objc2_core_graphics::CGPreflightListenEventAccess;
 use objc2_foundation::{
-    NSDistributedNotificationCenter, NSNotification, NSNotificationSuspensionBehavior, NSObject,
-    NSPoint, NSRect, NSSize, NSString, ns_string,
+    NSAppleEventDescriptor, NSAppleEventManager, NSDistributedNotificationCenter, NSNotification,
+    NSNotificationSuspensionBehavior, NSObject, NSPoint, NSRect, NSSize, NSString, ns_string,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -40,6 +40,10 @@ thread_local! {
 fn wake_name() -> &'static NSString {
     ns_string!("io.github.xiaoye6688.ztools-rust.show")
 }
+
+// Finder 再次打开菜单栏应用时会发送 kAEReopenApplication，不一定启动第二个进程。
+const CORE_EVENT_CLASS: u32 = u32::from_be_bytes(*b"aevt");
+const REOPEN_APPLICATION: u32 = u32::from_be_bytes(*b"rapp");
 
 struct MenuState {
     tx: Sender<Event>,
@@ -91,6 +95,11 @@ define_class!(
 
         #[unsafe(method(ztoolsWake:))]
         fn wake(&self, _notification: &NSNotification) {
+            let _ = self.ivars().tx.send(Event::Show);
+        }
+
+        #[unsafe(method(ztoolsReopen:withReplyEvent:))]
+        fn reopen(&self, _event: &NSAppleEventDescriptor, _reply: &NSAppleEventDescriptor) {
             let _ = self.ivars().tx.send(Event::Show);
         }
     }
@@ -281,6 +290,8 @@ struct Desktop {
 
 impl Drop for Desktop {
     fn drop(&mut self) {
+        NSAppleEventManager::sharedAppleEventManager()
+            .removeEventHandlerForEventClass_andEventID(CORE_EVENT_CLASS, REOPEN_APPLICATION);
         // SAFETY: 注册时使用的同一对象和通知名，移除后再释放对象。
         unsafe {
             NSDistributedNotificationCenter::defaultCenter().removeObserver_name_object(
@@ -310,6 +321,17 @@ pub fn start(_title: &str, double_alt: bool) -> Result<Receiver<Event>, String> 
         });
         // SAFETY: 该类直接继承 NSObject，使用其标准 init 完成初始化。
         let target: Retained<ZToolsMenuTarget> = unsafe { msg_send![super(allocated), init] };
+        // SAFETY: 回调的两个参数均为 Apple 事件描述符，target 在注销回调前由 Desktop 持有。
+        // 只处理重新打开事件，保留 winit 对 NSApplicationDelegate 的管理。
+        unsafe {
+            NSAppleEventManager::sharedAppleEventManager()
+                .setEventHandler_andSelector_forEventClass_andEventID(
+                    &target,
+                    sel!(ztoolsReopen:withReplyEvent:),
+                    CORE_EVENT_CLASS,
+                    REOPEN_APPLICATION,
+                );
+        }
         // SAFETY: selector 只接收通知，target 由 Desktop 持有直到解除注册。
         unsafe {
             NSDistributedNotificationCenter::defaultCenter()

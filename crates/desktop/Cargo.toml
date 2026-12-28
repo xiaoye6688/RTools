@@ -23,6 +23,7 @@ block2 = "0.6.2"
 global-hotkey = "0.8"
 dispatch2 = "0.3.1"
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "NSAppleEventDescriptor", "NSAppleEventManager", "objc2-core-services",
     "std", "NSArray", "NSString", "NSObject", "NSGeometry",
     "NSDistributedNotificationCenter", "NSNotification", "NSThread", "objc2-core-foundation", "NSEnumerator",
 ] }
