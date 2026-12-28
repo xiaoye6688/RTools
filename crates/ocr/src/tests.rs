@@ -45,6 +45,15 @@ fn preserves_lines_and_reports_empty_results() {
     assert!(lines_to_text(vec!["\n".into()]).is_err());
 }
 
+/// 192 × 60 深色背景、浅色小标题，固定测试素材，不含真实桌面内容。
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "requires the macOS Vision Chinese recognition model"]
+fn local_engine_reads_small_chinese_screenshot() {
+    let text = recognize(include_bytes!("../tests/data/focus-timer.png")).unwrap();
+    assert_eq!(text, "专注计时");
+}
+
 /// Draw a synthetic word with proportional spacing and a curved O. No access
 /// to desktop pixels, fonts, or files. Downsampling approximates antialiasing.
 #[cfg(any(windows, target_os = "macos"))]

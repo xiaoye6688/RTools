@@ -10,7 +10,8 @@ use std::{
     fs,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
+    time::Duration,
 };
 
 const INPUT_LIMIT: u64 = 32 * 1024 * 1024;
@@ -127,7 +128,27 @@ fn work<T: Send + 'static>(
         next,
     )
 }
+
+async fn recognize(source: Arc<Vec<u8>>) -> Result<String, String> {
+    // 原生调用无法通过丢弃异步任务中止。超时后释放界面，避免反复提交造成模型堆积。
+    static ENGINE: Mutex<()> = Mutex::new(());
+    let job = tokio::task::spawn_blocking(move || {
+        let _guard = ENGINE
+            .try_lock()
+            .map_err(|_| "上一张图片还在识别，请稍后重试")?;
+        rtools_ocr::recognize(&source)
+    });
+    tokio::time::timeout(Duration::from_secs(60), job)
+        .await
+        .map_err(|_| "等待本机识别超时，请稍后点击「重新识别」")?
+        .map_err(|e| e.to_string())?
+}
+
 impl Panel {
+    pub(super) fn recognition_result(&self) -> Option<&str> {
+        (!self.busy).then_some(self.result.as_str())
+    }
+
     pub fn reset(&mut self, ocr: bool) {
         *self = Self {
             ocr,
@@ -201,11 +222,10 @@ impl Panel {
             }
             Msg::Recognize if !self.busy => {
                 if let Some(img) = self.preview.clone() {
+                    self.result.clear();
+                    self.notice.clear();
                     self.busy = true;
-                    return work(
-                        move || rtools_ocr::recognize(&img.source),
-                        move |r| Msg::Done(token, r),
-                    );
+                    return Task::perform(recognize(img.source), move |r| Msg::Done(token, r));
                 }
             }
             Msg::Done(id, result) if id == token => {
@@ -263,23 +283,26 @@ impl Panel {
             .into()
         };
         let panel = if self.ocr {
-            column![
-                row![
-                    text("识别结果").size(15).font(BOLD).width(Fill),
-                    pill("重新识别", Msg::Recognize),
-                    pill("复制", Msg::Copy)
-                ]
-                .align_y(Center),
-                scrollable(
-                    text(if self.result.is_empty() {
-                        "使用本机的文字识别引擎，图片不会上传。"
-                    } else {
-                        &self.result
-                    })
-                    .size(14)
-                )
-                .height(Fill)
-            ]
+            let mut heading =
+                row![text("识别结果").size(15).font(BOLD).width(Fill)].align_y(Center);
+            if !self.busy && self.preview.is_some() {
+                heading = heading.push(pill("重新识别", Msg::Recognize));
+                if !self.result.is_empty() {
+                    heading = heading.push(action("复制", Msg::Copy));
+                }
+            }
+            let content = if self.busy && self.preview.is_some() {
+                "正在本机识别文字，首次使用可能需要一些时间…"
+            } else if self.busy {
+                "正在读取图片…"
+            } else if !self.result.is_empty() {
+                &self.result
+            } else if !self.notice.is_empty() {
+                &self.notice
+            } else {
+                "拖入图片或点击「区域截图」，识别结果会自动显示在这里。"
+            };
+            column![heading, scrollable(text(content).size(14)).height(Fill)]
         } else {
             column![
                 text("调整尺寸与格式").size(16).font(BOLD),
@@ -314,11 +337,15 @@ impl Panel {
             ]
             .spacing(10)
             .height(Fill),
-            text(if self.busy {
-                "正在处理…"
-            } else {
-                &self.notice
-            })
+            text(
+                if self.ocr && (self.result.is_empty() || self.notice.is_empty()) {
+                    "图片仅在本机识别，不会上传。"
+                } else if self.busy {
+                    "正在处理…"
+                } else {
+                    &self.notice
+                }
+            )
             .size(13)
             .style(secondary)
         ]
@@ -329,6 +356,18 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn old_ocr_result_cannot_replace_a_new_capture() {
+        let mut panel = Panel::default();
+        panel.reset(true);
+        let old = panel.token;
+        panel.reset(true);
+        panel.busy = true;
+        let _ = panel.update(Msg::Done(old, Ok("旧图".into())));
+        assert_eq!(panel.recognition_result(), None);
+        let _ = panel.update(Msg::Done(panel.token, Ok("专注计时".into())));
+        assert_eq!(panel.recognition_result(), Some("专注计时"));
+    }
     #[test]
     fn image_roundtrip_without_overwriting() {
         let mut bytes = Cursor::new(Vec::new());

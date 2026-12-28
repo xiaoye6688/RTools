@@ -9,6 +9,7 @@ pub enum Step {
     Focused(bool),
     #[cfg(feature = "legacy-js")]
     WaitMarket,
+    WaitOcr,
     Capture,
     Frame(window::Screenshot),
     Reopen,
@@ -58,6 +59,10 @@ impl Run {
         }
         fs::create_dir_all(&dir).ok()?;
         let mut pages = PAGES.to_vec();
+        if std::env::args().any(|a| a == "--smoke-ocr") {
+            let pos = pages.iter().position(|&x| x == "ocr").unwrap();
+            pages.insert(pos + 1, "ocr-result");
+        }
         if std::env::var("RTOOLS_SMOKE_QUERY").is_ok_and(|q| !q.trim().is_empty()) {
             pages.insert(1, "app-search");
         }
@@ -124,6 +129,13 @@ impl Launcher {
                 // 请求完成和 Iced 提交列表画面是两个事件，避免截到加载占位。
                 after(360, Msg::Smoke(Step::Capture))
             }
+            Step::WaitOcr => {
+                let Some(text) = self.pictures.recognition_result() else {
+                    return after(100, Msg::Smoke(Step::WaitOcr));
+                };
+                assert_eq!(text, "专注计时", "小尺寸中文截图识别结果不符");
+                after(300, Msg::Smoke(Step::Capture))
+            }
             Step::Capture => window::screenshot(id).map(|frame| Msg::Smoke(Step::Frame(frame))),
             Step::Frame(frame) => {
                 let filename = run.dir.join(format!("{}.png", run.pages[run.frame]));
@@ -138,6 +150,14 @@ impl Launcher {
                 run.frame += 1;
                 let next = run.pages.get(run.frame).copied();
                 let action = match next {
+                    Some("ocr-result") => {
+                        // 从截图回调开始走真实识别流程，不读取桌面或剪贴板。
+                        let image = include_bytes!("../crates/ocr/tests/data/focus-timer.png");
+                        return Task::batch([
+                            self.update(Msg::Captured(Ok(image.to_vec()))),
+                            after(100, Msg::Smoke(Step::WaitOcr)),
+                        ]);
+                    }
                     // 只检查搜索结果，不启动查到的本地程序。
                     Some("app-search") => {
                         let query = std::env::var("RTOOLS_SMOKE_QUERY").unwrap_or_default();
