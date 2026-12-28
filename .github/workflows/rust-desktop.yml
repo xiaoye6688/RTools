@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-15]
+        os: [windows-2025, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -70,8 +70,9 @@ jobs:
         include:
           - { os: windows-2025, platform: windows, arch: x64, target: x86_64-pc-windows-msvc }
           - { os: windows-2025, platform: windows, arch: arm64, target: aarch64-pc-windows-msvc }
-          - { os: macos-15, platform: macos, arch: arm64, target: aarch64-apple-darwin }
-          - { os: macos-15, platform: macos, arch: x64, target: x86_64-apple-darwin }
+          # 避免依赖 ARM64 托管机容量。两种产物在标准 Intel 机器上按目标架构分别编译。
+          - { os: macos-26-intel, platform: macos, arch: arm64, target: aarch64-apple-darwin }
+          - { os: macos-26-intel, platform: macos, arch: x64, target: x86_64-apple-darwin }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
