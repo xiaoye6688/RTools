@@ -57,7 +57,11 @@ def prepare_assets(directory, version, url):
         "",
         f"[下载 SHA-256 校验清单]({url}/SHA256SUMS)",
         "",
-        "以上均为默认原生版，未做发布者签名。"
+        "打开应用进入工作台，可以管理插件和设置。按 Option + 空格（Mac）或双击 Alt（Windows）唤起快捷搜索。",
+        "",
+        "插件市场只支持部分 V2 声明式插件，请仅安装可信插件。更新前请先右键点击菜单栏或托盘图标，选择「退出 ZTools Rust」。",
+        "",
+        "以上安装包未做发布者签名。"
         "macOS 需要 12.0 或更高版本，应用未经 Apple 公证。",
     ])
     return "\n".join(rows)

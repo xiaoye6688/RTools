@@ -4,6 +4,7 @@ param(
     [switch] $SkipBuild,
     [switch] $Installer,
     [switch] $LegacyJs,
+    [switch] $NativeOnly,
     [ValidateSet('x64', 'arm64')]
     [string] $Architecture,
     [string] $MakeNsis = 'makensis.exe',
@@ -12,6 +13,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+if ($LegacyJs -and $NativeOnly) { throw '不能同时指定 -LegacyJs 和 -NativeOnly。' }
 if (-not $IsWindows) { throw '请在 Windows 系统中打包。' }
 
 $root = (Resolve-Path -LiteralPath "$PSScriptRoot\..\..").Path
@@ -37,7 +39,7 @@ $version = $Matches[1]
 if (-not $SkipBuild) {
     Push-Location -LiteralPath $root
     try {
-        [string[]] $features = if ($LegacyJs) { @('--features','legacy-js') } else { @('--no-default-features') }
+        [string[]] $features = if ($NativeOnly) { @('--no-default-features') } else { @('--features','legacy-js') }
         cargo build --locked --release --package ztools-rust --target-dir $target @targetArgs @features
         if ($LASTEXITCODE -ne 0) { throw "Cargo 构建失败，退出码 $LASTEXITCODE" }
     } finally { Pop-Location }
@@ -77,6 +79,7 @@ if ($Architecture -and $arch -ne $Architecture) {
 }
 $name = "ZTools-Rust-$version-windows-$arch"
 if ($LegacyJs) { $name += '-legacy-js' }
+if ($NativeOnly) { $name += '-native' }
 $zip = Join-Path $out "$name.zip"
 $setup = Join-Path $out "$name-setup.exe"
 [void][IO.Directory]::CreateDirectory($out)

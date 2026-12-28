@@ -4,7 +4,7 @@
 
 ## 日常构建
 
-推送到 `rust-native` 或向它提交拉取请求时，Actions 会并行执行 Windows、macOS 的格式检查、Clippy、工作区测试、兼容版主程序测试及四组默认原生版打包。进入本次运行的 Artifacts 区域，按系统和架构下载测试包。每组都带有单独的 `.sha256` 文件，保留 14 天。普通推送和拉取请求不会发布版本。
+推送到 `rust-native` 或向它提交拉取请求时，Actions 会并行执行 Windows、macOS 的格式检查、Clippy、工作区测试、精简版主程序测试及四组标准版打包。标准版包含独立主窗口和在线插件市场。进入本次运行的 Artifacts 区域，按系统和架构下载测试包。每组都带有单独的 `.sha256` 文件，保留 14 天。普通推送和拉取请求不会发布版本。
 
 | 构建目标 | Rust 编译目标 | 发行文件后缀 |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Actions 会重新构建 Tag 对应的提交。两个系统的检查和四个目�
 
 ## 本地打包
 
-[Windows 脚本](windows/README.md) 与 [macOS 脚本](macos/package.sh) 默认都输出到 `target/packed/dist`。以下命令在已安装稳定版 Rust、Xcode Command Line Tools 的 Mac 上从仓库根目录运行。
+[Windows 脚本](windows/README.md) 与 [macOS 脚本](macos/package.sh) 默认都输出到 `target/packed/dist`。以下命令在已安装稳定版 Rust、Python 3.11 以上版本和 Xcode Command Line Tools 的 Mac 上从仓库根目录运行。
 
 ```bash
 # 安装两个编译目标，允许在同一台 Mac 上打包两个架构。
@@ -42,9 +42,11 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 bash packaging/macos/package.sh arm64
 bash packaging/macos/package.sh x64
 
-# 可选的旧插件兼容版只在本地按需生成，文件名带 -legacy-js。
-bash packaging/macos/package.sh arm64 --legacy-js
+# 可选的纯原生精简版不含在线市场，文件名带 -native。
+bash packaging/macos/package.sh arm64 --native-only
 ```
+
+macOS 打包时在临时 Python 虚拟环境中安装锁定版本和校验值的 dmgbuild 及其依赖，需要能访问 Python 软件源。使用 AppKit 生成普通及 Retina 背景，直接写入访达布局，不需要自动化控制权限。DMG 只显示左侧的应用和右侧的 Applications 快捷方式。更新时先退出旧版，再将应用拖到右侧。许可证、说明和示例保留在应用包的 Contents/Resources 目录。
 
 macOS 脚本会核对程序架构，写入应用图标、版本和最低系统版本，确认应用中的程序与编译产物逐字节相同，并检查 DMG。两个平台均不执行代码签名，macOS 也不提交 Apple 公证。
 

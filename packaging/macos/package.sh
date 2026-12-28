@@ -7,11 +7,12 @@ cd "$(dirname "$0")/../.."
 case ${1:-$(uname -m)} in
     arm64)      arch=arm64; cpu=arm64;  target=aarch64-apple-darwin ;;
     x64|x86_64) arch=x64;   cpu=x86_64; target=x86_64-apple-darwin ;;
-    *) echo "用法: bash packaging/macos/package.sh [arm64|x64] [--legacy-js]" >&2; exit 2 ;;
+    *) echo "用法: bash packaging/macos/package.sh [arm64|x64] [--native-only]" >&2; exit 2 ;;
 esac
 [[ $# -le 2 ]] || exit 2
 case ${2:-} in
-    "")          features=(--no-default-features); suffix="" ;;
+    "")            features=(--features legacy-js); suffix="" ;;
+    --native-only) features=(--no-default-features); suffix="-native" ;;
     --legacy-js) features=(--features legacy-js); suffix="-legacy-js" ;;
     *) echo "未知参数 $2" >&2; exit 2 ;;
 esac
@@ -28,8 +29,7 @@ cargo build --locked --release -p ztools-rust --target "$target" --target-dir ta
 mkdir -p "$out"
 work=$(mktemp -d "target/packed/macos-$arch.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-volume="$work/volume"
-app="$volume/ZTools Rust.app"
+app="$work/ZTools Rust.app"
 contents="$app/Contents"
 exe="$contents/MacOS/ztools-rust"
 mkdir -p "$contents/MacOS" "$contents/Resources"
@@ -57,12 +57,18 @@ PLIST
 plutil -lint "$contents/Info.plist"
 # 保留编译器生成的程序，发布流程不执行签名或公证。
 cmp "target/packed/$target/release/ztools-rust" "$exe"
-ln -s /Applications "$volume/Applications"
-cp LICENSE README.md "$volume/"
-mkdir -p "$volume/examples/ascii-uppercase"
-cp crates/wasm/examples/ascii-uppercase/plugin.{json,wasm} "$volume/examples/ascii-uppercase/"
+resources="$contents/Resources"
+cp LICENSE README.md "$resources/"
+mkdir -p "$resources/examples/ascii-uppercase"
+cp crates/wasm/examples/ascii-uppercase/plugin.{json,wasm} "$resources/examples/ascii-uppercase/"
 
-hdiutil create -volname "ZTools Rust" -srcfolder "$volume" -fs HFS+ -format UDZO "$work/$name"
+# 直接写入访达布局，CI 无需启动访达或请求自动化权限。
+python3 -m venv "$work/venv"
+"$work/venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: \
+    --require-hashes -r packaging/macos/requirements.txt
+xcrun swift packaging/macos/background.swift "$work"
+"$work/venv/bin/dmgbuild" -s packaging/macos/dmg-settings.py \
+    -D app="$app" -D background="$work/background.png" "ZTools Rust" "$work/$name"
 hdiutil verify "$work/$name"
 (cd "$work" && shasum -a 256 "$name" > "$name.sha256")
 mv "$work/$name" "$work/$name.sha256" "$out/"

@@ -55,11 +55,12 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
+        timeout-minutes: 6
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - run: cargo clippy --locked -p ztools-rust --all-targets --no-default-features -- -D warnings
       - run: cargo test --locked --workspace
-      - run: cargo test --locked -p ztools-rust --all-features
+      - run: cargo test --locked -p ztools-rust --no-default-features
 
   build:
     name: Build / ${{ matrix.platform }}-${{ matrix.arch }}
@@ -80,6 +81,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} --no-self-update
+        timeout-minutes: 6
       - name: Windows installer and portable ZIP
         if: runner.os == 'Windows'
         shell: pwsh
