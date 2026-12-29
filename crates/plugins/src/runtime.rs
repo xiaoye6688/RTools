@@ -46,6 +46,34 @@ fn parse(name: &str, source: &str, cx: &mut Context) -> Result<Module, String> {
     .map_err(|e| format!("无法解析 {name}：{e}"))
 }
 
+// 初始化模块先于用户脚本执行，保证顶层的 dbStorage 读取也能重放。
+// 参数整体以 JSON 字面量编码，不把插件指令当成待执行的代码。
+fn utools_driver(
+    bundle: &Bundle,
+    replay: &Replay,
+    entry: &str,
+    loader: &MapModuleLoader,
+    cx: &mut Context,
+) -> Result<String, String> {
+    let adapter = parse("utools.js", include_str!("utools.mjs"), cx)?;
+    loader.insert("rtools-utools", adapter);
+    let state =
+        serde_json::to_string(&(&replay.initial, &replay.random)).map_err(|e| e.to_string())?;
+    let setup =
+        format!("import {{initializeUtools}} from 'rtools-utools'; initializeUtools(...{state});");
+    loader.insert("rtools-setup", parse("setup.js", &setup, cx)?);
+    let args = serde_json::to_string(&(
+        &bundle.features,
+        &replay.query,
+        &replay.steps,
+        bundle.clipboard,
+    ))
+    .map_err(|e| e.to_string())?;
+    Ok(format!(
+        "import 'rtools-setup'; import {entry}; import {{renderUtools}} from 'rtools-utools'; export default JSON.stringify(await renderUtools(...{args}));"
+    ))
+}
+
 fn snapshot(bundle: &Bundle, replay: &Replay) -> Result<Snapshot, String> {
     // MapModuleLoader only knows about the modules explicitly provided below.
     // Neither static nor dynamic imports fall back to the host filesystem.
@@ -60,9 +88,11 @@ fn snapshot(bundle: &Bundle, replay: &Replay) -> Result<Snapshot, String> {
     limits.set_recursion_limit(512);
     limits.set_stack_size_limit(128 * 1024);
     crate::data::install(&mut cx).map_err(|e| e.to_string())?;
-    let sdk = parse("sdk.js", include_str!("compat.mjs"), &mut cx)?;
-    for name in ["@rtools/declarative-ui", "react"] {
-        loader.insert(name, sdk.clone());
+    if bundle.features.is_empty() {
+        let sdk = parse("sdk.js", include_str!("compat.mjs"), &mut cx)?;
+        for name in ["@rtools/declarative-ui", "react"] {
+            loader.insert(name, sdk.clone());
+        }
     }
     for (name, source) in &bundle.modules {
         let path = format!("bundle/{name}");
@@ -73,19 +103,23 @@ fn snapshot(bundle: &Bundle, replay: &Replay) -> Result<Snapshot, String> {
     // control characters, quotes and backslashes in the search text.
     let entry =
         serde_json::to_string(&format!("bundle/{}", bundle.entry)).map_err(|e| e.to_string())?;
-    let parameters = serde_json::to_string(&(
-        &replay.query,
-        &replay.steps,
-        bundle.clipboard,
-        &replay.initial,
-        &replay.random,
-    ))
-    .map_err(|e| e.to_string())?;
-    let driver = format!(
-        "import {{ renderPlugin }} from '@rtools/declarative-ui';\n\
+    let driver = if !bundle.features.is_empty() {
+        utools_driver(bundle, replay, &entry, &loader, &mut cx)?
+    } else {
+        let parameters = serde_json::to_string(&(
+            &replay.query,
+            &replay.steps,
+            bundle.clipboard,
+            &replay.initial,
+            &replay.random,
+        ))
+        .map_err(|e| e.to_string())?;
+        format!(
+            "import {{ renderPlugin }} from '@rtools/declarative-ui';\n\
          import * as plugin from {entry};\n\
          export default JSON.stringify(await renderPlugin(plugin.default, ...{parameters}));"
-    );
+        )
+    };
     let main = parse("driver.js", &driver, &mut cx)?;
     let evaluated = main.load_link_evaluate(&mut cx);
     cx.run_jobs().map_err(|e| e.to_string())?;
@@ -116,6 +150,10 @@ pub(super) fn run(bundle: Bundle, replay: &Replay) -> Result<Reply, String> {
     let mut digest = Sha256::new()
         .chain_update(bundle.entry.as_bytes())
         .chain_update([u8::from(bundle.clipboard)]);
+    // 变更命令、功能顺序或说明后，旧视图中的行操作不能沿用。
+    let features = serde_json::to_vec(&bundle.features).map_err(|e| e.to_string())?;
+    digest.update(features.len().to_le_bytes());
+    digest.update(features);
     for (name, code) in &bundle.modules {
         digest.update(name.len().to_le_bytes());
         digest.update(name.as_bytes());

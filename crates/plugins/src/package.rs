@@ -1,12 +1,12 @@
-use super::Plugin;
+use super::{Plugin, utools};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-const MAX_MANIFEST: usize = 128 * 1024;
-const MAX_SCRIPT_BYTES: usize = 2 * 1024 * 1024;
+pub(super) const MAX_MANIFEST: usize = 128 * 1024;
+pub(super) const MAX_SCRIPT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_MODULES: usize = 64;
 
 #[derive(Deserialize)]
@@ -21,6 +21,8 @@ struct Manifest {
     #[serde(rename = "nativeComponents", default)]
     native_components: Vec<serde_json::Value>,
     targets: Option<serde_json::Value>,
+    #[serde(skip)]
+    features: Vec<utools::Feature>,
 }
 
 pub(crate) struct Bundle {
@@ -29,6 +31,7 @@ pub(crate) struct Bundle {
     pub entry: String,
     pub modules: BTreeMap<String, String>,
     pub clipboard: bool,
+    pub features: Vec<utools::Feature>,
 }
 
 pub(super) fn check_file(path: &Path, directory: bool) -> Result<(), String> {
@@ -76,8 +79,25 @@ fn valid_id(value: &str) -> bool {
 fn inspect(dir: &Path) -> Result<(Manifest, PathBuf), String> {
     check_file(dir, true)?;
     let text = read_file(&dir.join("plugin.json"), MAX_MANIFEST)?;
-    let manifest: Manifest = serde_json::from_str(text.trim_start_matches('\u{feff}'))
+    let raw: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
         .map_err(|e| format!("plugin.json 格式错误：{e}"))?;
+    if raw.get("preload").is_some() {
+        let parsed = utools::parse(dir, &text)?;
+        let entry = check_entry(dir, &parsed.entry)?;
+        let manifest = Manifest {
+            id: parsed.id,
+            name: parsed.name,
+            description: parsed.description,
+            entry: parsed.entry,
+            permissions: vec!["clipboard".into()],
+            native_components: vec![],
+            targets: None,
+            features: parsed.features,
+        };
+        return Ok((manifest, entry));
+    }
+    let manifest: Manifest =
+        serde_json::from_value(raw).map_err(|e| format!("RTools 清单格式错误：{e}"))?;
     if !valid_id(&manifest.id) || manifest.name.trim().is_empty() || manifest.name.len() > 512 {
         return Err("插件名称或标识无效".into());
     }
@@ -125,6 +145,7 @@ pub(crate) fn discover(root: &Path) -> Vec<Plugin> {
             let dir = item.path();
             let (manifest, _) = inspect(&dir).ok()?;
             Some(Plugin {
+                commands: manifest.features.into_iter().flat_map(|f| f.cmds).collect(),
                 id: manifest.id,
                 name: manifest.name,
                 dir,
@@ -140,6 +161,19 @@ pub(crate) fn discover(root: &Path) -> Vec<Plugin> {
 // including for dynamic import(). Do not follow directory junctions or links.
 pub(crate) fn load(dir: &Path) -> Result<Bundle, String> {
     let (manifest, entry) = inspect(dir)?;
+    if !manifest.features.is_empty() {
+        // 仅提供预加载脚本。插件目录里的 HTML、其它模块和依赖不会交给引擎。
+        let script = read_file(&entry, MAX_SCRIPT_BYTES)?;
+        utools::check_script(&script)?;
+        return Ok(Bundle {
+            id: manifest.id,
+            name: manifest.name,
+            entry: manifest.entry.clone(),
+            modules: BTreeMap::from([(manifest.entry, script)]),
+            clipboard: true,
+            features: manifest.features,
+        });
+    }
     let root = entry.parent().ok_or("插件路径无效")?;
     let mut modules = BTreeMap::new();
     let mut stack = vec![(root.to_owned(), 0)];
@@ -185,6 +219,7 @@ pub(crate) fn load(dir: &Path) -> Result<Bundle, String> {
             .ok_or("缺少入口文件")?
             .into(),
         modules,
+        features: Vec::new(),
         clipboard: manifest.permissions.iter().any(|p| p == "clipboard"),
     })
 }

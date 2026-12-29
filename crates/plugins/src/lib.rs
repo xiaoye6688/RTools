@@ -10,6 +10,7 @@ mod package;
 mod preview;
 mod runtime;
 mod session;
+pub mod utools;
 mod worker;
 
 pub use worker::run_worker_if_requested;
@@ -20,6 +21,8 @@ pub struct Plugin {
     pub name: String,
     pub dir: PathBuf,
     pub description: String,
+    /// uTools 文本命令，供启动器建立索引。普通声明式插件为空。
+    pub commands: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

@@ -1,0 +1,9 @@
+{
+  "name": "文本小助手",
+  "description": "用 uTools 文本模板转换大小写、去除多余空格或统计字数。",
+  "preload": "preload.js",
+  "features": [
+    { "code": "transform", "cmds": ["文本转换", "convert"], "explain": "输入文本，选中转换结果后准备复制" },
+    { "code": "length", "cmds": ["统计长度", "length"], "explain": "按 Unicode 码点统计字符数量" }
+  ]
+}
