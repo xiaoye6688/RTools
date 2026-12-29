@@ -26,17 +26,29 @@ src/
 │   └── smoke.rs + smoke/     隔离窗口自检
 ├── plugins.rs + plugins/     标准版插件中心、市场和运行界面
 ├── native_plugins.rs + …     精简版离线 WASM 插件
-├── toolkit.rs + toolkit/     通用输入、计算、输出和保存
+├── toolkit.rs + toolkit/     通用输入输出、双向转换、识码、Wi-Fi 分享和保存
 ├── productivity.rs + …       日历与计时器
 ├── organizer.rs + …          便签与待办
 ├── snippets.rs + …           常用文本与表情
-├── archives.rs + …           ZIP 任务、解压回滚和交互
-├── monitor.rs + monitor/     按需采样和进程列表
-├── history.rs / pictures.rs  剪贴板历史、图片与 OCR 面板
-└── style.rs / task.rs        共用样式和阻塞任务适配
+├── archives.rs + …           ZIP 压缩与解压草稿、任务和解压回滚
+├── monitor.rs + monitor/     按需采样、进程列表和结束确认
+├── history.rs + history/     剪贴板历史、预览与删除确认
+├── pictures.rs + pictures/   图片载入、文字识别与格式转换
+├── style.rs + style/         共用样式、滚动列表、表格对齐和右键交互
+└── task.rs                   阻塞任务适配
 ```
 
 上表中的 `…` 代表同名子目录。入口文件定义对外可见的状态、消息和操作。拆出去的视图、任务和测试仍归各自的功能模块管理。
+
+纵向列表复用 [style/scroll.rs](../src/style/scroll.rs) 的 `list`。需要按 ID 复位时使用 `named`。固定表头使用 `TABLE_INSET` 和 `table`，使筛选前后的列宽一致。Iced 处理滚轮、触控、焦点和滚动位置，滑块绘制与拖动共用 [rail.rs](../src/style/scroll/rail.rs) 的尺寸计算。
+
+[右键事件](../src/style/pointer.rs)在滚动内容与窗口之间转换坐标。进程菜单在列表外绘制。[结束确认](../src/monitor/end.rs)冻结当前快照，确认时重新检查 PID、名称和启动时间，再由[平台层](../crates/desktop/src/process.rs)核对所属用户和进程状态。
+
+[编解码](../src/toolkit/codec.rs)把原有算法编号按方向分组。反向转换使用完整结果，超出输入上限时保留原文。[Wi-Fi 表单](../src/toolkit/wifi.rs)区分自动填名、手动获取名称和主动读取密码。只有最后一种操作可由[平台层](../crates/desktop/src/wifi.rs)请求当前网络的密码。编辑、切换和关闭会使旧请求失效。
+
+[模式切换](../src/toolkit/modes.rs)维护操作方向和可复用结果的范围。[分项结果](../src/toolkit/view/summary.rs)与整段复制共用同一次计算。ZIP 在[两份草稿](../src/archives/draft.rs)中记录各自的输入和目标，复用路径与执行读写分开处理。
+
+[面板路由](../src/launcher/actions/panels.rs)将截图交给图片面板或[二维码识别页](../src/toolkit/reader.rs)。识别期间保留原截图，返回后复用原图。离开工具时清除内容并使未完成请求失效。[识别库](../crates/tools/src/qr/read.rs)用 `quircs` 处理内存中的图片，不负责文件访问或执行识别出的内容。
 
 ## 功能库
 
@@ -47,7 +59,7 @@ src/
 | [catalog](../crates/catalog/src/lib.rs) | 程序发现、系统工具、本地化名称、图标、打开和定位 |
 | [search](../crates/search/src/lib.rs) | 查询匹配、拼音与文件索引 |
 | [store](../crates/store/src/lib.rs) | 配置、历史、固定项、旧数据导入和恢复 |
-| [desktop](../crates/desktop/src/lib.rs) | 单实例、托盘、热键、鼠标手势、系统窗口和前台选区 |
+| [desktop](../crates/desktop/src/lib.rs) | 单实例、托盘、热键、鼠标手势、系统窗口、前台选区、进程结束和当前 Wi-Fi 访问 |
 | [utilities](../crates/utilities/src/lib.rs) | 截图、取色、系统信息、自启和系统凭据 |
 | [translate](../crates/translate/src/lib.rs) | 地址校验、语种推断、普通和 AI 翻译协议、模型列表获取与分页、HTTP 请求和响应解析 |
 | [clipboard](../crates/clipboard/src/lib.rs) | 剪贴板数据、格式转换与历史管理 |
@@ -56,7 +68,7 @@ src/
 | [plugins](../crates/plugins/src/lib.rs) | RTools 声明式 JS 与 uTools 文本插件的发现、预检、执行及存储 |
 | [wasm](../crates/wasm/src/lib.rs) | WASM 插件的校验、资源限制与执行 |
 
-根包组合这些能力。功能库之间现有的直接依赖为 `rtools-plugins → rtools-store → rtools-catalog`。标准版启用 `legacy-js`，精简版关闭此特性并使用 `native_plugins`。平台分支放在功能库内部，面板通过共同入口调用。
+根包组合这些能力。`rtools-plugins` 依赖 `rtools-store`，后者引用 `rtools-catalog` 和 `rtools-builtin`。固定项与最近使用按稳定 ID 更新旧默认名称，保留自定义名称。标准版启用 `legacy-js`，精简版关闭此特性并使用 `native_plugins`。平台分支放在功能库内部，面板通过共同入口调用。
 
 ### 应用更新
 
