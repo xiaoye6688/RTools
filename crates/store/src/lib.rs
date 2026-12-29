@@ -199,7 +199,22 @@ impl State {
     fn normalize(&mut self) {
         for items in [&mut self.pins, &mut self.recent] {
             let mut seen = HashSet::new();
-            items.retain(|item| {
+            items.retain_mut(|item| {
+                // 固定项和最近使用保存了当时的标题，只迁移旧默认名。
+                if let Some(id) = item.target.strip_prefix(rtools_builtin::PREFIX)
+                    && matches!(
+                        (id, item.name.as_str()),
+                        ("crypto-tool", "编码与摘要")
+                            | ("json-format", "JSON 格式化")
+                            | ("qr-code", "二维码生成" | "二维码")
+                            | ("archive", "ZIP 压缩")
+                            | ("color-picker", "屏幕取色与配色")
+                            | ("todo", "待办清单")
+                    )
+                    && let Some(tool) = rtools_builtin::get(id)
+                {
+                    item.name = tool.name.into();
+                }
                 !item.target.trim().is_empty() && seen.insert(target_key(&item.target).into_owned())
             });
         }

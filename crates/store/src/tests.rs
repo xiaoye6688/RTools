@@ -101,6 +101,47 @@ fn history_is_bounded_and_refreshes_the_most_recent_name() {
 }
 
 #[test]
+fn reload_updates_only_old_default_tool_titles() {
+    let dir = tempdir().unwrap();
+    let codec = Item {
+        target: "tool:crypto-tool".into(),
+        name: "编码与摘要".into(),
+    };
+    let mut state = State::default();
+    state.toggle_pin(codec.clone());
+    let previous = [
+        ("json-format", "JSON 格式化"),
+        ("qr-code", "二维码生成"),
+        ("archive", "ZIP 压缩"),
+    ];
+    for (id, title) in previous {
+        state.toggle_pin(Item {
+            target: format!("tool:{id}"),
+            name: title.into(),
+        });
+    }
+    state.record(codec.clone());
+    state.record(Item {
+        target: "plugin:custom".into(),
+        ..codec
+    });
+    save_to(dir.path(), &state).unwrap();
+    let mut restored = load_from(dir.path(), None);
+    assert_eq!(restored.pins[0].name, "编码与解码");
+    for (index, (id, _)) in previous.into_iter().enumerate() {
+        assert_eq!(
+            restored.pins[index + 1].name,
+            rtools_builtin::get(id).unwrap().name
+        );
+    }
+    assert_eq!(restored.recent[0].name, "编码与摘要");
+    assert_eq!(restored.recent[1].name, "编码与解码");
+    restored.pins[0].name = "我的转换工具".into();
+    save_to(dir.path(), &restored).unwrap();
+    assert_eq!(load_from(dir.path(), None).pins[0].name, "我的转换工具");
+}
+
+#[test]
 fn pins_keep_order_across_reload_and_reject_invalid_moves() {
     let dir = tempdir().unwrap();
     let mut state = State::default();

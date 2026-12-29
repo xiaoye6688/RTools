@@ -165,22 +165,11 @@ fn plugin(id: &str, plugins: &Value, pinned: bool) -> Option<Item> {
     if plugins[id]["revoked"] == true || plugins[id]["enabled"] == false {
         return None;
     }
-    let title = match id {
-        "calculator" => "计算器",
-        "json-format" => "JSON 格式化",
-        "timestamp" => "时间戳",
-        "crypto-tool" => "编码与摘要",
-        "qr-code" => "二维码",
-        "file-compare" => "文本对比",
-        "color-picker" => "屏幕取色与配色",
-        "memo" => "便签",
-        "todo" => "待办清单",
-        "system-settings" => {
-            return Some(Item {
-                name: "设置".into(),
-                target: "tool:settings".into(),
-            });
-        }
+    // 只将旧版明确支持的内置命令映射到现有工具，第三方同名插件仍走插件分支。
+    let id = match id {
+        "calculator" | "json-format" | "timestamp" | "crypto-tool" | "qr-code" | "file-compare"
+        | "color-picker" | "memo" | "todo" => id,
+        "system-settings" => "settings",
         _ if (pinned || plugins[id].is_object()) && valid_id(id) => {
             return Some(Item {
                 name: id.into(),
@@ -190,7 +179,7 @@ fn plugin(id: &str, plugins: &Value, pinned: bool) -> Option<Item> {
         _ => return None,
     };
     Some(Item {
-        name: title.into(),
+        name: rtools_builtin::get(id)?.name.into(),
         target: format!("tool:{id}"),
     })
 }
