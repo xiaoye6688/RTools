@@ -27,6 +27,12 @@ impl Launcher {
         let changed = msg.changes_catalog();
         let task = self.plugin.update(msg).map(Msg::Plugins);
         #[cfg(feature = "legacy-js")]
+        if self.plugin.auto_update != self.state.settings.plugin_auto_update && self.smoke.is_none()
+        {
+            self.state.settings.plugin_auto_update = self.plugin.auto_update;
+            self.persist();
+        }
+        #[cfg(feature = "legacy-js")]
         if matches!(self.section, Section::Plugins | Section::Market) {
             self.section = if self.plugin.market_open() {
                 Section::Market

@@ -39,6 +39,9 @@ pub enum Msg {
     Feed(Feed),
     Category(String),
     Publish,
+    AutoUpdate(bool),
+    Scheduled,
+    Available(Result<Vec<Listing>, String>),
     CheckUpdates,
     Checked(Result<upgrades::Report, String>),
     ShowUpdate(PathBuf),
@@ -175,6 +178,8 @@ pub struct Panel {
     offline: bool,
     removing: Option<PathBuf>,
     report: Option<String>,
+    pub(crate) auto_update: bool,
+    updating: Vec<PathBuf>,
     checking: bool,
     pending_details: Option<PathBuf>,
     market: Option<Vec<Listing>>,
@@ -208,6 +213,8 @@ impl Panel {
             feed: Feed::All,
             offline: false,
             report: None,
+            auto_update: false,
+            updating: Vec::new(),
             checking: false,
             removing: None,
             pending_details: None,
@@ -270,12 +277,7 @@ impl Panel {
         self.message = None;
         if let Some(target) = id {
             let reason = match self.local.iter().find(|p| p.item.target == target) {
-                Some(p)
-                    if p.receipt.is_some() && (self.refreshing || self.installing.is_some()) =>
-                {
-                    "正在更改插件，请稍候。"
-                }
-                Some(p) if self.toggling.as_ref() == Some(&p.dir) => "正在更改插件状态，请稍候。",
+                Some(p) if !self.can_open(p) => "正在更改插件，请稍候。",
                 Some(p) if p.state == State::Disabled => {
                     "这个插件已停用，可在「我的插件」中重新启用。"
                 }
@@ -300,6 +302,16 @@ impl Panel {
                     .split_once(':')
                     .is_some_and(|(_, id)| id == item.id)
         })
+    }
+
+    // 读取目录不影响启动器。仅拦截可能被本次操作替换的插件。
+    fn can_open(&self, plugin: &Plugin) -> bool {
+        self.toggling.as_ref() != Some(&plugin.dir)
+            && !self.updating.contains(&plugin.dir)
+            && plugin
+                .receipt
+                .as_ref()
+                .is_none_or(|r| !self.refreshing && self.installing.as_ref() != Some(&r.id))
     }
 
     fn busy(&self) -> bool {

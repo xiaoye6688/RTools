@@ -4,19 +4,26 @@ use super::{Msg, Panel, Plugin, Runtime, State, entry, fact, mark, short};
 use crate::style::{self, BOLD, card, glyph, line, pill, secondary};
 use iced::{
     Center, Element, Fill,
-    widget::{button, column, container, row, space, text},
+    widget::{button, column, container, row, space, text, toggler},
 };
 
 impl Panel {
     pub(super) fn update_settings(&self) -> Element<'_, Msg> {
         let enabled = !self.busy();
         let controls = row![
-            text("检查通过 RTools 市场安装的插件是否有新版本。")
+            toggler(self.auto_update)
+                .label("自动更新")
+                .size(18)
+                .text_size(13)
+                .on_toggle_maybe(enabled.then_some(Msg::AutoUpdate)),
+            text("仅更新已启用的 RTools 市场插件，新增权限需确认。")
                 .size(12)
                 .style(secondary)
                 .width(Fill),
             button(
-                text(if self.checking {
+                text(if !self.updating.is_empty() {
+                    "正在更新…"
+                } else if self.checking {
                     "更新检查中…"
                 } else {
                     "检查全部更新"
@@ -59,7 +66,8 @@ impl Panel {
             &plugin.description,
             &by,
             status,
-            (plugin.state.available() && enabled).then(|| Msg::Open(plugin.item.target.clone())),
+            (plugin.state.available() && self.can_open(plugin))
+                .then(|| Msg::Open(plugin.item.target.clone())),
         )]
         .align_y(Center)
         .spacing(3);

@@ -8,7 +8,7 @@ mod distribution;
 pub mod managed;
 mod registry;
 
-pub use distribution::{UpdateMode, browse, bundled, check_updates, update};
+pub use distribution::{UpdateMode, browse, bundled, check_updates, parse_catalog, update};
 pub use registry::{Runtime, Source, version};
 
 use sha2::{Digest, Sha256};

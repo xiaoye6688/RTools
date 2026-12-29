@@ -201,6 +201,12 @@ impl Launcher {
             tools: Default::default(),
         };
         let first = app.refresh();
+        #[cfg(feature = "legacy-js")]
+        let first = {
+            app.plugin.auto_update = app.state.settings.plugin_auto_update && app.smoke.is_none();
+            let updates = app.plugin.update(plugins::Msg::Scheduled).map(Msg::Plugins);
+            Task::batch([first, updates])
+        };
         (
             app,
             Task::batch([open.map(Msg::Ready), native, scan(), first, icons]),
@@ -244,6 +250,17 @@ impl Launcher {
             events,
             self.productivity.subscription().map(Msg::Productivity),
         ]);
+        // 不依赖剪贴板或文件扫描的短周期定时器，关闭开关后取消订阅。
+        #[cfg(feature = "legacy-js")]
+        let events = if self.plugin.auto_update && self.smoke.is_none() {
+            Subscription::batch([
+                events,
+                iced::time::every(Duration::from_secs(6 * 3600))
+                    .map(|_| Msg::Plugins(plugins::Msg::Scheduled)),
+            ])
+        } else {
+            events
+        };
         if self.history.is_some()
             || (self.awaiting_index || self.index.as_ref().is_some_and(|i| i.is_scanning()))
                 && (self.visible

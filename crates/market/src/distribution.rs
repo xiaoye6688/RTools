@@ -10,7 +10,15 @@ const SEED: &[u8] = include_bytes!("../seed/catalog.json");
 
 /// 仅检查 RTools 在线目录，不下载包，不上传本机插件清单。
 pub fn check_updates() -> Result<Vec<Listing>, String> {
-    registry::parse(&index(get)?, false)
+    parse_catalog(&index(get)?)
+}
+
+/// 解析 RTools 发布工具生成的目录，只检查格式。安装时仍须从固定来源再验证。
+pub fn parse_catalog(bytes: &[u8]) -> Result<Vec<Listing>, String> {
+    if bytes.len() as u64 > CATALOG_LIMIT {
+        return Err("插件市场目录过大".into());
+    }
+    registry::parse(bytes, false)
 }
 
 fn index(mut fetch: impl FnMut(&str, u64) -> Result<Vec<u8>, String>) -> Result<Vec<u8>, String> {
@@ -36,7 +44,7 @@ pub fn browse(source: Source) -> Result<(Vec<Listing>, bool), String> {
     match source {
         Source::ZTools => crate::list().map(|items| (items, false)),
         Source::RTools => match index(get) {
-            Ok(bytes) => registry::parse(&bytes, false).map(|items| (items, false)),
+            Ok(bytes) => parse_catalog(&bytes).map(|items| (items, false)),
             Err(_) => bundled().map(|items| (items, true)),
         },
     }
@@ -100,7 +108,7 @@ fn apply_with(
     let current = if package.bundled {
         bundled()?
     } else {
-        registry::parse(&index(&mut fetch)?, false)?
+        parse_catalog(&index(&mut fetch)?)?
     };
     if !current.contains(item) {
         return Err("插件已变更或下架，请刷新并重新确认".into());

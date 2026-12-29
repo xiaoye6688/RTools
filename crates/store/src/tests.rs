@@ -159,3 +159,16 @@ fn files(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 
 // Construct real LevelDB data in memory and write it only to the test fixture.
 // The migration must leave every byte of the fixture (including LOCK) intact.
+
+#[test]
+fn plugin_update_requires_opt_in_even_with_legacy_settings() {
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join(STATE), br#"{"settings":{"theme":"dark"}}"#).unwrap();
+    let mut old = load_from(dir.path(), None);
+    assert!(!old.settings.plugin_auto_update);
+    old.settings.plugin_auto_update = true;
+    save_to(dir.path(), &old).unwrap();
+    let restored = load_from(dir.path(), None);
+    assert!(restored.settings.plugin_auto_update);
+    assert_eq!(restored.settings.theme, "dark");
+}

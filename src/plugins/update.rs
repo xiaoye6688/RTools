@@ -27,6 +27,9 @@ impl Panel {
                 self.category = name;
                 return self.reset_list();
             }
+            Msg::AutoUpdate(enabled) => return self.configure_updates(enabled),
+            Msg::Scheduled => return self.schedule(),
+            Msg::Available(result) => return self.available(result),
             Msg::CheckUpdates => return self.check(None),
             Msg::ShowUpdate(dir) => return self.check(Some(dir)),
             Msg::Checked(result) => self.checked(result),
