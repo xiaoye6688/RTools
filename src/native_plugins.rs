@@ -1,8 +1,10 @@
 //! Offline plugin UI used when the legacy plugin runtime is not linked.
 
+mod availability;
 mod view;
 
 use crate::task::blocking;
+use availability::Availability;
 use iced::{
     Task,
     widget::{operation, text_editor},
@@ -111,18 +113,23 @@ struct Installed {
     item: Item,
     dir: PathBuf,
     description: String,
+    availability: Availability,
 }
 
 fn installed(plugins: Vec<Plugin>) -> Vec<Installed> {
     plugins
         .into_iter()
-        .map(|p| Installed {
-            item: Item {
-                name: p.name,
-                target: format!("wasm:{}", p.id),
-            },
-            dir: p.dir,
-            description: p.description,
+        .filter_map(|p| {
+            let availability = Availability::read(&p.dir)?;
+            Some(Installed {
+                item: Item {
+                    name: p.name,
+                    target: format!("wasm:{}", p.id),
+                },
+                dir: p.dir,
+                description: p.description,
+                availability,
+            })
         })
         .collect()
 }
@@ -194,7 +201,7 @@ impl Panel {
         }
         if let Some(target) = id {
             self.notice = Some(if target.starts_with("wasm:") {
-                "未找到此插件，请检查目录后刷新。".into()
+                "插件不存在、已停用或状态异常，请检查后刷新。".into()
             } else {
                 "当前版本仅支持 WASM 文本插件。".into()
             });
@@ -284,6 +291,7 @@ impl Panel {
                     return Task::none();
                 }
                 let dir = plugin.dir.clone();
+                let availability = plugin.availability.clone();
                 let input = self.input.text();
                 if input.len() > LIMIT {
                     self.notice = Some("输入超过 64 KiB，请缩短文本后再试。".into());
@@ -295,7 +303,7 @@ impl Panel {
                 self.output = None;
                 self.running = true;
                 return blocking(
-                    move || rtools_wasm::run(&dir, &input),
+                    move || availability.run(&dir, &input),
                     move |res| Msg::Completed(revision, res),
                 );
             }
