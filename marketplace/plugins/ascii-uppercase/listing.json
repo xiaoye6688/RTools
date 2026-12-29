@@ -1,0 +1,6 @@
+{
+  "author": "RTools",
+  "version": "1.0.0",
+  "category": "文本处理",
+  "changelog": "支持原地转换 ASCII 英文字母，保留其他字符。"
+}
