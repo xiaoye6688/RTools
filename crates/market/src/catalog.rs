@@ -44,6 +44,11 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Listing>, String> {
             .map_err(Clone::clone)
             .and_then(|p| package(row, p, id, version));
         result.push(Listing {
+            source: crate::Source::ZTools,
+            runtime: crate::Runtime::Js,
+            category: String::new(),
+            changelog: String::new(),
+            featured: false,
             id: id.to_owned(),
             name: name.to_owned(),
             description: row["description"]
@@ -117,6 +122,7 @@ fn package(row: &Value, perms: &[String], id: &str, version: &str) -> Result<Pac
         return Err("目录中的 SHA-256 摘要不一致".into());
     }
     Ok(Package {
+        bundled: false,
         url: url.to_owned(),
         size,
         sha256: hash.to_ascii_lowercase(),

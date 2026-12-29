@@ -1,11 +1,15 @@
-//! 官方 V2 插件市场客户端，只有用户操作才触发下载。
-//!
-//! 两个入口都会阻塞，调用方应在工作线程上调用。市场本身从不加载或执行插件。
+//! RTools 和 ZTools V2 插件市场。网络与安装操作须在后台执行，均不执行插件。
 
 #![forbid(unsafe_code)]
 
 mod archive;
 mod catalog;
+mod distribution;
+pub mod managed;
+mod registry;
+
+pub use distribution::{UpdateMode, browse, bundled, check_updates, update};
+pub use registry::{Runtime, Source, version};
 
 use sha2::{Digest, Sha256};
 use std::{
@@ -21,6 +25,11 @@ const DOWNLOAD_LIMIT: u64 = 8 * 1024 * 1024;
 /// 市场中的一个插件。不兼容的条目可以用于浏览，但不可安装。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listing {
+    pub source: Source,
+    pub runtime: Runtime,
+    pub category: String,
+    pub changelog: String,
+    pub featured: bool,
     pub id: String,
     pub name: String,
     pub description: String,
@@ -32,6 +41,7 @@ pub struct Listing {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Package {
+    bundled: bool,
     url: String,
     size: u64,
     sha256: String,
@@ -54,14 +64,17 @@ impl Listing {
     }
 }
 
-/// 用户打开市场时请求一次官方目录。不会拉取图标、截图或第三方资源。
+/// 读取原有 ZTools V2 兼容目录。
 pub fn list() -> Result<Vec<Listing>, String> {
     catalog::parse(&get(CATALOG, CATALOG_LIMIT)?)
 }
 
 /// 用户确认插件及权限后调用。成功返回新插件目录，拒绝覆盖同名目录。
 pub fn install(listing: &Listing, root: &Path) -> Result<PathBuf, String> {
-    install_with(listing, root, get)
+    match listing.source {
+        Source::ZTools => install_with(listing, root, get),
+        Source::RTools => distribution::install(listing, root),
+    }
 }
 
 fn install_with(
@@ -77,13 +90,18 @@ fn install_with(
         .ok_or("插件已变更或下架，请刷新市场并重新确认")?;
     let package = current.package.as_ref().map_err(Clone::clone)?;
     let bytes = fetch(&package.url, package.size)?;
+    verify_bytes(package, &bytes)?;
+    archive::install(&bytes, &current, package, root)
+}
+
+fn verify_bytes(package: &Package, bytes: &[u8]) -> Result<(), String> {
     if bytes.len() as u64 != package.size {
         return Err("插件包大小不符，已取消安装".into());
     }
-    if format!("{:x}", Sha256::digest(&bytes)) != package.sha256 {
+    if format!("{:x}", Sha256::digest(bytes)) != package.sha256 {
         return Err("插件包 SHA-256 校验失败，已取消安装".into());
     }
-    archive::install(&bytes, &current, package, root)
+    Ok(())
 }
 
 fn get(url: &str, limit: u64) -> Result<Vec<u8>, String> {

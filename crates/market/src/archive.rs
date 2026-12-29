@@ -39,7 +39,7 @@ pub(crate) fn safe_path(path: &str) -> bool {
     path.len() <= 512 && path.split('/').all(safe_component)
 }
 
-fn unpack(
+pub(super) fn unpack(
     bytes: &[u8],
     listing: &Listing,
     package: &Package,
@@ -87,9 +87,14 @@ fn unpack(
             }
             continue;
         }
+        let wasm = listing.runtime == crate::Runtime::Wasm;
         if path == "plugin.json" {
-            if size > MAX_MANIFEST {
-                return Err("插件清单超过 128 KiB".into());
+            if size > MAX_MANIFEST || (wasm && size > 8192) {
+                return Err("插件清单超过大小限制".into());
+            }
+        } else if wasm {
+            if path != "plugin.wasm" || size > MAX_SCRIPTS {
+                return Err("WASM 插件只允许清单和不超过 2 MiB 的 plugin.wasm".into());
             }
         } else if path.ends_with(".js") {
             let rel = path.strip_prefix(base).ok_or("脚本位于入口目录之外")?;
@@ -98,6 +103,8 @@ fn unpack(
             if count > 64 || scripts > MAX_SCRIPTS || rel.matches('/').count() > 5 {
                 return Err("插件脚本超过 64 个文件、2 MiB 或 5 层目录限制".into());
             }
+        } else if listing.source == crate::Source::RTools {
+            return Err("RTools 插件包不能夹带无关文件".into());
         } else if (path.starts_with("src/") && (path.ends_with(".ts") || path.ends_with(".tsx")))
             || (path.starts_with("tests/") && path.ends_with(".mjs"))
             || (path.starts_with("tests/fixtures/") && path.ends_with(".swift"))
@@ -131,7 +138,10 @@ fn unpack(
         file.take(size + 1)
             .read_to_end(&mut data)
             .map_err(|_| "插件包内容损坏")?;
-        if data.len() as u64 != size || data.contains(&0) || std::str::from_utf8(&data).is_err() {
+        let binary = wasm && name == "plugin.wasm";
+        if data.len() as u64 != size
+            || (!binary && (data.contains(&0) || std::str::from_utf8(&data).is_err()))
+        {
             return Err("插件文件长度或 UTF-8 编码不符合要求".into());
         }
         files.insert(name, data);
@@ -139,7 +149,17 @@ fn unpack(
     let manifest = files
         .get("plugin.json")
         .ok_or("插件包根目录缺少 plugin.json")?;
-    catalog::verify_manifest(manifest, listing, package)?;
+    match listing.source {
+        crate::Source::ZTools => catalog::verify_manifest(manifest, listing, package)?,
+        crate::Source::RTools => crate::registry::verify_manifest(manifest, listing, package)?,
+    }
+    if listing.runtime == crate::Runtime::Wasm
+        && !files
+            .get("plugin.wasm")
+            .is_some_and(|m| m.starts_with(b"\0asm\x01\0\0\0"))
+    {
+        return Err("WASM 文件头无效".into());
+    }
     if files.get(&package.entry).is_none_or(Vec::is_empty) {
         return Err("找不到插件入口脚本或脚本为空".into());
     }
