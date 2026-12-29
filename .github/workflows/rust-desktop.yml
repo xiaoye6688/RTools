@@ -31,10 +31,13 @@ jobs:
     outputs:
       version: ${{ steps.manifest.outputs.version }}
       source_run: ${{ steps.previous.outputs.run_id }}
+      submissions_only: ${{ steps.changes.outputs.submissions_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # 只在 Linux 校验阶段多取一层父提交，覆盖单次提交和 PR 的合并结果。
+          fetch-depth: 2
       - id: manifest
         run: |
           args=()
@@ -46,6 +49,12 @@ jobs:
       - name: Check file lengths and workspace dependencies
         run: python3 -B packaging/check_layout.py
       - run: python3 -B -m unittest discover -s packaging -p 'test_*.py'
+      - name: Check whether only plugin submissions changed
+        id: changes
+        if: github.ref_type != 'tag'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 -B packaging/desktop_changes.py >> "$GITHUB_OUTPUT"
       - name: Find tested packages for this exact commit
         id: previous
         if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created
@@ -57,7 +66,7 @@ jobs:
   test:
     name: Test / ${{ matrix.os }}
     needs: version
-    if: needs.version.outputs.source_run == ''
+    if: needs.version.outputs.source_run == '' && needs.version.outputs.submissions_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -85,7 +94,7 @@ jobs:
   build:
     name: Build / ${{ matrix.platform }}-${{ matrix.arch }}
     needs: version
-    if: needs.version.outputs.source_run == ''
+    if: needs.version.outputs.source_run == '' && needs.version.outputs.submissions_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -134,7 +143,7 @@ jobs:
 
   release:
     name: Publish all platforms
-    # 仅找到同一提交的成功构建时，才允许本轮跳过两个矩阵。
+    # Tag 只能复用同一提交的成功构建。纯投稿执行记录没有四组安装包，不能用于发布。
     if: >-
       !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' &&
       github.event.created && needs.version.result == 'success' &&

@@ -43,6 +43,11 @@ class ReuseTests(unittest.TestCase):
             with self.subTest(change=change), patch.dict(self.run_info, change):
                 self.assertIsNone(self.select())
 
+    def test_submission_only_run_cannot_supply_a_release(self):
+        self.jobs = [{"name": "Check version and release rules", "conclusion": "success"}]
+        self.files = []
+        self.assertIsNone(self.select())
+
     def test_skipped_test_or_build(self):
         for job in self.jobs:
             with self.subTest(job=job["name"]), patch.dict(job, conclusion="skipped"):
