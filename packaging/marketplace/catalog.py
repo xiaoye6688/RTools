@@ -118,7 +118,11 @@ def decide(root, plugin_id, decision, *, previous=None, reason="", featured=Fals
 def write_package(output, row, payload):
     if output is not None:
         dest = output / package_path(row)
-        dest.parent.mkdir(parents=True, exist_ok=True)
+        output.mkdir(parents=True, exist_ok=True)
+        directory(output)
+        for folder in (output / "packages", dest.parent):
+            folder.mkdir(exist_ok=True)
+            directory(folder)
         with dest.open("xb") as handle:
             handle.write(payload)
 

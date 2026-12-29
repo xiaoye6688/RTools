@@ -68,7 +68,7 @@ class MarketplaceWorkflow(unittest.TestCase):
         self.site.mkdir()
         self.source = parent / "submissions"
         fixture = Path(__file__).resolve().parents[1] / "marketplace"
-        shutil.copytree(fixture / "plugins", self.source / "plugins")
+        shutil.copytree(fixture / "plugins", self.source / "plugins", symlinks=True)
         self.key = "tag-dedupe"
         self.current = self.source / "plugins" / self.key
         self.manifest = self.current / "plugin.json"

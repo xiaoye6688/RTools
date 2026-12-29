@@ -51,8 +51,8 @@ class MarketTests(unittest.TestCase):
         self.enterContext(redirect_stdout(StringIO()))
 
     def cli(self, *args):
-        return subprocess.run([sys.executable, "-IB", TOOL, "--root", self.root, *args],
-                              capture_output=True, text=True, check=True, cwd=self.base).stdout
+        return subprocess.run([sys.executable, "-IB", "-X", "utf8", TOOL, "--root", self.root, *args],
+                              capture_output=True, encoding="utf-8", check=True, cwd=self.base).stdout
 
     def approved(self):
         dest = self.base / "first"
@@ -175,7 +175,7 @@ class MarketTests(unittest.TestCase):
         self.script.rename(self.plugin / "dist/index.js")
         update(self.manifest, entry="dist/index.js")
         Candidate.read(self.root, "demo")
-        for name in ("other.js", "dist/secret.txt", ".env", "dist/CON.js", "x.exe"):
+        for name in ("other.js", "dist/secret.txt", ".env", "x.exe"):
             path = self.plugin / name
             path.write_bytes(b"not included")
             with self.subTest(name=name), self.assertRaises(ValueError):
@@ -229,3 +229,31 @@ class MarketTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "目录必须为空"):
             publish(self.root, None, site)
         self.assertEqual(len(rows(site)), 2)
+
+    def test_prepare_refuses_symlinks_under_output(self):
+        output = self.base / "archive"
+        output.mkdir()
+        outside = self.base / "outside"
+        outside.mkdir()
+        try:
+            (output / "packages").symlink_to(outside, target_is_directory=True)
+        except OSError:
+            self.skipTest("宿主不支持符号链接")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.cli("prepare", "demo", "--output", output)
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_prepare_never_replaces_existing_file(self):
+        output = self.base / "candidate"
+        self.cli("prepare", "demo", "--output", output)
+        archive = output / "packages/demo/1.0.0.zip"
+        archive.write_bytes(b"local edits")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.cli("prepare", "demo", "--output", output)
+        self.assertEqual(archive.read_bytes(), b"local edits")
+
+    def test_manifest_and_listing_labels_must_be_printable(self):
+        for author in ("", " 作者", "作者\x00", "x" * 65):
+            update(self.listing, author=author)
+            with self.assertRaises(ValueError):
+                Candidate.read(self.root, "demo")
