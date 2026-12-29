@@ -12,6 +12,9 @@ pub enum Event {
     Quit,
 }
 
+mod selection;
+pub use selection::{Selection, read_selection};
+
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
