@@ -36,9 +36,72 @@ pub struct Todo {
     pub done: bool,
 }
 
+/// 面板只持久化偏好。选区、译文和密钥都不进入本地状态或备份。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SuperSettings {
+    pub gesture: String,
+    pub tools: Vec<String>,
+    pub translator: Translator,
+}
+
+impl Default for SuperSettings {
+    fn default() -> Self {
+        Self {
+            gesture: "middle".into(),
+            tools: [
+                "screenshot",
+                "ocr",
+                "color-picker",
+                "clipboard",
+                "calculator",
+            ]
+            .map(String::from)
+            .into(),
+            translator: Translator::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Translator {
+    pub service: String,
+    pub target: String,
+    pub automatic: bool,
+    pub libre_url: String,
+    pub custom_url: String,
+    pub ai: std::collections::BTreeMap<String, AiProfile>,
+    /// 仅保存已配置密钥的服务账号标识，凭据由系统保管。
+    pub accounts: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AiProfile {
+    pub endpoint: String,
+    pub model: String,
+    pub instruction: String,
+}
+
+impl Default for Translator {
+    fn default() -> Self {
+        Self {
+            service: "google".into(),
+            target: "smart".into(),
+            automatic: false,
+            libre_url: "http://127.0.0.1:5000/translate".into(),
+            custom_url: String::new(),
+            ai: Default::default(),
+            accounts: Vec::new(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub super_panel: SuperSettings,
     pub double_alt: bool,
     pub theme: String,
     pub file_search: bool,
@@ -50,6 +113,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            super_panel: SuperSettings::default(),
             double_alt: true,
             theme: "system".into(),
             file_search: true,
