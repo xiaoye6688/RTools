@@ -1,4 +1,4 @@
-//! 仅供 --smoke-test --smoke-market 使用。安装固定的随附样例，只展示卸载确认。
+//! 为 --smoke-market 和 --smoke-utools 检查隔离目录内的随附样例。
 
 use super::{Msg, Page, Panel, State};
 
@@ -49,5 +49,31 @@ impl Panel {
 
     pub(crate) fn check_remove_prompt(&self) {
         assert_eq!(self.removing.as_ref(), Some(&self.local[0].dir));
+    }
+
+    pub(crate) fn assert_utools_input(&self, input: &str) {
+        assert!(matches!(&self.page, Page::Runner(p) if p.utools));
+        assert_eq!(self.runner.input, input);
+        assert!(!self.runner.busy && self.runner.result.is_none());
+    }
+
+    pub(crate) fn utools_ready(&self, page: &str) -> bool {
+        if self.busy() {
+            return false;
+        }
+        let success = match page {
+            "utools-preview" => self
+                .importing
+                .as_ref()
+                .is_some_and(|p| p.name == "文本小助手"),
+            "utools-installed" => self
+                .local
+                .iter()
+                .any(|p| p.utools && p.item.name == "文本小助手"),
+            "utools-run" => self.runner.row(0).is_some_and(|r| r.title == "HELLO 世界"),
+            _ => false,
+        };
+        assert!(success, "uTools 自检失败 {page} {:?}", self.message);
+        true
     }
 }

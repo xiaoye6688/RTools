@@ -14,6 +14,8 @@ use std::path::PathBuf;
 #[cfg(feature = "legacy-js")]
 mod market;
 mod pins;
+#[cfg(feature = "legacy-js")]
+mod utools;
 
 #[derive(Debug, Clone)]
 pub enum Step {
@@ -21,6 +23,8 @@ pub enum Step {
     Focused(bool),
     #[cfg(feature = "legacy-js")]
     WaitInstall,
+    #[cfg(feature = "legacy-js")]
+    WaitUtools(&'static str, u8),
     WaitOcr,
     Capture,
     Frame(window::Screenshot),
@@ -92,14 +96,19 @@ impl Run {
             pages.splice(pos..pos, ["app-search", "search-menu"]);
         }
         #[cfg(feature = "legacy-js")]
-        if std::env::args().any(|a| a == "--smoke-market") {
+        if std::env::args().any(|a| matches!(a.as_str(), "--smoke-market" | "--smoke-utools")) {
             // 市场自检会在临时配置中安装随附插件，禁止复用已有目录。
             assert!(
                 fs::read_dir(&dir).ok()?.next().is_none(),
                 "市场自检需要全新的空目录"
             );
             let pos = pages.iter().position(|&x| x == "workspace-dark").unwrap();
-            pages.splice(pos..pos, market::PAGES.iter().copied());
+            if std::env::args().any(|a| a == "--smoke-utools") {
+                pages.splice(pos..pos, utools::PAGES.iter().copied());
+            }
+            if std::env::args().any(|a| a == "--smoke-market") {
+                pages.splice(pos..pos, market::PAGES.iter().copied());
+            }
         }
         Some(Self {
             dir,
@@ -153,6 +162,8 @@ impl Launcher {
             }
             #[cfg(feature = "legacy-js")]
             Step::WaitInstall => self.wait_for_sample(),
+            #[cfg(feature = "legacy-js")]
+            Step::WaitUtools(page, remaining) => self.wait_utools(page, remaining),
             Step::WaitOcr => {
                 let Some(text) = self.pictures.recognition_result() else {
                     return after(100, Msg::Smoke(Step::WaitOcr));
@@ -281,6 +292,8 @@ impl Launcher {
             }
             #[cfg(feature = "legacy-js")]
             Some(page) if market::PAGES.contains(&page) => return self.smoke_market(page),
+            #[cfg(feature = "legacy-js")]
+            Some(page) if utools::PAGES.contains(&page) => return self.smoke_utools(page),
             Some("workspace-dark") => {
                 #[cfg(feature = "legacy-js")]
                 let _ = self.update(Msg::Plugins(crate::plugins::Msg::CancelRemove));
