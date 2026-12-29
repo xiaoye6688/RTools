@@ -71,6 +71,8 @@ const PAGES: &[&str] = &[
     "workspace",
     "workspace-menu",
     "settings",
+    "update-available",
+    "update-dark",
     "plugins",
     "workspace-dark",
     "dark",
@@ -324,7 +326,11 @@ impl Launcher {
                 assert_eq!(self.main_window, Some(main));
                 self.update(Msg::Native(desktop::Event::Settings))
             }
+            Some("update-available") => self.show_update_sample("light"),
+            Some("update-dark") => self.show_update_sample("dark"),
             Some("plugins") => {
+                self.updates = Default::default();
+                self.state.settings.theme = "light".into();
                 assert_eq!(self.section, Section::Settings);
                 self.update(Msg::Launch(tool_item("plugins")))
             }
@@ -364,6 +370,20 @@ impl Launcher {
             }
         };
         Task::batch([action, after(360, Msg::Smoke(Step::Capture))])
+    }
+
+    fn show_update_sample(&mut self, theme: &str) -> Task<Msg> {
+        // 只模拟比当前应用高一个补丁版本的界面，自检不会联网或打开下载链接。
+        let mut next = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("应用版本");
+        next.patch += 1;
+        self.state.settings.theme = theme.into();
+        self.updates.available = Some(crate::app_update::Release {
+            version: next.to_string(),
+            page: String::new(),
+            download: Some(String::new()),
+            portable: cfg!(windows).then(String::new),
+        });
+        Task::none()
     }
 
     fn show_smoke_menu(&mut self, page: &str) -> Task<Msg> {

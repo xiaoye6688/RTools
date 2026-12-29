@@ -171,6 +171,7 @@ impl Launcher {
             ..Default::default()
         });
         let mut app = Self {
+            updates: Default::default(),
             panel: super::super_panel::Panel::new(&state.settings.super_panel.translator),
             pictures: Default::default(),
             productivity: Default::default(),
@@ -220,9 +221,10 @@ impl Launcher {
             let updates = app.plugin.update(plugins::Msg::Scheduled).map(Msg::Plugins);
             Task::batch([first, updates])
         };
+        let check = app.initial_update_check();
         (
             app,
-            Task::batch([open.map(Msg::Ready), native, scan(), first, icons]),
+            Task::batch([open.map(Msg::Ready), native, scan(), first, icons, check]),
         )
     }
 
@@ -261,6 +263,7 @@ impl Launcher {
         };
         let events = Subscription::batch([
             events,
+            self.update_subscription(),
             self.productivity.subscription().map(Msg::Productivity),
         ]);
         // 不依赖剪贴板或文件扫描的短周期定时器，关闭开关后取消订阅。

@@ -99,6 +99,7 @@ impl Launcher {
                 Task::none()
             }
             Msg::Change(key) => self.change(key),
+            Msg::AppUpdate(event) => self.app_update(event),
             Msg::Save(seq) => {
                 if seq == self.saving {
                     self.flush()

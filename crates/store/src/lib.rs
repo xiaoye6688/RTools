@@ -106,6 +106,7 @@ pub struct Settings {
     pub theme: String,
     pub file_search: bool,
     pub clipboard: bool,
+    pub check_app_updates: bool,
     pub plugin_auto_update: bool,
     pub launch_at_login: bool,
 }
@@ -118,6 +119,7 @@ impl Default for Settings {
             theme: "system".into(),
             file_search: true,
             clipboard: false,
+            check_app_updates: true,
             plugin_auto_update: false,
             launch_at_login: false,
         }

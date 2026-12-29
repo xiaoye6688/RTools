@@ -11,6 +11,7 @@ mod pointer;
 mod smoke;
 mod startup;
 mod super_panel;
+mod updates;
 mod views;
 
 use crate::{
@@ -122,6 +123,7 @@ enum Msg {
     EditPins,
     FinishPins(bool),
     Change(OptionKey),
+    AppUpdate(updates::Event),
     Save(u64),
     Tick,
     Organizer(organizer::Msg),
@@ -139,6 +141,7 @@ enum Msg {
 }
 
 struct Launcher {
+    updates: updates::Updates,
     panel: super_panel::Panel,
     pictures: pictures::Panel,
     productivity: productivity::Panel,

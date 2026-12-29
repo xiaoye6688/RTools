@@ -4,6 +4,17 @@ use super::*;
 use std::collections::BTreeMap;
 use tempfile::tempdir;
 
+#[test]
+fn app_update_checks_are_independent_of_plugin_installation() {
+    let mut settings: Settings = serde_json::from_str(r#"{"plugin_auto_update":true}"#).unwrap();
+    assert!(settings.check_app_updates);
+    settings.check_app_updates = false;
+    let saved = serde_json::to_string(&settings).unwrap();
+    let reloaded: Settings = serde_json::from_str(&saved).unwrap();
+    assert!(!reloaded.check_app_updates);
+    assert!(reloaded.plugin_auto_update);
+}
+
 fn item(target: &str) -> Item {
     Item {
         name: target.into(),

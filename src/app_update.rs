@@ -1,0 +1,137 @@
+//! 仅请求 RTools 的公开正式版信息。安装包在用户选择后交给浏览器下载。
+
+use semver::Version;
+use serde::Deserialize;
+use std::{env::consts, time::Duration};
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+
+#[cfg(test)]
+mod tests;
+
+const LATEST: &str = "https://api.github.com/repos/xiaoye6688/RTools/releases/latest";
+pub(crate) const RELEASES: &str = "https://github.com/xiaoye6688/RTools/releases";
+const INVALID: &str = "GitHub 版本信息无效";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Release {
+    pub(crate) version: String,
+    pub(crate) page: String,
+    pub(crate) download: Option<String>,
+    pub(crate) portable: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Metadata {
+    tag_name: String,
+    html_url: String,
+    draft: bool,
+    prerelease: bool,
+    assets: Vec<Asset>,
+}
+
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
+    state: String,
+    size: u64,
+    browser_download_url: String,
+}
+
+/// 在后台线程调用。仅在正式版高于当前版本时返回下载选项。
+pub(crate) fn check() -> Result<Option<Release>, String> {
+    resolve(
+        &fetch()?,
+        env!("CARGO_PKG_VERSION"),
+        consts::OS,
+        consts::ARCH,
+    )
+}
+
+fn fetch() -> Result<Vec<u8>, String> {
+    let tls = TlsConfig::builder()
+        .provider(TlsProvider::NativeTls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .build();
+    let agent = ureq::Agent::config_builder()
+        .tls_config(tls)
+        .https_only(true)
+        .max_redirects(0)
+        .timeout_global(Some(Duration::from_secs(12)))
+        .build()
+        .new_agent();
+    let mut response = agent
+        .get(LATEST)
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "RTools")
+        .header("X-GitHub-Api-Version", "2026-03-10")
+        .call()
+        .map_err(|error| match error {
+            ureq::Error::Timeout(_) => "检查更新超时",
+            ureq::Error::StatusCode(403 | 429) => "GitHub 暂时限制访问，请稍后再试",
+            ureq::Error::StatusCode(404) => "GitHub 未找到正式版本",
+            _ => "无法连接 GitHub，请稍后再试",
+        })?;
+    if response.status() != 200 {
+        return Err("GitHub 响应异常".into());
+    }
+    response
+        .body_mut()
+        .with_config()
+        .limit(512 * 1024)
+        .read_to_vec()
+        .map_err(|_| "未能读取 GitHub 版本信息".into())
+}
+
+fn resolve(bytes: &[u8], current: &str, os: &str, arch: &str) -> Result<Option<Release>, String> {
+    let metadata: Metadata = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+    let tag = &metadata.tag_name;
+    let version = tag.strip_prefix("rust-v").ok_or(INVALID)?;
+    let remote = Version::parse(version).map_err(|_| INVALID)?;
+    let page = format!("{RELEASES}/tag/{tag}");
+    if metadata.draft
+        || metadata.prerelease
+        || !remote.pre.is_empty()
+        || !remote.build.is_empty()
+        || metadata.html_url != page
+    {
+        return Err(INVALID.into());
+    }
+    let installed = Version::parse(current).map_err(|_| "当前版本号无效")?;
+    if !remote.cmp_precedence(&installed).is_gt() {
+        return Ok(None);
+    }
+    // 与 packaging/release.py 的 DEVICES 一致。不支持的平台只能打开版本详情。
+    let target = match (os, arch) {
+        ("windows", "x86_64") => Some("windows-x64"),
+        ("windows", "aarch64") => Some("windows-arm64"),
+        ("macos", "x86_64") => Some("macos-x64"),
+        ("macos", "aarch64") => Some("macos-arm64"),
+        _ => None,
+    };
+    let asset = |suffix: &str| {
+        let name = format!("RTools-{version}-{}{suffix}", target?);
+        let url = format!("{RELEASES}/download/{tag}/{name}");
+        // 只返回根据正式版本和本机架构构造的链接，且须在已上传的资产中精确匹配。
+        metadata
+            .assets
+            .iter()
+            .any(|a| {
+                a.name == name
+                    && a.state == "uploaded"
+                    && a.size > 0
+                    && a.browser_download_url == url
+            })
+            .then_some(url)
+    };
+    let (download, portable) = match os {
+        "windows" => (asset("-setup.exe"), asset(".zip")),
+        "macos" => (asset(".dmg"), None),
+        _ => (None, None),
+    };
+    Ok(Some(Release {
+        version: version.into(),
+        page,
+        download,
+        portable,
+    }))
+}

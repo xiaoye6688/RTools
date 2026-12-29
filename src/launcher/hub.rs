@@ -191,6 +191,30 @@ impl Launcher {
             .on_press(Msg::Section(section))
         };
         let logo = image(Handle::from_bytes(LOGO)).width(38).height(38);
+        let version: Element<'_, Msg> = if let Some(release) = &self.updates.available {
+            button(
+                row![
+                    text(format!("新版 {}", release.version))
+                        .size(13)
+                        .font(BOLD),
+                    glyph("forward", 14)
+                ]
+                .align_y(Center)
+                .spacing(8),
+            )
+            .style(style::primary)
+            .padding([7, 14])
+            .on_press(Msg::Section(Section::Settings))
+            .into()
+        } else {
+            container(
+                text(concat!("版本  ", env!("CARGO_PKG_VERSION")))
+                    .size(13)
+                    .style(secondary),
+            )
+            .padding([0, 14])
+            .into()
+        };
         let mut links = column![nav(Section::Home, "grid")].spacing(6);
         #[cfg(feature = "legacy-js")]
         {
@@ -211,12 +235,7 @@ impl Launcher {
                 links,
                 Space::new().height(Fill),
                 line(),
-                container(
-                    text(concat!("版本  ", env!("CARGO_PKG_VERSION")))
-                        .size(13)
-                        .style(secondary)
-                )
-                .padding([0, 14]),
+                version,
             ]
             .spacing(18),
         )
