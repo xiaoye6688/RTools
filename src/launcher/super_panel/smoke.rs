@@ -1,6 +1,6 @@
 //! 隔离自检只用固定样本。不会读取选区、系统凭据或访问翻译服务。
 use super::preferences::models::Action;
-use super::{Launcher, Msg, Section, Selection, Service, Task, preferences::Change};
+use super::{Event, Launcher, Msg, Section, Selection, Service, Task, preferences::Change};
 use crate::launcher::{after, smoke::Step};
 
 impl Launcher {
@@ -27,7 +27,18 @@ impl Launcher {
                 assert!(self.panel.session.output.is_some());
                 Task::none()
             }
+            "super-reuse" => {
+                let task = self.panel_action(Event::UseTranslation);
+                assert_eq!(self.panel.input(), "做一些小巧的工具，让它们默契配合。");
+                assert!(self.panel.session.previous.is_some() && !self.panel.session.translating);
+                task
+            }
             "super-files" => {
+                let _ = self.panel_action(Event::RestoreOriginal);
+                assert_eq!(
+                    self.panel.input(),
+                    "Build small tools that work beautifully together."
+                );
                 self.state.settings.theme = "light".into();
                 let task = self.present_panel(
                     Ok(Selection::Files(vec![

@@ -13,7 +13,9 @@ use std::path::PathBuf;
 
 #[cfg(feature = "legacy-js")]
 mod market;
+mod monitor;
 mod pins;
+mod tools;
 #[cfg(feature = "legacy-js")]
 mod utools;
 
@@ -26,6 +28,8 @@ pub enum Step {
     #[cfg(feature = "legacy-js")]
     WaitUtools(&'static str, u8),
     WaitOcr,
+    WaitQr(u8),
+    WaitMonitor(u8),
     Capture,
     Frame(window::Screenshot),
     Reopen,
@@ -39,51 +43,9 @@ pub struct Run {
     focus: Vec<bool>,
 }
 
-const PAGES: &[&str] = &[
-    "home",
-    "home-menu",
-    "query",
-    "pinned",
-    "pinned-menu",
-    "edit-pins",
-    "edit-pins-dark",
-    "home-ten",
-    "home-full",
-    "edit-pins-full",
-    "edit-menu",
-    "home-short",
-    "home-empty",
-    "tools",
-    "tools-dark",
-    "calculator",
-    "memo",
-    "todo",
-    "json-format",
-    "clipboard",
-    "qr-code",
-    "snippets",
-    "emoji",
-    "archive",
-    "calendar",
-    "focus",
-    "ocr",
-    "image",
-    "workspace",
-    "workspace-menu",
-    "settings",
-    "update-available",
-    "update-dark",
-    "update-progress",
-    "update-ready",
-    "update-failed",
-    "update-snoozed",
-    "update-skipped",
-    "update-manual",
-    "plugins",
-    "workspace-dark",
-    "dark",
-    "dark-menu",
-];
+use pages::PAGES;
+mod pages;
+
 impl Run {
     pub fn from_env() -> Option<Self> {
         if !std::env::args().any(|a| a == "--smoke-test")
@@ -106,6 +68,7 @@ impl Run {
                 pages: vec![
                     "super-text",
                     "super-result",
+                    "super-reuse",
                     "super-files",
                     "super-settings",
                     "super-models",
@@ -118,7 +81,7 @@ impl Run {
         let mut pages = PAGES.to_vec();
         if std::env::args().any(|a| a == "--smoke-ocr") {
             let pos = pages.iter().position(|&x| x == "ocr").unwrap();
-            pages.insert(pos + 1, "ocr-result");
+            pages.splice(pos + 1..pos + 1, ["ocr-result", "image-reuse"]);
         }
         if std::env::var("RTOOLS_SMOKE_QUERY").is_ok_and(|q| !q.trim().is_empty()) {
             let pos = pages.iter().position(|&x| x == "query").unwrap();
@@ -194,6 +157,7 @@ impl Launcher {
             Step::WaitInstall => self.wait_for_sample(),
             #[cfg(feature = "legacy-js")]
             Step::WaitUtools(page, remaining) => self.wait_utools(page, remaining),
+            Step::WaitQr(remaining) => self.wait_qr(remaining),
             Step::WaitOcr => {
                 let Some(text) = self.pictures.recognition_result() else {
                     return after(100, Msg::Smoke(Step::WaitOcr));
@@ -201,6 +165,7 @@ impl Launcher {
                 assert_eq!(text, "专注计时", "小尺寸中文截图识别结果不符");
                 after(300, Msg::Smoke(Step::Capture))
             }
+            Step::WaitMonitor(remaining) => self.wait_monitor(remaining),
             Step::Capture => window::screenshot(id).map(|frame| Msg::Smoke(Step::Frame(frame))),
             Step::Frame(frame) => {
                 let filename = run.dir.join(format!("{}.png", run.pages[run.frame]));
@@ -212,6 +177,10 @@ impl Launcher {
                     image::ColorType::Rgba8,
                 )
                 .expect("write Iced frame");
+                if run.pages[run.frame] == "monitor-filtered" {
+                    self.monitor = Default::default();
+                    self.state.settings.theme = "light".into();
+                }
                 run.frame += 1;
                 let next = run.pages.get(run.frame).copied();
                 if run.pages[0] == "super-text" {
@@ -220,7 +189,7 @@ impl Launcher {
                     }
                     fs::write(
                         run.dir.join("smoke.txt"),
-                        format!("frames={} panel=selection,translation,files,settings,models,ai (fixtures)\n",run.frame),
+                        format!("frames={} panel=selection,translation,reuse,files,settings,models,ai (fixtures)\n",run.frame),
                     )
                     .expect("write diagnostics");
                     return iced::exit();
@@ -249,7 +218,7 @@ impl Launcher {
                 assert!(!self.visible);
                 fs::write(
                     dir.join("smoke.txt"),
-                    format!("{report} handler_checks=context-menu,pin-rows,pin-limit,pin-reorder,pin-edit,cancel,save,reload,escape,blur,main,settings,plugins,close-main"),
+                    format!("{report} handler_checks=context-menu,pin-rows,pin-limit,pin-reorder,pin-edit,cancel,save,reload,escape,blur,monitor-popup,monitor-scroll,main,settings,plugins,close-main"),
                 )
                 .expect("write diagnostics");
                 iced::exit()
@@ -260,14 +229,8 @@ impl Launcher {
     fn next_frame(&mut self, next: Option<&'static str>) -> Task<Msg> {
         let action = match next {
             Some(page) if page.ends_with("-menu") => self.show_smoke_menu(page),
-            Some("ocr-result") => {
-                // 从截图回调开始走真实识别流程，不读取桌面或剪贴板。
-                let image = include_bytes!("../../crates/ocr/tests/data/focus-timer.png");
-                return Task::batch([
-                    self.update(Msg::Captured(Ok(image.to_vec()))),
-                    after(100, Msg::Smoke(Step::WaitOcr)),
-                ]);
-            }
+            Some("image-reuse") => self.smoke_image_reuse(),
+            Some("ocr-result") => return self.smoke_ocr(),
             // 只检查搜索结果，不启动查到的本地程序。
             Some("app-search") => {
                 let query = std::env::var("RTOOLS_SMOKE_QUERY").unwrap_or_default();
@@ -320,6 +283,16 @@ impl Launcher {
                 self.persist();
                 self.open_tool("calculator", None)
             }
+            Some(page) if tools::CONVERSIONS.contains(&page) => {
+                return self.smoke_conversion(page);
+            }
+            Some("clipboard") => {
+                let work = self.open_tool("clipboard", None);
+                assert!(self.tools.screenshot_bytes().is_none());
+                work
+            }
+            Some(page) if page.starts_with("monitor") => return self.smoke_monitor(page),
+            Some("archive-unpack") => self.update(Msg::Archives(crate::archives::Msg::Mode(true))),
             Some("workspace") => self.update(Msg::Native(desktop::Event::Main)),
             Some("settings") => {
                 let main = self.main_window.expect("主窗口已打开");
