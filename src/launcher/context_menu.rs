@@ -2,15 +2,15 @@
 
 use super::library::{Shelf, tool_item};
 use super::{Launcher, Msg, Page, Section, links};
-use crate::style::{self, glyph, line, palette, secondary};
+use crate::style::{self, glyph, line, pointer::axis, secondary};
 use iced::keyboard::{Key, key::Named};
 use iced::{
-    Center, Fill, Point, Shadow, Vector,
+    Center, Fill, Point,
     widget::{
         Space, button, column, container, mouse_area, opaque, pin, responsive, row, stack, text,
     },
 };
-use iced::{Element, Size, Task, Theme, keyboard, window};
+use iced::{Element, Size, Task, keyboard, window};
 use rtools_store::Item;
 use std::path::Path;
 
@@ -134,41 +134,11 @@ impl Menu {
         let menu = container(rows)
             .width(MENU_WIDTH)
             .padding(PADDING)
-            .style(|theme: &Theme| {
-                let p = palette(theme);
-                container::Style {
-                    background: Some(p.bg.into()),
-                    text_color: Some(p.fg),
-                    border: style::border(p.border, 10.),
-                    shadow: Shadow {
-                        color: iced::Color::BLACK.scale_alpha(
-                            if theme.extended_palette().is_dark {
-                                0.44
-                            } else {
-                                0.16
-                            },
-                        ),
-                        offset: Vector::new(0., 3.),
-                        blur_radius: 14.,
-                    },
-                    ..Default::default()
-                }
-            });
+            .style(style::popup);
         let x = axis(self.position.x, MENU_WIDTH, size.width);
         let y = axis(self.position.y, height as f32, size.height);
         pin(opaque(menu)).position(Point::new(x, y)).into()
     }
-}
-
-// 优先向右下展开，靠边时翻转，短窗口则将整个菜单限制在可见区域。
-fn axis(cursor: f32, span: f32, available: f32) -> f32 {
-    let end = (available - span - 8.).max(8.);
-    let start = if cursor + 3. <= end {
-        cursor + 3.
-    } else {
-        cursor - span - 3.
-    };
-    start.round().clamp(8., end)
 }
 
 impl Launcher {

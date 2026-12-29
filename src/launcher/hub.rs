@@ -5,12 +5,12 @@ use super::{LOGO, Launcher, Msg, context_menu, pointer, startup};
 #[cfg(feature = "legacy-js")]
 use crate::plugins;
 use crate::style;
-use crate::style::{BOLD, glyph, key, line, palette, pill, secondary};
+use crate::style::{BOLD, glyph, key, line, palette, pill, scroll, secondary};
 use iced::keyboard::Key;
 use iced::widget::image::Handle;
 use iced::{
     Center, Fill,
-    widget::{Space, button, column, container, image, row, scrollable, text},
+    widget::{Space, button, column, container, image, row, text},
 };
 use iced::{Element, Size, Task, window};
 
@@ -374,9 +374,6 @@ impl Launcher {
             }
             groups = groups.push(column![text(title).size(15).font(BOLD), tiles].spacing(10));
         }
-        scrollable(groups.padding([2, 8]))
-            .height(Fill)
-            .width(Fill)
-            .into()
+        scroll::list(groups.padding([2, 4]))
     }
 }

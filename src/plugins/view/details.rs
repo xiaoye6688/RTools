@@ -1,10 +1,10 @@
 //! 在确认操作前展示目录来源、版本变动以及实际申请的权限。
 
 use super::{LIMITS, Listing, Msg, Panel, Plugin, Runtime, State, accent, back, fact, mark};
-use crate::style::{self, BOLD, action, card, line, pill, secondary};
+use crate::style::{self, BOLD, action, card, line, pill, scroll, secondary};
 use iced::{
     Center, Element, Fill, Theme,
-    widget::{button, column, container, row, scrollable, space, text},
+    widget::{button, column, container, row, space, text},
 };
 
 impl Panel {
@@ -17,7 +17,7 @@ impl Panel {
         .align_y(Center);
         let mut body = column![identity(item), self.metadata(item)]
             .spacing(13)
-            .padding([0, 12]);
+            .padding([0, 4]);
         if !item.description.is_empty() {
             body = body.push(
                 text(&item.description)
@@ -87,16 +87,10 @@ impl Panel {
         ]
         .spacing(8)
         .align_y(Center);
-        column![
-            header,
-            line(),
-            scrollable(body).height(Fill).width(Fill),
-            line(),
-            footer
-        ]
-        .height(Fill)
-        .spacing(10)
-        .into()
+        column![header, line(), scroll::list(body), line(), footer]
+            .height(Fill)
+            .spacing(10)
+            .into()
     }
 
     fn local_control(&self, plugin: &Plugin) -> Element<'static, Msg> {

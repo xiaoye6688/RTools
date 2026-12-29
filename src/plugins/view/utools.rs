@@ -1,10 +1,10 @@
 //! 本地导入只展示已预检的清单快照，用户确认后才写入插件目录。
 
 use super::{Msg, Panel, Plugin, mark};
-use crate::style::{self, BOLD, card, line, pill, secondary};
+use crate::style::{self, BOLD, card, line, pill, scroll, secondary};
 use iced::{
     Center, Element, Fill,
-    widget::{button, column, container, row, scrollable, space, text, tooltip},
+    widget::{button, column, container, row, space, text, tooltip},
 };
 use rtools_plugins::utools::Import;
 use std::time::Duration;
@@ -61,7 +61,7 @@ impl Panel {
                 .font(BOLD)
         ]
         .spacing(12)
-        .padding([4, 12]);
+        .padding(4);
         for feature in &preview.features {
             let summary = if feature.explain.is_empty() {
                 &feature.code
@@ -93,7 +93,7 @@ impl Panel {
         let body = column![
             header,
             line(),
-            scrollable(commands).height(Fill).width(Fill),
+            scroll::list(commands),
             container(text(LIMITS).size(13))
                 .style(card)
                 .padding(12)

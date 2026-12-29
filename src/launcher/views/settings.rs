@@ -3,8 +3,8 @@ mod updates;
 use super::{hint, space};
 use crate::launcher::library::tool_item;
 use crate::launcher::{Launcher, Msg, OptionKey};
-use crate::style::{action, line, pill, secondary, selectable};
-use iced::widget::{button, column, container, row, scrollable, text};
+use crate::style::{action, line, pill, scroll, secondary, selectable};
+use iced::widget::{button, column, container, row, text};
 use iced::{Center, Element, Fill, Right};
 use rtools_store::Item;
 
@@ -115,8 +115,8 @@ impl Launcher {
             .center_y(56)
         ]
         .spacing(3)
-        .padding([0, 10]);
-        scrollable(form).height(Fill).into()
+        .padding([0, 4]);
+        scroll::list(form)
     }
 }
 

@@ -1,8 +1,8 @@
 use super::{FILTER, INPUT, Installed, Msg, Panel};
-use crate::style::{self, BOLD, action, glyph, line, pill, secondary};
+use crate::style::{self, BOLD, action, glyph, line, pill, scroll, secondary};
 use iced::{
     Center, Element, Fill,
-    widget::{Space, button, column, container, row, scrollable, text, text_editor, text_input},
+    widget::{Space, button, column, container, row, text, text_editor, text_input},
 };
 
 impl Panel {
@@ -39,14 +39,24 @@ impl Panel {
                 .size(15)
                 .font(BOLD),
             Space::new().width(Fill),
-            text_input("搜索名称或描述", &self.filter)
-                .id(FILTER)
-                .on_input(Msg::Filter)
-                .on_submit_maybe(first.clone())
-                .style(style::search)
-                .padding(7)
-                .size(14)
-                .width(206),
+            container(
+                row![
+                    glyph("search", 15),
+                    text_input("搜索名称或描述", &self.filter)
+                        .id(FILTER)
+                        .on_input(Msg::Filter)
+                        .on_submit_maybe(first.clone())
+                        .style(style::search)
+                        .padding(7)
+                        .size(14)
+                        .width(Fill),
+                    style::clear_search(&self.filter, Msg::Filter(String::new()))
+                ]
+                .align_y(Center)
+            )
+            .width(230)
+            .padding([0, 8])
+            .style(style::card),
             pill("打开目录", Msg::Folder),
             button(
                 text(if self.refreshing {
@@ -116,7 +126,7 @@ impl Panel {
             .center(Fill)
             .into()
         } else {
-            scrollable(list).height(Fill).into()
+            scroll::list(list)
         };
         column![top, line(), main, line(), self.sample_footer()]
             .spacing(10)
@@ -196,9 +206,12 @@ impl Panel {
                 .style(secondary)
                 .into(),
             Some("") => text("插件返回了空文本").size(14).style(secondary).into(),
-            Some(value) => scrollable(text(short(value, 8192)).size(14).width(Fill))
-                .height(Fill)
-                .into(),
+            Some(value) => scroll::list(
+                text(short(value, 8192))
+                    .size(14)
+                    .width(Fill)
+                    .wrapping(text::Wrapping::WordOrGlyph),
+            ),
         };
         column![
             top,

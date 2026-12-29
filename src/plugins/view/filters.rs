@@ -28,6 +28,10 @@ impl Panel {
                     .size(13)
                     .padding([6, 0]),
             ]
+            .push(style::clear_search(
+                &self.filter,
+                Msg::Filter(String::new()),
+            ))
             .spacing(7)
             .align_y(Center),
         )

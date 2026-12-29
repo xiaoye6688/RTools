@@ -1,4 +1,7 @@
 //! Shared launcher styling. Colors are selected from the active OS or user theme.
+pub(crate) mod pointer;
+pub(crate) mod scroll;
+
 use iced::{
     Border, Color, Element, Fill, Font, Theme, color, font,
     widget::{button, container, svg, text, text_input},
@@ -71,6 +74,26 @@ pub fn surface(theme: &Theme) -> container::Style {
         ..Default::default()
     }
 }
+pub(crate) fn popup(theme: &Theme) -> container::Style {
+    let p = palette(theme);
+    let alpha = if theme.extended_palette().is_dark {
+        0.44
+    } else {
+        0.16
+    };
+    container::Style {
+        background: Some(p.bg.into()),
+        text_color: Some(p.fg),
+        border: border(p.border, 10.),
+        shadow: iced::Shadow {
+            color: Color::BLACK.scale_alpha(alpha),
+            offset: iced::Vector::new(0., 3.),
+            blur_radius: 14.,
+        },
+        ..Default::default()
+    }
+}
+
 pub fn card(theme: &Theme) -> container::Style {
     let p = palette(theme);
     container::Style {
@@ -112,7 +135,11 @@ pub fn selectable(selected: bool) -> impl Fn(&Theme, button::Status) -> button::
 pub fn soft(theme: &Theme, status: button::Status) -> button::Style {
     let p = palette(theme);
     let mut style = selectable(false)(theme, status);
-    style.text_color = p.subtle;
+    style.text_color = if status == button::Status::Disabled {
+        p.muted
+    } else {
+        p.subtle
+    };
     style
 }
 pub fn primary(theme: &Theme, status: button::Status) -> button::Style {
@@ -120,12 +147,16 @@ pub fn primary(theme: &Theme, status: button::Status) -> button::Style {
     style.background = Some(
         match status {
             button::Status::Hovered => color!(0xd95928),
-            button::Status::Disabled => color!(0xbcbcc1),
+            button::Status::Disabled => palette(theme).selected,
             _ => ACCENT,
         }
         .into(),
     );
-    style.text_color = Color::WHITE;
+    style.text_color = if status == button::Status::Disabled {
+        palette(theme).subtle
+    } else {
+        Color::WHITE
+    };
     style
 }
 pub fn search(theme: &Theme, _: text_input::Status) -> text_input::Style {
@@ -179,6 +210,8 @@ pub fn glyph<'a>(name: &str, size: u32) -> svg::Svg<'a> {
         "forget" => "M20 10a8.5 8.5 0 1 0-9 10.5M12 7v5l2 1M16 16l5 5m0-5-5 5",
         "first" => "M5 4h14M12 8v12M6 14l6-6 6 6",
         "back" => "M14 5l-7 7 7 7M7 12h14",
+        "qr" => "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM21 14v3M14 21h3M21 21h-1",
+        "end-process" => "M8 3h8l5 5v8l-5 5H8l-5-5V8zM9 9l6 6m0-6-6 6",
         "close" => "M5 5l14 14M19 5L5 19",
         "grid" => "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
         "panel" => {
@@ -210,4 +243,38 @@ pub fn glyph<'a>(name: &str, size: u32) -> svg::Svg<'a> {
         .style(|theme: &Theme, _| svg::Style {
             color: Some(palette(theme).subtle),
         })
+}
+
+/// 表单输入框与搜索栏共用调色板，并保留可见的键盘焦点。
+pub fn field(theme: &Theme, status: text_input::Status) -> text_input::Style {
+    let p = palette(theme);
+    let edge = match status {
+        text_input::Status::Focused { .. } => ACCENT,
+        text_input::Status::Hovered => p.muted,
+        _ => p.border,
+    };
+    text_input::Style {
+        background: p.field.into(),
+        border: border(edge, 8.),
+        ..search(theme, status)
+    }
+}
+
+pub fn danger(theme: &Theme, status: button::Status) -> button::Style {
+    let mut style = button::danger(theme, status);
+    style.border = style.border.rounded(8.);
+    style
+}
+
+/// 工具列表中的清除按钮只清空关键词，保留当前的分类和筛选条件。
+pub fn clear_search<M: Clone + 'static>(
+    query: &str,
+    message: M,
+) -> Option<button::Button<'static, M>> {
+    (!query.is_empty()).then(|| {
+        button(glyph("close", 14))
+            .padding(3)
+            .style(soft)
+            .on_press(message)
+    })
 }

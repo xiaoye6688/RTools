@@ -3,11 +3,11 @@
 use super::{Feed, Listing, Msg, Panel, Plugin, State, entry};
 use crate::{
     plugins::LIST,
-    style::{self, glyph, line, pill, secondary},
+    style::{self, glyph, line, pill, scroll, secondary},
 };
 use iced::{
     Center, Element, Fill,
-    widget::{button, column, container, row, scrollable, space, text},
+    widget::{button, column, container, row, space, text},
 };
 
 impl Panel {
@@ -88,11 +88,7 @@ impl Panel {
         let body: Element<'_, Msg> = if count == 0 {
             self.empty(market)
         } else {
-            scrollable(list.padding([0, 9]))
-                .id(LIST)
-                .height(Fill)
-                .width(Fill)
-                .into()
+            scroll::named(LIST, list.padding([0, 4]))
         };
         (count, body)
     }

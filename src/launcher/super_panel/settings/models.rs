@@ -91,6 +91,7 @@ impl Picker {
         let mut head = row![
             glyph("search", 15),
             search,
+            style::clear_search(&self.query, message(Action::Filter(String::new()))),
             text(format!("{count} 个模型")).size(12).style(secondary),
         ]
         .align_y(Center)

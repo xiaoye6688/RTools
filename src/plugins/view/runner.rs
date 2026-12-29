@@ -1,13 +1,11 @@
 use super::{LIMITS, Msg, Panel, Runtime, back, short, utools};
 use crate::{
     plugins::{FIELD, INPUT, Plugin},
-    style::{self, BOLD, action, card, glyph, line, pill, secondary, selectable},
+    style::{self, BOLD, action, card, glyph, line, pill, scroll, secondary, selectable},
 };
 use iced::{
     Center, Element, Fill,
-    widget::{
-        button, column, container, image, row, scrollable, space, text, text_editor, text_input,
-    },
+    widget::{button, column, container, image, row, space, text, text_editor, text_input},
 };
 
 impl Panel {
@@ -109,7 +107,7 @@ impl Panel {
     }
 
     fn runner_output<'a>(&'a self, plugin: &'a Plugin) -> Element<'a, Msg> {
-        let mut output = column![].spacing(8).padding([0, 10]);
+        let mut output = column![].spacing(8).padding([0, 4]);
         if self.runner.busy {
             output = output.push(text("正在运行插件…").size(13).style(secondary));
         } else if let Some(result) = &self.runner.result {
@@ -209,6 +207,6 @@ impl Panel {
                     .style(secondary),
             );
         }
-        scrollable(output).height(Fill).width(Fill).into()
+        scroll::list(output)
     }
 }
