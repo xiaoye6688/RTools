@@ -163,6 +163,7 @@ impl Panel {
     pub(super) fn schedule(&mut self) -> Task<Msg> {
         if !self.auto_update
             || self.busy()
+            || self.importing.is_some()
             || self.removing.is_some()
             || !self
                 .local

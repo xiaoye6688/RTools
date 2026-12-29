@@ -1,6 +1,6 @@
 //! 目录索引始终指向未排序的数据。筛选和排序都不改变详情页、安装操作绑定的条目。
 
-use super::{Feed, Listing, Msg, Panel, State, entry};
+use super::{Feed, Listing, Msg, Panel, Plugin, State, entry};
 use crate::{
     plugins::LIST,
     style::{self, glyph, line, pill, secondary},
@@ -69,7 +69,7 @@ impl Panel {
         } else {
             let mut count = 0;
             for p in &self.local {
-                if matches_query(&keyword, &[&p.item.name, &p.item.target, &p.description]) {
+                if matches_local(&keyword, p) {
                     count += 1;
                     if count <= self.shown {
                         list = list.push(self.local_entry(p));
@@ -171,10 +171,23 @@ fn matches_query(query: &str, fields: &[&str]) -> bool {
     query.is_empty() || fields.iter().any(|s| s.to_lowercase().contains(query))
 }
 
+fn matches_local(query: &str, plugin: &Plugin) -> bool {
+    matches_query(
+        query,
+        &[&plugin.item.name, &plugin.item.target, &plugin.description],
+    ) || (plugin.utools
+        && ("utools".contains(query)
+            || plugin
+                .commands
+                .iter()
+                .any(|cmd| cmd.to_lowercase().contains(query))))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::plugins::Page;
+    use crate::plugins::{Page, catalog::discover_in};
+    use std::{fs, sync::Arc};
 
     // 同一目录内的两个推荐项保留原顺序，详情索引必须指向原始清单。
     #[test]
@@ -214,5 +227,41 @@ mod tests {
         panel.feed = Feed::Updates;
         assert!(indices(&panel, "").is_empty());
         let _ = panel.view();
+    }
+
+    #[test]
+    fn utools_preview_is_read_only_and_local_search_finds_commands() {
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path();
+        let scripts = folder.join("plugins");
+        fs::write(
+            folder.join("plugin.json"),
+            r#"{"name":"文字处理","preload":"preload.js","features":[{"code":"upper","cmds":["大写","UpperCase"]}]}"#,
+        ).unwrap();
+        // 预览、发现和打开运行界面都不应执行这个脚本。
+        fs::write(
+            folder.join("preload.js"),
+            "throw new Error('do not execute');",
+        )
+        .unwrap();
+        let preview = Arc::new(rtools_plugins::utools::preview(folder).unwrap());
+        let mut panel = Panel::with_plugins(vec![]);
+        panel.importing = Some(preview.clone());
+        let _ = panel.view();
+        let _ = panel.update(Msg::CancelImport);
+        assert!(panel.importing.is_none() && panel.local.is_empty());
+        assert!(!scripts.exists());
+
+        preview.install(&scripts).unwrap();
+        let mut installed = Panel::with_plugins(discover_in(&scripts, &folder.join("wasm")));
+        let item = &installed.local[0];
+        assert!(item.utools && item.receipt.is_none());
+        assert!(matches_local("大写", item));
+        assert!(matches_local("uppercase", item));
+        assert!(!matches_local("lowercase", item));
+        let target = item.item.target.clone();
+        let _ = installed.open(Some(&target));
+        let _ = installed.view();
+        assert!(!installed.runner.busy && installed.runner.result.is_none());
     }
 }

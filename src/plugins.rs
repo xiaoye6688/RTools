@@ -1,6 +1,7 @@
 //! 插件中心。加载目录、查看详情和编辑输入都不会执行插件。
 
 mod catalog;
+mod importing;
 mod management;
 mod smoke;
 mod update;
@@ -38,6 +39,15 @@ pub enum Msg {
     Feed(Feed),
     Category(String),
     Publish,
+    ImportUtools,
+    PreviewImport(PathBuf),
+    Previewed(
+        u64,
+        Result<Option<Arc<rtools_plugins::utools::Import>>, String>,
+    ),
+    ConfirmImport,
+    CancelImport,
+    Imported(Result<(Vec<Plugin>, String), String>),
     AutoUpdate(bool),
     Scheduled,
     Available(Result<Vec<Listing>, String>),
@@ -164,6 +174,7 @@ impl Msg {
             Self::Discovered(Ok(_))
                 | Self::InstalledResult(Ok(_))
                 | Self::Removed(Ok(_))
+                | Self::Imported(Ok(_))
                 | Self::Checked(Ok(_))
         )
     }
@@ -174,6 +185,8 @@ pub struct Panel {
     category: String,
     feed: Feed,
     offline: bool,
+    importing: Option<Arc<rtools_plugins::utools::Import>>,
+    previewing: bool,
     removing: Option<PathBuf>,
     report: Option<String>,
     pub(crate) auto_update: bool,
@@ -213,6 +226,8 @@ impl Panel {
             auto_update: false,
             updating: Vec::new(),
             checking: false,
+            importing: None,
+            previewing: false,
             removing: None,
             pending_details: None,
             market: None,
@@ -258,6 +273,7 @@ impl Panel {
     }
 
     fn select(&mut self, id: Option<&str>) -> Task<Msg> {
+        self.importing = None;
         self.removing = None;
         self.pending_details = None;
         self.runner.reset(String::new());
@@ -303,6 +319,7 @@ impl Panel {
 
     fn busy(&self) -> bool {
         self.listing
+            || self.previewing
             || self.refreshing
             || self.installing.is_some()
             || self.runner.busy

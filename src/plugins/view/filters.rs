@@ -16,7 +16,7 @@ impl Panel {
         let placeholder = if market {
             "搜索名称、作者或描述"
         } else {
-            "搜索本地插件"
+            "搜索插件或命令"
         };
         let search = container(
             row![
@@ -52,6 +52,7 @@ impl Panel {
                 .style(style::soft)
                 .padding([7, 10])
                 .on_press_maybe((!self.busy()).then_some(Msg::Refresh)),
+            self.import_button(),
         ]
         .spacing(6)
         .align_y(Center)

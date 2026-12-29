@@ -92,6 +92,8 @@ pub struct Plugin {
     pub(super) description: String,
     pub(super) state: State,
     pub(super) receipt: Option<Receipt>,
+    pub(super) utools: bool,
+    pub(super) commands: Vec<String>,
 }
 
 impl Plugin {
@@ -111,6 +113,8 @@ impl Plugin {
             description,
             state,
             receipt,
+            utools: false,
+            commands: Vec::new(),
         }
     }
 
@@ -166,8 +170,17 @@ pub(super) fn discover_in(js_root: &Path, wasm_root: &Path) -> Vec<Plugin> {
     let js = rtools_plugins::discover(js_root)
         .into_iter()
         // 旧市场安装不再注册，连同停用标记和用户数据留在原处。
-        .filter(|p|matches!(p.dir.join(".ztools-market-v1").symlink_metadata(),Err(e) if e.kind()==ErrorKind::NotFound))
-        .map(|p| Plugin::new(Runtime::Js, p.dir, p.id, p.name, p.description));
+        .filter(|p| {
+            matches!(
+                p.dir.join(".ztools-market-v1").symlink_metadata(),
+                Err(e) if e.kind()==ErrorKind::NotFound
+            )
+        })
+        .map(|p| Plugin {
+            utools: !p.commands.is_empty(),
+            commands: p.commands,
+            ..Plugin::new(Runtime::Js, p.dir, p.id, p.name, p.description)
+        });
     let wasm = rtools_wasm::discover(wasm_root)
         .into_iter()
         .map(|p| Plugin::new(Runtime::Wasm, p.dir, p.id, p.name, p.description));

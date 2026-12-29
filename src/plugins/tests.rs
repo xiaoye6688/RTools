@@ -66,6 +66,8 @@ fn panel() -> Panel {
         description: String::new(),
         state: State::Manual,
         receipt: None,
+        utools: false,
+        commands: vec![],
     };
     Panel::with_plugins(vec![
         plugin(Runtime::Js, "plugin:demo"),
@@ -106,6 +108,8 @@ fn bundled_wasm_produces_a_preview_without_touching_the_clipboard() {
         description: String::new(),
         state: State::Manual,
         receipt: None,
+        utools: false,
+        commands: vec![],
     };
     let output = plugin.execute("你好，RTools!", None).unwrap();
     let mut panel = Panel::with_plugins(vec![plugin]);

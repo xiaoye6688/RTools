@@ -56,6 +56,8 @@ impl Panel {
         };
         let by = if let Some(receipt) = &plugin.receipt {
             format!("RTools · {} · v{}", plugin.runtime.label(), receipt.version)
+        } else if plugin.utools {
+            "uTools · 本地 JS".into()
         } else {
             format!("本地 · {}", plugin.runtime.label())
         };

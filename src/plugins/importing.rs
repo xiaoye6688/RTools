@@ -1,0 +1,130 @@
+//! 用户选择或拖入文件后只读取清单和脚本。确认时仅复制预览快照，运行仍需单独操作。
+use super::{
+    Msg, Page, Panel, Plugin, Runtime,
+    catalog::{discover, root},
+};
+use crate::task::blocking;
+use iced::Task;
+use rtools_plugins::utools::{self, Import};
+use std::{path::PathBuf, sync::Arc};
+
+impl Panel {
+    pub(super) fn preview_import(&mut self, path: Option<PathBuf>) -> Task<Msg> {
+        if self.busy()
+            || self.removing.is_some()
+            || self.importing.is_some()
+            || !matches!(self.page, Page::Local | Page::Market)
+        {
+            return Task::none();
+        }
+        self.message = None;
+        self.previewing = true;
+        let revision = self.runner.revision;
+        blocking(
+            move || {
+                let path = match path {
+                    Some(p) => p,
+                    None => match rtools_utilities::choose_plugin_manifest()? {
+                        Some(p) => p,
+                        None => return Ok(None),
+                    },
+                };
+                if !path.is_absolute() {
+                    return Err("请选择插件目录或完整的 plugin.json 文件路径。".into());
+                }
+                if path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("upx"))
+                {
+                    return Err(
+                        "暂不支持 .upx，请向作者获取解压后的插件目录和 plugin.json。".into(),
+                    );
+                }
+                utools::preview(&path).map(Arc::new).map(Some)
+            },
+            move |result| Msg::Previewed(revision, result),
+        )
+    }
+
+    pub(super) fn previewed(&mut self, revision: u64, result: Result<Option<Arc<Import>>, String>) {
+        self.previewing = false;
+        if self.runner.revision != revision || !matches!(self.page, Page::Local | Page::Market) {
+            return;
+        }
+        match result {
+            Err(error) => self.message = Some(format!("无法导入 · {error}")),
+            Ok(None) => (),
+            Ok(Some(preview)) => {
+                let target = format!("plugin:{}", preview.id);
+                if self.local.iter().any(|p| p.item.target == target) {
+                    self.message =
+                        Some(format!("{} 已在插件列表中，未覆盖已有文件。", preview.name));
+                    return;
+                }
+                self.filter.clear();
+                self.importing = Some(preview);
+                self.page = Page::Local;
+            }
+        }
+    }
+
+    pub(super) fn install_import(&mut self) -> Task<Msg> {
+        if self.busy() || !matches!(self.page, Page::Local) {
+            return Task::none();
+        }
+        let Some(preview) = self.importing.take() else {
+            return Task::none();
+        };
+        self.installing = Some(preview.id.clone());
+        self.message = Some("正在导入插件…".into());
+        blocking(
+            move || {
+                preview.install(&root(Runtime::Js))?;
+                let plugins = discover();
+                let target = format!("plugin:{}", preview.id);
+                let message = if plugins.iter().any(|p| p.utools && p.item.target == target) {
+                    format!("已导入「{}」，打开后可输入命令。", preview.name)
+                } else {
+                    "已保存插件文件，但未能加入列表，请检查目录后刷新。".into()
+                };
+                Ok((plugins, message))
+            },
+            Msg::Imported,
+        )
+    }
+
+    pub(super) fn finish_import(&mut self, result: Result<(Vec<Plugin>, String), String>) {
+        self.installing = None;
+        self.message = Some(match result {
+            Ok((local, message)) => {
+                self.local = local;
+                message
+            }
+            Err(e) => format!("导入失败 · {e}"),
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn cancelled_or_late_previews_cannot_install_or_change_the_page() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("crates/plugins/examples/utools-text");
+        let preview = Arc::new(utools::preview(&dir).unwrap());
+        let mut panel = Panel::with_plugins(vec![]);
+        let _ = panel.update(Msg::PreviewImport(dir.clone()));
+        let revision = panel.runner.revision;
+        let _ = panel.update(Msg::Market);
+        let _ = panel.update(Msg::Previewed(revision, Ok(Some(preview.clone()))));
+        assert!(panel.importing.is_none() && panel.market_open());
+        let _ = panel.update(Msg::Listed(Ok((vec![], false))));
+        let _ = panel.update(Msg::PreviewImport(dir));
+        let _ = panel.update(Msg::Previewed(panel.runner.revision, Ok(Some(preview))));
+        assert!(panel.importing.is_some() && !panel.market_open());
+        let _ = panel.update(Msg::CancelImport);
+        let _ = panel.update(Msg::ConfirmImport);
+        assert!(panel.installing.is_none() && panel.local.is_empty());
+    }
+}

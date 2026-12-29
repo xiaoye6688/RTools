@@ -5,6 +5,7 @@ mod details;
 mod filters;
 mod installed;
 mod runner;
+mod utools;
 
 use super::{Feed, Msg, Page, Panel, Plugin, Runtime, catalog::State};
 use crate::style::{self, BOLD, action, card, glyph, secondary, selectable};
@@ -20,8 +21,11 @@ const LIMITS: &str = "仅兼容部分声明式 JS 插件。插件可保存自身
 impl Panel {
     pub fn view(&self) -> Element<'_, Msg> {
         let body = match &self.page {
-            Page::Local if self.removing.is_some() => self.confirm_remove(),
-            Page::Local => self.browser(false),
+            Page::Local => match self.importing.as_deref() {
+                Some(preview) => self.confirm_import(preview),
+                None if self.removing.is_some() => self.confirm_remove(),
+                None => self.browser(false),
+            },
             Page::Market => self.browser(true),
             Page::Runner(plugin) => self.runner_view(plugin),
             Page::Details(index) => match self.listing(*index) {
@@ -57,7 +61,7 @@ impl Panel {
         } else if !market && self.local.is_empty() {
             (
                 "还没有安装插件",
-                "从市场选择兼容插件，或把本地插件放入下方对应目录。",
+                "可以浏览市场，或将解压后的 uTools 插件文件夹或 plugin.json 拖入主窗口。",
                 Some(("浏览插件市场", Msg::Market)),
             )
         } else if !self.filter.trim().is_empty() {

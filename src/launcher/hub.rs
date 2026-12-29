@@ -55,6 +55,12 @@ impl Launcher {
         if Some(id) == self.main_window {
             return match event {
                 Event::Window(Window::CloseRequested) => self.close_main(),
+                #[cfg(feature = "legacy-js")]
+                Event::Window(Window::FileDropped(path))
+                    if matches!(self.section, Section::Market | Section::Plugins) =>
+                {
+                    self.update(Msg::Plugins(plugins::Msg::PreviewImport(path)))
+                }
                 Event::Keyboard(KeyPressed { key, modifiers, .. }) if modifiers.command() => {
                     match key.as_ref() {
                         Key::Character(",") => self.open_section(Section::Settings, None),

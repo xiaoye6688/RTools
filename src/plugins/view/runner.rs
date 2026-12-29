@@ -1,4 +1,4 @@
-use super::{LIMITS, Msg, Panel, Runtime, back, short};
+use super::{LIMITS, Msg, Panel, Runtime, back, short, utools};
 use crate::{
     plugins::{FIELD, INPUT, Plugin},
     style::{self, BOLD, action, card, glyph, line, pill, secondary, selectable},
@@ -12,13 +12,24 @@ use iced::{
 
 impl Panel {
     pub(super) fn runner_view<'a>(&'a self, plugin: &'a Plugin) -> Element<'a, Msg> {
+        let (title, badge, placeholder) = if plugin.utools {
+            (
+                &plugin.item.name,
+                "uTools · JS",
+                "输入文本，或输入命令、空格和文本",
+            )
+        } else {
+            (
+                &plugin.item.target,
+                plugin.runtime.label(),
+                "输入内容，按 Enter 运行",
+            )
+        };
         let header = row![
             back("我的插件"),
-            text(short(&plugin.item.target, 58))
-                .style(secondary)
-                .size(12),
+            text(short(title, 58)).style(secondary).size(12),
             space::horizontal(),
-            style::key(plugin.runtime.label())
+            style::key(badge)
         ]
         .spacing(10)
         .align_y(Center);
@@ -54,7 +65,7 @@ impl Panel {
         let run = (!self.runner.busy).then_some(Msg::Run(None));
         let query = row![
             container(
-                text_input("输入内容，按 Enter 运行", &self.runner.input)
+                text_input(placeholder, &self.runner.input)
                     .id(INPUT)
                     .size(14)
                     .padding([8, 11])
@@ -79,6 +90,7 @@ impl Panel {
         .spacing(10)
         .align_y(Center);
         let hint = match plugin.runtime {
+            Runtime::Js if plugin.utools => utools::LIMITS,
             Runtime::Js => LIMITS,
             Runtime::Wasm => {
                 "WASM 纯文本模式   ·   输入上限 64 KiB，每次运行使用独立实例，插件无法访问系统资源。"
@@ -188,6 +200,8 @@ impl Panel {
             {
                 output = output.push(text("运行完成，插件未返回内容。").size(13).style(secondary));
             }
+        } else if plugin.utools {
+            output = output.push(utools::instructions(plugin));
         } else {
             output = output.push(text(&plugin.description).size(14)).push(
                 text("仅在你点击运行或按回车后，插件才会收到输入内容。")

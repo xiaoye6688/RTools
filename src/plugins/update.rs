@@ -8,6 +8,12 @@ use iced::{
 impl Panel {
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::ImportUtools => return self.preview_import(None),
+            Msg::PreviewImport(path) => return self.preview_import(Some(path)),
+            Msg::Previewed(revision, result) => self.previewed(revision, result),
+            Msg::CancelImport => self.importing = None,
+            Msg::ConfirmImport => return self.install_import(),
+            Msg::Imported(result) => self.finish_import(result),
             Msg::Publish => return Self::publish_guide(),
             Msg::Feed(feed) => {
                 self.feed = feed;
@@ -172,6 +178,8 @@ impl Panel {
     }
 
     fn open_market(&mut self) -> Task<Msg> {
+        self.importing = None;
+        self.runner.reset(String::new());
         self.removing = None;
         self.pending_details = None;
         self.page = Page::Market;
