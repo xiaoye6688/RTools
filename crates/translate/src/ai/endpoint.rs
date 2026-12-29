@@ -57,6 +57,10 @@ impl Endpoint {
         self.route(suffix)
     }
 
+    pub(super) fn models(self) -> Url {
+        self.route("/models")
+    }
+
     fn route(mut self, suffix: &str) -> Url {
         self.original.set_path(&format!("{}{suffix}", self.prefix));
         self.original

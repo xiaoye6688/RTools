@@ -1,9 +1,12 @@
 //! AI 翻译只发起单轮纯文本请求。系统指令和选区分字段传输，宿主不执行模型动作。
 
 mod endpoint;
+mod models;
 mod output;
 #[cfg(test)]
 mod tests;
+
+pub use models::{list_models, model_account};
 
 use super::{protocol::Request, transport};
 use endpoint::Endpoint;

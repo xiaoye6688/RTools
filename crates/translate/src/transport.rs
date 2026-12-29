@@ -18,6 +18,15 @@ pub(super) fn send_ai(request: Request, anthropic: bool) -> Result<Vec<u8>, Stri
     exchange(request, Duration::from_secs(45), anthropic, MAX_RESPONSE)
 }
 
+pub(super) fn models(
+    request: Request,
+    timeout: Duration,
+    anthropic: bool,
+) -> Result<Vec<u8>, String> {
+    // 兼容服务未必支持分页，有些模型列表包含大量上下文和价格等额外字段。
+    exchange(request, timeout, anthropic, 2 * 1024 * 1024)
+}
+
 fn authenticated<B>(
     mut builder: RequestBuilder<B>,
     header: Option<(&'static str, String)>,
