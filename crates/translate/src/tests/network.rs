@@ -82,6 +82,22 @@ fn local(
 }
 
 #[test]
+fn ai_version_header_is_exclusive_to_anthropic() {
+    for anthropic in [true, false] {
+        let (result, headers, _) = exchange("200 OK", "{}".into(), |endpoint| {
+            let request = protocol::Request {
+                url: Url::parse(endpoint).unwrap(),
+                header: Some(("x-api-key", "demo".into())),
+                body: Some(json!({"messages": []})),
+            };
+            transport::send_ai(request, anthropic)
+        });
+        assert_eq!(result.unwrap(), b"{}");
+        assert_eq!(headers.contains("anthropic-version: 2023-06-01"), anthropic);
+    }
+}
+
+#[test]
 fn local_custom_endpoint_uses_bearer_only_when_configured() {
     for key in [Some("secret"), None] {
         let (result, headers, body) = local(

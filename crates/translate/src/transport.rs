@@ -14,6 +14,10 @@ pub(super) fn send(request: Request) -> Result<Vec<u8>, String> {
     exchange(request, Duration::from_secs(15), false, MAX_RESPONSE)
 }
 
+pub(super) fn send_ai(request: Request, anthropic: bool) -> Result<Vec<u8>, String> {
+    exchange(request, Duration::from_secs(45), anthropic, MAX_RESPONSE)
+}
+
 fn authenticated<B>(
     mut builder: RequestBuilder<B>,
     header: Option<(&'static str, String)>,

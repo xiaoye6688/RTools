@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ai;
 mod protocol;
 mod transport;
 
