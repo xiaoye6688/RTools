@@ -2,7 +2,7 @@
 use rtools_search::{SearchKey, SearchQuery};
 use rtools_store::{Item, State};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -118,6 +118,7 @@ pub struct Library {
     system: Vec<Entry>,
     tools: Vec<Entry>,
     plugins: Vec<Entry>,
+    commands: HashMap<String, Vec<String>>,
 }
 impl Default for Library {
     fn default() -> Self {
@@ -129,16 +130,49 @@ impl Default for Library {
                 .map(|tool| Entry::new(tool_item(tool.id), Shelf::Tools, tool.keywords))
                 .collect(),
             plugins: vec![],
+            commands: HashMap::new(),
         }
     }
 }
 impl Library {
-    pub fn update_plugins(&mut self, plugins: Vec<Item>) {
-        self.plugins = plugins
+    pub fn update_plugins(&mut self, panel: &crate::plugins::Panel) {
+        #[cfg(feature = "legacy-js")]
+        {
+            self.commands = panel.commands();
+        }
+        self.plugins = panel
+            .entries()
             .into_iter()
-            .map(|item| Entry::new(item, Shelf::Plugins, "plugin 插件"))
-            .collect()
+            .map(|item| {
+                let aliases = self
+                    .commands
+                    .get(&item.target)
+                    .map(|cmds| format!("plugin 插件 utools {}", cmds.join(" ")));
+                Entry::new(
+                    item,
+                    Shelf::Plugins,
+                    aliases.as_deref().unwrap_or("plugin 插件"),
+                )
+            })
+            .collect();
     }
+
+    /// 只在完整命令或命令加空白分隔的文本时带入查询，不把无关搜索词送入插件。
+    pub(super) fn matches_command(&self, target: &str, query: &str) -> bool {
+        let input = query.trim();
+        self.commands.get(target).is_some_and(|cmds| {
+            cmds.iter().any(|cmd| {
+                input
+                    .get(..cmd.len())
+                    .is_some_and(|head| head.eq_ignore_ascii_case(cmd))
+                    && input[cmd.len()..]
+                        .chars()
+                        .next()
+                        .is_none_or(char::is_whitespace)
+            })
+        })
+    }
+
     pub fn category(&self, item: &Item) -> &'static str {
         if item.target.starts_with(super::links::PREFIX) {
             return "浏览器";
@@ -248,6 +282,13 @@ impl Library {
         }
         let query = SearchQuery::new(search);
         let mut seen = HashSet::new();
+        // 命令参数只参与本次交互，固定项和最近记录仍只保存插件本身。
+        for entry in &self.plugins {
+            if self.matches_command(&entry.item.target, search) {
+                seen.insert(entry.item.target.clone());
+                result.push(entry.item.clone());
+            }
+        }
         let mut ranked = Vec::new();
         let mut push = |item: &Item, key: &SearchKey| {
             if !seen.insert(item.target.clone()) {

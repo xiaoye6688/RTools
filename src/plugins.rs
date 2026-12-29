@@ -250,6 +250,14 @@ impl Panel {
         matches!(self.page, Page::Market | Page::Details(_))
     }
 
+    pub(crate) fn commands(&self) -> std::collections::HashMap<String, Vec<String>> {
+        self.local
+            .iter()
+            .filter(|p| p.state.available() && p.utools)
+            .map(|p| (p.item.target.clone(), p.commands.clone()))
+            .collect()
+    }
+
     pub fn entries(&self) -> Vec<Item> {
         self.local
             .iter()

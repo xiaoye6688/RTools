@@ -74,7 +74,7 @@ impl Launcher {
         self.loading_files = false;
         self.selected = 0;
         self.offset = 0;
-        self.library.update_plugins(self.plugin.entries());
+        self.library.update_plugins(&self.plugin);
         self.items = self.library.results(&self.state, "", None);
     }
 
@@ -173,7 +173,7 @@ impl Launcher {
         if self.visible {
             self.notice = None;
         }
-        self.library.update_plugins(self.plugin.entries());
+        self.library.update_plugins(&self.plugin);
         Task::batch([self.refresh(), self.focus()])
     }
 
@@ -236,7 +236,21 @@ impl Launcher {
         }
         if is_plugin(&item.target) {
             self.state.record(item.clone());
+            #[cfg(feature = "legacy-js")]
+            let command = self
+                .library
+                .matches_command(&item.target, &self.query)
+                .then(|| self.query.trim().to_owned());
             let action = self.open_tool("plugins", Some(&item.target));
+            #[cfg(feature = "legacy-js")]
+            if let Some(input) = command
+                && self
+                    .plugin
+                    .active_item()
+                    .is_some_and(|p| p.target == item.target)
+            {
+                let _ = self.plugin.update(crate::plugins::Msg::Input(input));
+            }
             self.persist();
             return action;
         }

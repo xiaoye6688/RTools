@@ -137,7 +137,7 @@ impl Launcher {
         };
         let plugin = plugins::Panel::default();
         let mut library = Library::default();
-        library.update_plugins(plugin.entries());
+        library.update_plugins(&plugin);
         let background = notice.is_none() && std::env::args().any(|arg| arg == "--background");
         if smoke.is_some() {
             smoke::prepare(&mut state);

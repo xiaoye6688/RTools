@@ -43,8 +43,7 @@ impl Launcher {
         if !changed {
             return task;
         }
-        let plugins = self.plugin.entries();
-        self.library.update_plugins(plugins);
+        self.library.update_plugins(&self.plugin);
         if self.is_launcher() {
             return Task::batch([task, self.refresh()]);
         }

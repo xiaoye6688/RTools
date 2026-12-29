@@ -76,3 +76,44 @@ fn recents_pins_and_search_share_ids() {
     assert_eq!(l.results(&state, "2+2", None)[0].target, "copy:4");
     assert_eq!(l.results(&state, "", None)[0], item);
 }
+
+#[test]
+fn text_commands_match_whole_aliases_without_storing_the_query() {
+    let mut lib = Library::default();
+    let plugin = Item {
+        name: "文本小助手".into(),
+        target: "plugin:utools-demo".into(),
+    };
+    lib.plugins.push(Entry::new(
+        plugin.clone(),
+        Shelf::Plugins,
+        "文本转换 convert",
+    ));
+    lib.commands.insert(
+        plugin.target.clone(),
+        vec!["文本转换".into(), "convert".into()],
+    );
+    let state = State::default();
+    for query in [
+        "CONVERT",
+        "convert Hello 世界",
+        " 文本转换　ABC ",
+        "文本转换",
+    ] {
+        let results = lib.results(&state, query, None);
+        assert_eq!(results.first(), Some(&plugin));
+        assert_eq!(
+            results.iter().filter(|p| p.target == plugin.target).count(),
+            1
+        );
+    }
+    for query in [
+        "con",
+        "convertible",
+        "文本转换器",
+        "文本小助手",
+        "输入任意文字",
+    ] {
+        assert!(!lib.matches_command(&plugin.target, query));
+    }
+}
