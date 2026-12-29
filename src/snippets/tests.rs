@@ -85,6 +85,75 @@ fn switching_tools_keeps_the_draft_and_a_failed_delete_keeps_the_row() {
 }
 
 #[test]
+fn filter_tracks_the_displayed_row_but_never_discards_a_draft() {
+    let tmp = tempdir().unwrap();
+    let mut panel = Panel::default();
+    panel.reload(tmp.path());
+    for label in ["first", "second"] {
+        change(&mut panel, Msg::Select(None));
+        type_body(&mut panel, label);
+        change(&mut panel, Msg::Save);
+    }
+    change(&mut panel, Msg::Search("FIRST".into()));
+    assert_eq!(panel.body.text(), "first");
+    change(&mut panel, Msg::Title("未保存".into()));
+    change(&mut panel, Msg::Search("second".into()));
+    assert_eq!(panel.title, "未保存");
+    assert!(panel.dirty);
+    change(&mut panel, Msg::Revert);
+    assert_eq!(panel.body.text(), "second");
+    change(&mut panel, Msg::AskDelete);
+    change(&mut panel, Msg::ConfirmDelete);
+    assert_eq!(panel.query, "second");
+    assert!(panel.index.is_none() && panel.body.is_empty());
+    change(&mut panel, Msg::ClearSearch);
+    assert_eq!(panel.body.text(), "first");
+}
+
+#[test]
+fn save_copy_keeps_original_and_preserves_a_matching_filter() {
+    let tmp = tempdir().unwrap();
+    let mut panel = Panel::default();
+    panel.reload(tmp.path());
+    change(&mut panel, Msg::Title("回复".into()));
+    type_body(&mut panel, "收到");
+    change(&mut panel, Msg::Save);
+    change(&mut panel, Msg::Search("回复".into()));
+    type_body(&mut panel, "修改");
+    let edited = panel.body.text();
+    change(&mut panel, Msg::SaveCopy);
+    let rows = Library::load(tmp.path()).unwrap().rows;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].title, "回复（副本）");
+    assert_eq!(rows[0].body, edited);
+    assert_eq!(rows[1].title, "回复");
+    assert_eq!(rows[1].body, "收到");
+    assert_eq!(panel.index, Some(0));
+    assert_eq!(panel.query, "回复");
+    assert!(!panel.dirty);
+}
+
+#[test]
+fn emoji_search_and_group_can_be_changed_independently() {
+    let tmp = tempdir().unwrap();
+    let mut panel = Panel::default();
+    let _ = panel.open_in("emoji", tmp.path());
+    change(&mut panel, Msg::Group(2));
+    change(&mut panel, Msg::Search("咖啡".into()));
+    assert_eq!(panel.group, 2);
+    assert!(find_symbols(panel.group, &panel.query).is_empty());
+    change(&mut panel, Msg::Group(0));
+    assert_eq!(
+        find_symbols(panel.group, &panel.query),
+        vec![("☕", "咖啡")]
+    );
+    change(&mut panel, Msg::Group(1));
+    change(&mut panel, Msg::ClearSearch);
+    assert_eq!(panel.group, 1);
+    assert!(panel.query.is_empty());
+}
+
+#[test]
 fn oversized_data_leaves_previous_version_intact() {
     let tmp = tempdir().unwrap();
     let mut db = Library::load(tmp.path()).unwrap();

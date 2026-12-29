@@ -1,8 +1,6 @@
 use super::{BODY, Msg, Panel, QUERY, RESULTS, TITLE, preview, shortcut};
-use crate::style::{self, BOLD, action, card, glyph, line, pill, secondary, selectable};
-use iced::widget::{
-    button, column, container, row, scrollable, space, text, text_editor, text_input,
-};
+use crate::style::{self, BOLD, action, card, glyph, line, pill, scroll, secondary, selectable};
+use iced::widget::{button, column, container, row, space, text, text_editor, text_input};
 use iced::{Center, Color, Element, Fill, Font};
 
 use super::emoji::{GROUPS, find_symbols};
@@ -50,6 +48,12 @@ impl Panel {
                     .on_input(Msg::Search)
                     .on_submit_maybe(submit),
             ]
+            .push((!self.query.is_empty()).then(|| {
+                button(glyph("close", 14))
+                    .padding(2)
+                    .style(style::soft)
+                    .on_press(Msg::ClearSearch)
+            }))
             .spacing(7)
             .align_y(Center),
         )
@@ -69,7 +73,8 @@ impl Panel {
     fn snippet_list(&self) -> Element<'_, Msg> {
         let query = self.query.trim().to_lowercase();
         let mut first = None;
-        let mut list = column![].spacing(3).padding([0, 4]);
+        let mut count = 0;
+        let mut list = column![].spacing(3);
         for (i, s) in self
             .library
             .rows
@@ -78,6 +83,7 @@ impl Panel {
             .filter(|(_, s)| s.matches(&query))
         {
             first.get_or_insert(i);
+            count += 1;
             list = list.push(
                 row![
                     button(
@@ -111,9 +117,13 @@ impl Panel {
         }
         column![
             row![
-                text(format!("文本库  {}", self.library.rows.len()))
-                    .font(BOLD)
-                    .size(14),
+                text(if query.is_empty() {
+                    format!("文本库  {count}")
+                } else {
+                    format!("文本库  {count} / {}", self.library.rows.len())
+                })
+                .font(BOLD)
+                .size(14),
                 space().width(Fill),
                 button(
                     row![glyph("add", 15), text("新建").size(13)]
@@ -126,7 +136,7 @@ impl Panel {
             ]
             .align_y(Center),
             self.search("搜索标题或正文", first.map(|i| Msg::Copy(Some(i)))),
-            scrollable(list).id(RESULTS).height(Fill),
+            scroll::named(RESULTS, list),
         ]
         .spacing(9)
         .width(255)
@@ -159,6 +169,7 @@ impl Panel {
             ]
             .push(self.dirty.then(|| pill("取消编辑", Msg::Revert)))
             .push((self.index.is_some() && !self.dirty).then(|| pill("删除", Msg::AskDelete)))
+            .push(self.index.map(|_| pill("另存副本", Msg::SaveCopy)))
             .push(
                 button(text("复制正文").size(13))
                     .padding([6, 10])
@@ -249,9 +260,13 @@ impl Panel {
         if matches.is_empty() {
             grid = grid.push(
                 container(
-                    text("未找到表情，试试“开心”或“点赞”")
-                        .size(14)
-                        .style(secondary),
+                    text(if self.group == 0 {
+                        "未找到表情，试试“开心”或“点赞”"
+                    } else {
+                        "当前分类没有匹配的表情，试试切换到「全部」"
+                    })
+                    .size(14)
+                    .style(secondary),
                 )
                 .center_x(Fill)
                 .padding(30),
@@ -287,7 +302,7 @@ impl Panel {
         column![
             self.search("搜索表情、中文名称或分类", first),
             tabs,
-            scrollable(grid).height(Fill).id(RESULTS),
+            scroll::named(RESULTS, grid),
             line(),
             row![
                 self.status("点击复制表情  ·  回车复制第一项"),

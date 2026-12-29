@@ -1,17 +1,16 @@
 //! 本地剪贴板历史。监听状态由主程序控制，打开面板不会自行开始记录。
-use crate::style::{self, BOLD, action, card, glyph, line, pill, secondary, selectable};
+mod view;
+
 use iced::{
-    Center, Element, Fill, Task,
-    widget::{button, column, container, operation, row, scrollable, space, text, text_input},
+    Task,
+    widget::{operation, scrollable},
 };
 use rtools_clipboard::{Entry, History, Kind};
+use std::path::PathBuf;
 
 const SEARCH: &str = "clipboard-search";
 const LIST: &str = "clipboard-results";
-#[cfg(windows)]
-const STORAGE: &str = "历史使用当前 Windows 账户加密保存在本机。";
-#[cfg(not(windows))]
-const STORAGE: &str = "历史仅保存在内存中，关闭记录或退出后清除。";
+const PREVIEW: &str = "clipboard-preview";
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Filter {
@@ -35,20 +34,34 @@ impl Filter {
 pub enum Msg {
     Enable,
     Search(String),
+    ClearSearch,
     Filter(Filter),
     Copy(u64),
+    CopyPaths(u64),
     Pin(u64),
-    Remove(u64),
+    Preview(u64),
+    AskRemove(u64),
+    ConfirmRemove(u64),
     AskClear,
     Cancel,
     ConfirmClear,
+}
+
+// 记录的顺序会随系统剪贴板变化。预览和确认始终绑定记录 ID。
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
+enum Selection {
+    #[default]
+    None,
+    Preview(u64),
+    Remove(u64),
+    Clear,
 }
 
 #[derive(Default)]
 pub struct Panel {
     query: String,
     filter: Filter,
-    confirming: bool,
+    selection: Selection,
     feedback: Option<String>,
 }
 
@@ -63,168 +76,94 @@ impl Panel {
             return Task::none();
         };
         self.feedback = None;
+        let selection = std::mem::take(&mut self.selection);
         match msg {
             Msg::Enable => return self.open(),
             Msg::Search(query) => {
                 self.query = query;
                 return operation::snap_to(LIST, scrollable::RelativeOffset::START);
             }
+            Msg::ClearSearch => {
+                self.query.clear();
+                return focus_start();
+            }
             Msg::Filter(filter) => {
                 self.filter = filter;
                 return focus_start();
             }
             Msg::Copy(id) => {
+                if selection == Selection::Preview(id) {
+                    self.selection = selection;
+                }
                 self.feedback = Some(match history.copy(id) {
                     Ok(()) => "已复制到系统剪贴板".into(),
                     Err(error) => error,
                 });
             }
+            Msg::CopyPaths(id) if selection == Selection::Preview(id) => {
+                self.selection = selection;
+                let paths = history
+                    .entries()
+                    .iter()
+                    .find(|e| e.id == id)
+                    .and_then(Entry::files);
+                let copied = paths
+                    .ok_or_else(|| "文件记录已失效".to_string())
+                    .and_then(path_lines)
+                    .and_then(|value| rtools_clipboard::copy_text(&value));
+                self.feedback = Some(match copied {
+                    Ok(()) => "已复制文件路径".into(),
+                    Err(error) => error,
+                });
+            }
             Msg::Pin(id) => {
                 if history.toggle_pin(id) {
+                    self.feedback = Some(
+                        if history.entries().iter().any(|e| e.id == id && e.pinned) {
+                            "已固定".into()
+                        } else {
+                            "已取消固定".into()
+                        },
+                    );
                     return focus_start();
                 }
             }
-            Msg::Remove(id) => {
-                if history.remove(id) {
-                    self.feedback = Some("已移除这条记录".into());
-                }
+            Msg::Preview(id) => {
+                self.selection = Selection::Preview(id);
+                return operation::snap_to(PREVIEW, scrollable::RelativeOffset::START);
             }
-            Msg::AskClear => self.confirming = true,
-            Msg::Cancel => {
-                self.confirming = false;
-                return operation::focus(SEARCH);
+            Msg::AskRemove(id) => self.selection = Selection::Remove(id),
+            Msg::ConfirmRemove(id) if selection == Selection::Remove(id) => {
+                self.feedback = Some(if history.remove(id) {
+                    "已移除这条记录".into()
+                } else {
+                    "这条记录已失效".into()
+                });
             }
-            Msg::ConfirmClear if self.confirming => {
+            Msg::AskClear => self.selection = Selection::Clear,
+            Msg::Cancel => return operation::focus(SEARCH),
+            Msg::ConfirmClear if selection == Selection::Clear => {
                 history.clear();
                 *self = Self::default();
                 self.feedback = Some("已清空本地历史，系统剪贴板内容未变".into());
                 return focus_start();
             }
-            Msg::ConfirmClear => {}
+            Msg::ConfirmClear | Msg::ConfirmRemove(_) | Msg::CopyPaths(_) => {}
         }
         Task::none()
     }
+}
 
-    pub fn view<'a>(&'a self, history: Option<&'a History>) -> Element<'a, Msg> {
-        let Some(history) = history else {
-            return container(
-                column![
-                text("记录之后复制的内容").font(BOLD).size(19),
-                text("开启后可以搜索、固定和重新复制文本、图片及本地文件路径。").size(14),
-                text(STORAGE).size(13).style(secondary),
-                text("会跳过带有隐私标记的内容，但无法识别所有密码和敏感信息。可在设置中关闭记录。")
-                    .size(13).style(secondary),
-                action("开启剪贴板历史", Msg::Enable)
-            ]
-                .spacing(14)
-                .max_width(454),
-            )
-            .center_x(Fill)
-            .center_y(Fill)
-            .into();
-        };
-        if self.confirming {
-            return container(
-                column![
-                    text("清空所有剪贴板历史？").font(BOLD).size(19),
-                    text("所有记录都会移除，包括已固定的内容。此操作无法撤销。").size(14),
-                    text("系统剪贴板和原始文件不会受到影响。")
-                        .size(13)
-                        .style(secondary),
-                    row![
-                        pill("取消", Msg::Cancel),
-                        action("确认清空", Msg::ConfirmClear)
-                    ]
-                    .align_y(Center)
-                    .spacing(8),
-                ]
-                .spacing(14),
-            )
-            .center_x(Fill)
-            .center_y(Fill)
-            .into();
-        }
-
-        let entries: Vec<_> = history
-            .entries()
-            .iter()
-            .filter(|entry| self.filter.accepts(entry) && entry.matches(&self.query))
-            .collect();
-        let mut search = text_input("搜索文本、文件名或路径", &self.query)
-            .id(SEARCH)
-            .size(15)
-            .style(style::search)
-            .padding([6, 8])
-            .width(Fill)
-            .on_input(Msg::Search);
-        if let Some(first) = entries.first() {
-            search = search.on_submit(Msg::Copy(first.id));
-        }
-        let mut toolbar = row![glyph("search", 18), search].spacing(4).align_y(Center);
-        if !self.query.is_empty() {
-            toolbar = toolbar.push(pill("重置", Msg::Search(String::new())));
-        }
-        if !history.entries().is_empty() || history.last_error().is_some() {
-            toolbar = toolbar.push(pill("清空历史", Msg::AskClear));
-        }
-
-        let mut filters = row![].spacing(3).align_y(Center);
-        for (label, value) in [
-            ("全部", Filter::All),
-            ("已固定", Filter::Pinned),
-            ("文本", Filter::Type(Kind::Text)),
-            ("图片", Filter::Type(Kind::Image)),
-            ("文件", Filter::Type(Kind::Files)),
-        ] {
-            filters = filters.push(
-                button(text(label).size(13))
-                    .style(selectable(self.filter == value))
-                    .padding([5, 11])
-                    .on_press(Msg::Filter(value)),
-            );
-        }
-        filters = filters.push(space().width(Fill)).push(
-            text(format!("{} 条", entries.len()))
-                .size(12)
-                .style(secondary),
-        );
-
-        let body: Element<'a, Msg> = if entries.is_empty() {
-            let hint = if history.entries().is_empty() {
-                "开启后新复制的内容会显示在这里"
-            } else if self.filter == Filter::Pinned && self.query.trim().is_empty() {
-                "点击记录右侧的「固定」，即可在这里找到它"
-            } else {
-                "没有匹配的记录，试试其他关键词或类型"
-            };
-            container(text(hint).size(14).style(secondary))
-                .center_x(Fill)
-                .center_y(Fill)
-                .into()
-        } else {
-            let list = column(entries.into_iter().map(entry_row))
-                .spacing(2)
-                .padding([0, 10]);
-            scrollable(list).id(LIST).height(Fill).width(Fill).into()
-        };
-
-        let status = history
-            .last_error()
-            .or(self.feedback.as_deref())
-            .unwrap_or("点击记录可复制，按 Enter 复制第一条结果");
-        column![
-            container(toolbar).width(Fill).padding([4, 10]).style(card),
-            filters,
-            body,
-            line(),
-            text(status).size(12).style(secondary),
-        ]
-        .spacing(8)
-        .padding([10, 16])
-        .height(Fill)
-        .width(Fill)
-        .into()
-    }
+// “复制路径”只在文件预览中显式触发。默认复制仍保留系统文件列表类型。
+fn path_lines(paths: &[PathBuf]) -> Result<String, String> {
+    paths
+        .iter()
+        .map(|p| {
+            p.to_str()
+                .ok_or_else(|| "文件路径无法转换为文本".to_string())
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(|lines| lines.join("\n"))
 }
 
 fn focus_start() -> Task<Msg> {
@@ -234,50 +173,50 @@ fn focus_start() -> Task<Msg> {
     ])
 }
 
-fn entry_row(entry: &Entry) -> Element<'_, Msg> {
-    let kind = match entry.kind() {
-        Kind::Text => "文本",
-        Kind::Files => "文件",
-        Kind::Image => "图片",
-    };
-    let label: Element<'_, Msg> = if let Some((w, h, pixels)) = entry.thumbnail() {
-        let handle = iced::widget::image::Handle::from_rgba(w, h, pixels.to_vec());
-        iced::widget::image(handle).width(38).height(24).into()
-    } else {
-        container(text(kind).size(11).style(secondary))
-            .style(card)
-            .padding([3, 7])
-            .into()
-    };
-    let caption = container(
-        text(entry.text.as_str())
-            .size(14)
-            .wrapping(text::Wrapping::None)
-            .width(Fill),
-    )
-    .clip(true)
-    .width(Fill);
-    let content = row![label, caption, text("复制").size(12).style(secondary)]
-        .align_y(Center)
-        .spacing(10);
-    let copy = button(content)
-        .width(Fill)
-        .padding([7, 9])
-        .on_press(Msg::Copy(entry.id))
-        .style(selectable(false));
-    let pin = button(
-        text(if entry.pinned {
-            "取消固定"
-        } else {
-            "固定"
-        })
-        .size(12),
-    )
-    .style(selectable(entry.pinned))
-    .padding([6, 9])
-    .on_press(Msg::Pin(entry.id));
-    row![copy, pin, pill("移除", Msg::Remove(entry.id))]
-        .spacing(3)
-        .align_y(Center)
-        .into()
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_paths_as_text_keep_spaces_and_order_without_a_trailing_newline() {
+        let paths = [PathBuf::from("中文 文件.txt"), PathBuf::from("b.txt")];
+        assert_eq!(path_lines(&paths).unwrap(), "中文 文件.txt\nb.txt");
+    }
+
+    // History::new 只打开临时数据目录。这里不调用 poll 或复制接口。
+    #[test]
+    fn clearing_search_keeps_filter_and_disarms_stale_actions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut history = History::new(tmp.path().to_owned());
+        let mut panel = Panel::default();
+        let _ = panel.update(Msg::Filter(Filter::Pinned), Some(&mut history));
+        let _ = panel.update(Msg::Search("示例".into()), Some(&mut history));
+        let _ = panel.update(Msg::AskRemove(31), Some(&mut history));
+        assert!(panel.selection == Selection::Remove(31));
+        let _ = panel.update(Msg::ClearSearch, Some(&mut history));
+        assert!(panel.query.is_empty());
+        assert_eq!(panel.filter, Filter::Pinned);
+        let _ = panel.update(Msg::ConfirmRemove(31), Some(&mut history));
+        assert!(panel.feedback.is_none());
+        let _ = panel.update(Msg::Preview(22), Some(&mut history));
+        let _ = panel.update(Msg::Filter(Filter::All), Some(&mut history));
+        assert!(panel.selection == Selection::None);
+    }
+
+    #[test]
+    fn removal_requires_the_same_id_and_a_missing_entry_reports_failure() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut history = History::new(tmp.path().to_owned());
+        let mut panel = Panel::default();
+        let _ = panel.update(Msg::AskRemove(31), Some(&mut history));
+        let _ = panel.update(Msg::ConfirmRemove(32), Some(&mut history));
+        assert!(panel.feedback.is_none());
+        let _ = panel.update(Msg::AskClear, Some(&mut history));
+        let _ = panel.update(Msg::Cancel, Some(&mut history));
+        let _ = panel.update(Msg::ConfirmClear, Some(&mut history));
+        assert!(panel.feedback.is_none());
+        let _ = panel.update(Msg::AskRemove(31), Some(&mut history));
+        let _ = panel.update(Msg::ConfirmRemove(31), Some(&mut history));
+        assert_eq!(panel.feedback.as_deref(), Some("这条记录已失效"));
+    }
 }

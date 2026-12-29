@@ -1,6 +1,7 @@
 //! Reusable plain-text snippets and an offline, searchable emoji picker.
 //! The local library is loaded only when opened. No clipboard polling is needed.
 
+mod editor;
 mod emoji;
 mod view;
 
@@ -134,11 +135,13 @@ impl Library {
 #[derive(Debug, Clone)]
 pub enum Msg {
     Search(String),
+    ClearSearch,
     Select(Option<usize>),
     Title(String),
     FocusBody,
     Body(text_editor::Action),
     Save,
+    SaveCopy,
     Revert,
     AskDelete,
     ConfirmDelete,
@@ -216,64 +219,6 @@ impl Panel {
         }
     }
 
-    fn select(&mut self, index: Option<usize>) {
-        let current = index.and_then(|i| self.library.rows.get(i));
-        self.index = index.filter(|_| current.is_some());
-        self.title = current.map(|s| s.title.clone()).unwrap_or_default();
-        self.body = text_editor::Content::with_text(current.map_or("", |s| s.body.as_str()));
-        self.dirty = false;
-        self.deleting = false;
-    }
-
-    fn refresh_dirty(&mut self) {
-        let original = self.index.and_then(|i| self.library.rows.get(i));
-        self.dirty = self.title != original.map_or("", |row| row.title.as_str())
-            || self.body.text() != original.map_or("", |row| row.body.as_str());
-    }
-
-    fn save(&mut self) -> Result<String, String> {
-        let draft = Snippet {
-            title: self.title.trim().to_owned(),
-            body: self.body.text(),
-        };
-        if draft.body.trim().is_empty() {
-            return Err("请先填写正文".into());
-        }
-        let mut rows = self.library.rows.clone();
-        let index = match self.index {
-            Some(i) => {
-                *rows.get_mut(i).ok_or("原文本已失效")? = draft;
-                i
-            }
-            None => {
-                rows.insert(0, draft);
-                0
-            }
-        };
-        self.library.replace(rows)?;
-        self.query.clear();
-        self.select(Some(index));
-        Ok("已保存".into())
-    }
-
-    fn delete(&mut self) -> Result<String, String> {
-        let i = self
-            .index
-            .filter(|&i| i < self.library.rows.len())
-            .ok_or("文本已失效")?;
-        let mut rows = self.library.rows.clone();
-        rows.remove(i);
-        self.library.replace(rows)?;
-        self.select(
-            self.library
-                .rows
-                .len()
-                .checked_sub(1)
-                .map(|last| i.min(last)),
-        );
-        Ok("已删除".into())
-    }
-
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         self.feedback = None;
         if self.load_error.is_some() && !self.emoji {
@@ -289,10 +234,14 @@ impl Panel {
             Msg::Search(s) => {
                 self.query = s;
                 self.copied = None;
-                if self.emoji {
-                    self.group = 0;
-                }
+                self.match_selection(None);
                 return to_top();
+            }
+            Msg::ClearSearch => {
+                self.query.clear();
+                self.copied = None;
+                self.match_selection(self.index);
+                return Task::batch([operation::focus(QUERY), to_top()]);
             }
             Msg::Select(index) => {
                 if self.dirty {
@@ -314,15 +263,12 @@ impl Panel {
                     self.refresh_dirty();
                 }
             }
-            Msg::Save if self.dirty => {
-                let result = self.save();
-                let saved = result.is_ok();
-                self.feedback = Some(result);
-                if saved {
-                    return to_top();
-                }
+            Msg::Save if self.dirty => return self.save_and_refresh(false),
+            Msg::SaveCopy if self.index.is_some() => return self.save_and_refresh(true),
+            Msg::Revert => {
+                self.select(self.index);
+                self.match_selection(self.index);
             }
-            Msg::Revert => self.select(self.index),
             Msg::AskDelete if !self.dirty && self.index.is_some() => self.deleting = true,
             Msg::ConfirmDelete if self.deleting && !self.dirty => {
                 self.deleting = false;
@@ -346,8 +292,7 @@ impl Panel {
             Msg::Group(index) => {
                 self.group = index;
                 self.copied = None;
-                self.query.clear();
-                return to_top();
+                return Task::batch([operation::focus(QUERY), to_top()]);
             }
             Msg::Symbol(symbol, name) => {
                 let result = rtools_clipboard::copy_text(symbol);
