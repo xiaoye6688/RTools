@@ -25,6 +25,9 @@ pub enum PanelTrigger {
 mod process;
 pub use process::end_process;
 
+mod wifi;
+pub use wifi::{current_password, current_ssid, request_ssid};
+
 mod selection;
 pub use selection::{Selection, read_selection};
 

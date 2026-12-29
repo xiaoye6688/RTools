@@ -5,13 +5,16 @@ edition = "2024"
 publish = false
 
 [target.'cfg(windows)'.dependencies]
+roxmltree = "0.20.0"
 windows = { version = "0.61.3", features = [
+    "Networking_Connectivity", "Win32_System_WinRT",
     "Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant",
     "Win32_UI_Accessibility", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging",
 ] }
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_NetworkManagement_WiFi",
     "Win32_Security",
     "Win32_System_LibraryLoader",
     "Win32_System_Threading",
@@ -30,7 +33,7 @@ global-hotkey = "0.8"
 dispatch2 = "0.3.1"
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "NSAppleEventDescriptor", "NSAppleEventManager", "objc2-core-services",
-    "std", "NSArray", "NSString", "NSObject", "NSGeometry",
+    "std", "NSArray", "NSData", "NSString", "NSObject", "NSGeometry",
     "NSDistributedNotificationCenter", "NSNotification", "NSThread", "objc2-core-foundation", "NSEnumerator",
 ] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
