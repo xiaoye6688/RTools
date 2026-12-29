@@ -62,7 +62,7 @@ pub(super) struct Calendar {
     draft: Appointment,
     editing: Option<usize>,
     confirm_delete: bool,
-    error: Option<&'static str>,
+    feedback: Option<Result<&'static str, &'static str>>,
 }
 
 fn valid_date(day: &NaiveDate) -> bool {
@@ -90,8 +90,24 @@ fn parse_date(raw: &str) -> Option<NaiveDate> {
         .filter(valid_date)
 }
 
+fn event_time(input: &str) -> Result<String, &'static str> {
+    let mut time = input.trim().replace('：', ":");
+    if time.is_empty() {
+        return Ok(time);
+    }
+    // 允许直接键入 930 或 1430，存储仍统一使用 HH:MM。
+    if matches!(time.len(), 3 | 4) && time.bytes().all(|b| b.is_ascii_digit()) {
+        time.insert(time.len() - 2, ':');
+    }
+    NaiveTime::parse_from_str(&time, "%H:%M")
+        .map(|value| value.format("%H:%M").to_string())
+        .map_err(|_| "请填写有效时间，如 09:30 或 0930")
+}
+
 impl Calendar {
     pub(super) fn reopen(&mut self, today: NaiveDate) {
+        self.confirm_delete = false;
+        self.feedback = None;
         if self.date == self.last_today && today != self.last_today && !self.has_draft() {
             self.select(today);
         }
@@ -116,7 +132,7 @@ impl Calendar {
                 title: String::new(),
             },
             confirm_delete: false,
-            error: None,
+            feedback: None,
         }
     }
 
@@ -139,7 +155,7 @@ impl Calendar {
         self.draft.time.clear();
         self.draft.title.clear();
         self.editing = None;
-        self.error = None;
+        self.feedback = None;
         self.confirm_delete = false;
     }
 
@@ -191,17 +207,8 @@ impl Calendar {
             if title.is_empty() || title.chars().count() > 100 {
                 return Err("标题需为 1 到 100 个字符");
             }
-            let raw = self.draft.time.trim();
-            let time = if raw.is_empty() {
-                String::new()
-            } else {
-                NaiveTime::parse_from_str(raw, "%H:%M")
-                    .map_err(|_| "请填写有效时间，如 09:30")?
-                    .format("%H:%M")
-                    .to_string()
-            };
             day.push(Appointment {
-                time,
+                time: event_time(&self.draft.time)?,
                 title: title.into(),
             });
             day.sort_by(|a, b| a.time.cmp(&b.time));
@@ -216,9 +223,8 @@ impl Calendar {
     }
 
     pub(super) fn update(&mut self, msg: Msg, path: &Path) -> Task<Msg> {
-        self.error = None;
-        let deleting = self.confirm_delete && matches!(msg, Msg::Delete);
-        self.confirm_delete = false;
+        self.feedback = None;
+        let confirming = std::mem::take(&mut self.confirm_delete);
         // Changing the selected date or opening another event must not silently
         // discard the draft, including an unsaved change to an existing event.
         if matches!(
@@ -226,7 +232,7 @@ impl Calendar {
             Msg::Select(_) | Msg::Month(_) | Msg::Today | Msg::Jump | Msg::Edit(_)
         ) && self.dirty()
         {
-            self.error = Some("请先保存或取消当前日程");
+            self.feedback = Some(Err("请先保存或取消当前日程"));
             return Task::none();
         }
         match msg {
@@ -238,7 +244,7 @@ impl Calendar {
                 if let Some(date) = parse_date(&self.jump) {
                     self.select(date)
                 } else {
-                    self.error = Some("日期无效，请使用 YYYY-MM-DD")
+                    self.feedback = Some(Err("日期无效，请使用 YYYY-MM-DD"))
                 }
             }
             Msg::Title(value) => self.draft.title = value.chars().take(101).collect(),
@@ -254,8 +260,19 @@ impl Calendar {
                     return operation::focus(TITLE_INPUT);
                 }
             }
-            Msg::Delete if !deleting => self.confirm_delete = self.editing.is_some(),
-            Msg::Save | Msg::Delete => self.error = self.commit(path, deleting).err(),
+            Msg::Delete if !confirming => self.confirm_delete = self.editing.is_some(),
+            // 确认中按回车或取消只关闭确认，不写入或清空正在修改的日程。
+            Msg::Save | Msg::Cancel if confirming => {}
+            Msg::Save | Msg::Delete => {
+                let label = if confirming {
+                    "已删除日程"
+                } else if self.editing.is_some() {
+                    "已保存修改"
+                } else {
+                    "已添加日程"
+                };
+                self.feedback = Some(self.commit(path, confirming).map(|_| label));
+            }
             Msg::Cancel => self.clear(),
             _ => {}
         }
@@ -264,111 +281,4 @@ impl Calendar {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::Panel;
-    use super::*;
-    fn day(s: &str) -> NaiveDate {
-        parse_date(s).unwrap()
-    }
-
-    #[test]
-    fn leap_february_keeps_the_requested_day() {
-        let root = tempfile::tempdir().unwrap();
-        let mut calendar = Calendar::from_path(day("2024-01-31"), &root.path().join("test.json"));
-        calendar.change_month(1);
-        assert_eq!(calendar.date, day("20240229"));
-        calendar.change_month(1);
-        assert_eq!(calendar.date, day("2024/03/31"));
-        calendar.change_month(-3);
-        assert_eq!(calendar.date, day("2023-12-31"));
-        assert!(parse_date("2023-02-29").is_none());
-        assert!(parse_date("2023-11-31").is_none());
-        assert!(parse_date("0000-01-01").is_none());
-    }
-
-    #[test]
-    fn six_week_grid_starts_monday() {
-        let start = grid_start(day("2026-03-29"));
-        assert_eq!(start, day("2026-02-23"));
-        assert_eq!(start + Days::new(41), day("2026-04-05"));
-    }
-
-    #[test]
-    fn daily_entries_roundtrip_sort_edit_and_confirm_delete() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("agenda.json");
-        let today = day("2024-02-29");
-        let mut app = Calendar::from_path(today, &path);
-        for (time, title) in [("12:00", "午餐"), ("", "全天安排"), ("9:30", "开会")] {
-            app.draft.title = title.into();
-            app.draft.time = time.into();
-            app.commit(&path, false).unwrap();
-        }
-        let entries = load_agenda(&path).unwrap();
-        let selected = &entries[&today.to_string()];
-        assert_eq!(selected[0].title, "全天安排");
-        assert_eq!(selected[1].time, "09:30");
-        let _ = app.update(Msg::Edit(1), &path);
-        let _ = app.update(Msg::Title("晨会".into()), &path);
-        let _ = app.update(Msg::Save, &path);
-        let entries = load_agenda(&path).unwrap();
-        assert_eq!(entries[&today.to_string()][1].title, "晨会");
-        let _ = app.update(Msg::Edit(0), &path);
-        let _ = app.update(Msg::Delete, &path);
-        assert_eq!(load_agenda(&path).unwrap(), entries);
-        let _ = app.update(Msg::Delete, &path);
-        assert_eq!(load_agenda(&path).unwrap()[&today.to_string()].len(), 2);
-    }
-
-    #[test]
-    fn switching_dates_does_not_discard_new_or_edited_entries() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("agenda.json");
-        let today = day("2024-05-15");
-        let mut app = Calendar::from_path(today, &path);
-        let _ = app.update(Msg::Title("新日程".into()), &path);
-        let _ = app.update(Msg::Month(1), &path);
-        assert_eq!(app.date, today);
-        assert_eq!(app.draft.title, "新日程");
-        let _ = app.update(Msg::Save, &path);
-        let _ = app.update(Msg::Edit(0), &path);
-        let _ = app.update(Msg::Time("14:00".into()), &path);
-        let _ = app.update(Msg::Select(day("2024-06-15")), &path);
-        assert_eq!(app.date, today);
-        assert_eq!(app.draft.time, "14:00");
-        let _ = app.update(Msg::Cancel, &path);
-        let _ = app.update(Msg::Month(1), &path);
-        assert_eq!(app.date, day("2024-06-15"));
-    }
-
-    #[test]
-    fn invalid_times_and_damaged_files_do_not_overwrite_data() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("agenda.json");
-        let today = day("2024-02-29");
-        let mut app = Calendar::from_path(today, &path);
-        app.draft.title = "安排".into();
-        app.draft.time = "24:76".into();
-        assert!(app.commit(&path, false).is_err());
-        assert!(!path.exists());
-        fs::write(&path, "broken").unwrap();
-        let mut app = Calendar::from_path(today, &path);
-        app.draft.title = "安排".into();
-        assert!(app.commit(&path, false).is_err());
-        assert_eq!(fs::read_to_string(path).unwrap(), "broken");
-    }
-
-    #[test]
-    fn can_build_both_layouts_without_runtime_state() {
-        let root = tempfile::tempdir().unwrap();
-        let calendar = Calendar::from_path(day("2024-02-29"), &root.path().join("agenda.json"));
-        let mut app = Panel {
-            calendar: Some(calendar),
-            ..Panel::default()
-        };
-        let _ = app.view();
-        let _ = app.subscription();
-        app.show_calendar = true;
-        let _ = app.view();
-    }
-}
+mod tests;

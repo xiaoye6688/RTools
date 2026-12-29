@@ -1,10 +1,10 @@
-use crate::style::{self, ACCENT, BOLD, action, card, line, pill, secondary, selectable};
+use crate::style::{self, ACCENT, BOLD, card, line, pill, scroll, secondary, selectable};
 
 use super::{Calendar, Msg, TITLE_INPUT, grid_start, valid_date};
 use chrono::{Datelike, Days, NaiveDate};
 use iced::{
     Center, Element, Fill,
-    widget::{Space, button, column, container, row, scrollable, text, text_input},
+    widget::{Space, button, column, container, row, text, text_input},
 };
 
 const DAY_NAMES: [&str; 7] = ["一", "二", "三", "四", "五", "六", "日"];
@@ -88,6 +88,7 @@ impl Calendar {
 
         let jump = row![
             text_input("YYYY-MM-DD", &self.jump)
+                .style(style::field)
                 .size(13)
                 .padding(7)
                 .width(132)
@@ -165,65 +166,84 @@ impl Calendar {
                     .padding([20, 0]),
             );
         }
-        let mut panel = column![
-            header,
-            line(),
-            scrollable(list).height(Fill).width(Fill),
-            line()
-        ]
-        .spacing(10);
+        let mut panel = column![header, line(), scroll::list(list), line()].spacing(10);
         if self.read_only {
             panel = panel.push(text("日程文件无法读取，已停止写入").size(12).color(ACCENT));
         } else {
-            let editing = self.editing.is_some();
-            let mut controls = row![].spacing(3).align_y(Center);
-            if editing {
-                controls = controls.push(pill(
-                    if self.confirm_delete {
-                        "确认删除"
-                    } else {
-                        "删除"
-                    },
-                    Msg::Delete,
-                ));
-            }
-            controls = controls.push(Space::new().width(Fill));
-            if self.has_draft() {
-                controls = controls.push(pill("取消", Msg::Cancel));
-            }
-            controls = controls.push(action(if editing { "保存" } else { "添加日程" }, Msg::Save));
+            let submit =
+                (!self.confirm_delete && !self.draft.title.trim().is_empty()).then_some(Msg::Save);
             panel = panel
                 .push(
                     text_input("日程标题", &self.draft.title)
+                        .style(style::field)
                         .size(13)
                         .padding(8)
                         .id(TITLE_INPUT)
                         .on_input(Msg::Title)
-                        .on_submit(Msg::Save),
+                        .on_submit_maybe(submit.clone()),
                 )
                 .push(
                     row![
                         text_input("09:30", &self.draft.time)
+                            .style(style::field)
                             .width(76)
                             .size(13)
                             .padding(8)
                             .on_input(Msg::Time)
-                            .on_submit(Msg::Save),
-                        text("时间留空表示全天").size(12).style(secondary)
+                            .on_submit_maybe(submit.clone()),
+                        text("可填 0930，留空为全天").size(12).style(secondary)
                     ]
                     .align_y(Center)
                     .spacing(10),
                 )
-                .push(controls);
+                .push(self.controls(submit));
         }
-        if let Some(message) = self.error {
-            panel = panel.push(text(message).size(12).color(ACCENT))
+        if let Some(feedback) = self.feedback {
+            panel = panel.push(match feedback {
+                Ok(message) => text(message).size(12).style(secondary),
+                Err(message) => text(message).size(12).color(ACCENT),
+            });
         }
         container(panel)
             .style(card)
             .width(275)
             .height(Fill)
             .padding(14)
+            .into()
+    }
+
+    fn controls(&self, submit: Option<Msg>) -> Element<'static, Msg> {
+        if self.confirm_delete {
+            return row![
+                pill("取消删除", Msg::Cancel),
+                Space::new().width(Fill),
+                button(text("确认删除").size(13))
+                    .padding([7, 14])
+                    .style(style::danger)
+                    .on_press(Msg::Delete),
+            ]
+            .align_y(Center)
+            .into();
+        }
+        let editing = self.editing.is_some();
+        let save = button(
+            text(if editing {
+                "保存修改"
+            } else {
+                "添加日程"
+            })
+            .size(13),
+        )
+        .padding([7, 14])
+        .style(style::primary)
+        .on_press_maybe(submit);
+        row![]
+            .push(editing.then(|| pill("删除", Msg::Delete)))
+            .push(Space::new().width(Fill))
+            .push(self.has_draft().then(|| pill("取消", Msg::Cancel)))
+            .push(save)
+            .align_y(Center)
+            .spacing(3)
             .into()
     }
 }

@@ -27,6 +27,7 @@ pub enum Msg {
     Subject(String),
     Toggle,
     Reset,
+    RestoreProgress,
     Switch,
     Tick,
 }

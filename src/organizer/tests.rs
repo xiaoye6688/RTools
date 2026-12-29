@@ -98,3 +98,54 @@ fn task_draft_and_original_indices_survive_filters_and_deletions() {
     assert!(!panel.update(Msg::Submit, &mut state).0);
     let _ = panel.view(&state);
 }
+
+#[test]
+fn deleting_a_filtered_note_never_selects_a_hidden_neighbor_and_can_be_undone() {
+    let mut state = State::default();
+    let mut panel = Panel::default();
+    let _ = panel.open("memo", &state);
+    for name in ["其他", "Rust 中文", "草稿"] {
+        let _ = panel.update(Msg::NewNote, &mut state);
+        let _ = panel.update(Msg::Title(name.into()), &mut state);
+    }
+    let _ = panel.update(Msg::Search("中文".into()), &mut state);
+    let _ = panel.update(Msg::Select(1), &mut state);
+    let _ = panel.update(Msg::AskDelete(1), &mut state);
+    assert!(panel.update(Msg::ConfirmDelete(1), &mut state).0);
+    assert!(panel.selected.is_none());
+    let _ = panel.view(&state);
+    assert!(panel.update(Msg::UndoDelete, &mut state).0);
+    assert_eq!(panel.selected, Some(1));
+    assert_eq!(panel.search, "中文");
+    assert_eq!(state.notes[1].title, "Rust 中文");
+    assert!(!panel.update(Msg::UndoDelete, &mut state).0);
+}
+
+#[test]
+fn filtered_todo_restore_keeps_the_edit_target_and_new_draft() {
+    let mut state = State::default();
+    let mut panel = Panel::default();
+    let _ = panel.open("todo", &state);
+    for name in ["测试", "Rust 开发"] {
+        let _ = panel.update(Msg::Input(name.into()), &mut state);
+        let _ = panel.update(Msg::Submit, &mut state);
+    }
+    let _ = panel.update(Msg::Input("明日计划".into()), &mut state);
+    let _ = panel.update(Msg::Edit(1), &mut state);
+    let _ = panel.update(Msg::Input("新标题".into()), &mut state);
+    let _ = panel.update(Msg::AskDelete(1), &mut state);
+    assert!(!panel.update(Msg::ConfirmDelete(1), &mut state).0);
+    let _ = panel.update(Msg::Search("rust".into()), &mut state);
+    let _ = panel.update(Msg::AskDelete(0), &mut state);
+    assert!(panel.update(Msg::ConfirmDelete(0), &mut state).0);
+    let _ = panel.update(Msg::Filter(Filter::Done), &mut state);
+    let _ = panel.view(&state);
+    assert!(panel.update(Msg::UndoDelete, &mut state).0);
+    assert_eq!(panel.filter, Filter::All);
+    assert_eq!(panel.search, "rust");
+    assert!(panel.update(Msg::Submit, &mut state).0);
+    assert_eq!(state.todos[1].title, "新标题");
+    assert_eq!(state.todos[0].title, "Rust 开发");
+    assert_eq!(panel.input(), "明日计划");
+    assert!(panel.search.is_empty());
+}

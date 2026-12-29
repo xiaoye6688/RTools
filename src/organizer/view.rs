@@ -1,7 +1,10 @@
-use super::{BODY, COMPOSER, Filter, LIST, Msg, Panel, SEARCH, TITLE, key_binding, matches_note};
-use crate::style::{self, BOLD, action, card, glyph, line, palette, pill, secondary, selectable};
+use super::{
+    BODY, COMPOSER, Filter, LIST, Msg, Panel, SEARCH, TITLE, key_binding, matches_note,
+    matches_title,
+};
+use crate::style::{self, BOLD, card, glyph, line, palette, pill, scroll, secondary, selectable};
 use iced::widget::{
-    button, checkbox, column, container, row, scrollable, space, text, text_editor, text_input,
+    button, checkbox, column, container, row, space, text, text_editor, text_input,
 };
 use iced::{Center, Color, Element, Fill};
 use rtools_store::State;
@@ -17,11 +20,39 @@ pub(super) fn preview(value: &str, limit: usize) -> String {
 }
 
 impl Panel {
+    fn search_box(&self, hint: &'static str, submit: Option<Msg>) -> Element<'_, Msg> {
+        let input = text_input(hint, &self.search)
+            .id(SEARCH)
+            .style(style::search)
+            .size(13)
+            .padding(0)
+            .on_input(Msg::Search)
+            .on_submit_maybe(submit);
+        let clear = (!self.search.is_empty()).then(|| {
+            button(glyph("close", 15))
+                .style(style::soft)
+                .padding(0)
+                .on_press(Msg::Search(String::new()))
+        });
+        container(
+            row![glyph("search", 15), input]
+                .push(clear)
+                .spacing(7)
+                .align_y(Center),
+        )
+        .padding([8, 9])
+        .style(card)
+        .into()
+    }
+
     fn delete_action(&self, index: usize) -> Element<'static, Msg> {
         if self.deleting == Some(index) {
             row![
                 pill("取消", Msg::CancelDelete),
-                action("确认删除", Msg::ConfirmDelete(index)),
+                button(text("确认删除").size(13))
+                    .padding([7, 14])
+                    .style(style::danger)
+                    .on_press(Msg::ConfirmDelete(index)),
             ]
             .align_y(Center)
             .into()
@@ -32,7 +63,7 @@ impl Panel {
 
     fn note_list<'a>(&'a self, state: &'a State) -> Element<'a, Msg> {
         let query = self.search.trim().to_lowercase();
-        let mut list = column![].spacing(3).padding([0, 4]);
+        let mut list = column![].spacing(3);
         let mut first = None;
         let mut count = 0;
         for (index, note) in state.notes.iter().enumerate() {
@@ -42,7 +73,7 @@ impl Panel {
             first.get_or_insert(index);
             count += 1;
             let title = if note.title.trim().is_empty() {
-                "未命名笔记".to_owned()
+                "未命名便签".to_owned()
             } else {
                 preview(&note.title, 12)
             };
@@ -66,9 +97,9 @@ impl Panel {
         }
         if first.is_none() {
             let hint = if state.notes.is_empty() {
-                "在右侧写下第一条笔记"
+                "在右侧写下第一条便签"
             } else {
-                "没有匹配的笔记"
+                "没有匹配的便签"
             };
             list = list.push(
                 container(text(hint).style(secondary).size(12))
@@ -79,7 +110,7 @@ impl Panel {
 
         column![
             row![
-                text(format!("笔记  {count}")).size(14).font(BOLD),
+                text(format!("便签  {count}")).size(14).font(BOLD),
                 space().width(Fill),
                 button(
                     row![glyph("add", 15), text("新建").size(13)]
@@ -91,24 +122,17 @@ impl Panel {
                 .on_press(Msg::NewNote),
             ]
             .align_y(Center),
-            container(
-                row![
-                    glyph("search", 15),
-                    text_input("搜索标题或正文", &self.search)
-                        .id(SEARCH)
-                        .style(style::search)
-                        .size(13)
-                        .padding(0)
-                        .on_input(Msg::Search)
-                        .on_submit_maybe(first.map(Msg::Select)),
-                ]
-                .spacing(7)
-                .align_y(Center)
-            )
-            .padding([8, 9])
-            .style(card),
-            scrollable(list).id(LIST).height(Fill),
+            self.search_box("搜索标题或正文", first.map(Msg::Select)),
         ]
+        .push(self.removed.as_ref().map(|_| {
+            row![
+                text("便签已删除").style(secondary).size(12),
+                space().width(Fill),
+                pill("撤销删除", Msg::UndoDelete)
+            ]
+            .align_y(Center)
+        }))
+        .push(scroll::named(LIST, list))
         .spacing(9)
         .width(218)
         .into()
@@ -180,23 +204,31 @@ impl Panel {
         .into()
     }
 
-    pub(super) fn todos_view<'a>(&'a self, state: &'a State) -> Element<'a, Msg> {
-        let total = state.todos.len();
-        let completed = state.todos.iter().filter(|todo| todo.done).count();
+    fn todo_filters(&self, total: usize, completed: usize) -> Element<'_, Msg> {
         let tab = |filter, name: &str, count: usize| {
             button(text(format!("{name}  {count}")).size(13))
                 .style(selectable(self.filter == filter))
                 .padding([7, 12])
                 .on_press(Msg::Filter(filter))
         };
-        let tabs = row![
+        row![
             tab(Filter::All, "全部", total),
             tab(Filter::Pending, "待完成", total - completed),
             tab(Filter::Done, "已完成", completed),
         ]
+        .push(
+            self.removed
+                .as_ref()
+                .map(|_| pill("撤销删除", Msg::UndoDelete)),
+        )
+        .push(space().width(Fill))
+        .push(container(self.search_box("搜索待办", None)).width(202))
         .align_y(Center)
-        .spacing(5);
+        .spacing(5)
+        .into()
+    }
 
+    pub(super) fn todos_view<'a>(&'a self, state: &'a State) -> Element<'a, Msg> {
         let editing = self.editing.is_some();
         let composer = row![
             text_input(
@@ -224,9 +256,17 @@ impl Panel {
         .align_y(Center)
         .spacing(5);
 
-        let mut list = column![].spacing(4).padding([0, 6]);
+        let mut list = column![].spacing(4);
+        let query = self.search.trim().to_lowercase();
+        let mut total = 0;
+        let mut completed = 0;
         let mut empty = true;
         for (index, todo) in state.todos.iter().enumerate() {
+            if !matches_title(&todo.title, &query) {
+                continue;
+            }
+            total += 1;
+            completed += usize::from(todo.done);
             if !self.filter.includes(todo) {
                 continue;
             }
@@ -249,15 +289,15 @@ impl Panel {
                     }
                     style
                 });
+            let active = self.editing.as_ref().is_some_and(|(i, _)| *i == index);
             let task = row![check]
                 .push(
                     (!editing && self.deleting != Some(index))
                         .then(|| pill("编辑", Msg::Edit(index))),
                 )
-                .push(self.delete_action(index))
+                .push((!active).then(|| self.delete_action(index)))
                 .align_y(Center)
                 .spacing(5);
-            let active = self.editing.as_ref().is_some_and(|(i, _)| *i == index);
             list = list
                 .push(
                     container(task)
@@ -274,6 +314,7 @@ impl Panel {
         }
         if empty {
             let hint = match self.filter {
+                _ if !query.is_empty() => "当前列表没有匹配的待办",
                 Filter::Done => "还没有完成的事项",
                 _ if total > 0 => "待办事项已全部完成",
                 _ => "在上方添加第一件待办事项",
@@ -286,8 +327,8 @@ impl Panel {
         }
         column![
             container(composer).style(card).padding([5, 7]),
-            tabs,
-            scrollable(list).id(LIST).height(Fill),
+            self.todo_filters(total, completed),
+            scroll::named(LIST, list),
         ]
         .height(Fill)
         .spacing(12)

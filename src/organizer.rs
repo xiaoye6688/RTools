@@ -1,5 +1,6 @@
 //! Native notes and to-dos. The launcher persists the shared state on changes.
 
+mod removal;
 mod view;
 
 use iced::{
@@ -53,6 +54,7 @@ pub enum Msg {
     AskDelete(usize),
     CancelDelete,
     ConfirmDelete(usize),
+    UndoDelete,
 }
 
 #[derive(Default)]
@@ -66,6 +68,7 @@ pub struct Panel {
     draft: String,
     editing: Option<(usize, String)>,
     deleting: Option<usize>,
+    removed: Option<removal::Removed>,
 }
 
 fn scroll_top() -> Task<Msg> {
@@ -115,8 +118,9 @@ impl Panel {
     pub fn open(&mut self, id: &str, state: &State) -> Task<Msg> {
         self.notes = id == "memo";
         self.deleting = None;
+        self.removed = None;
+        self.search.clear();
         if self.notes {
-            self.search.clear();
             if self.selected.is_none_or(|index| index >= state.notes.len()) {
                 self.select(state, 0);
             }
@@ -139,6 +143,7 @@ impl Panel {
     fn note_mut<'a>(&mut self, state: &'a mut State) -> &'a mut Note {
         let index = self.selected.get_or_insert_with(|| {
             self.search.clear();
+            self.removed = None;
             state.notes.insert(0, Note::default());
             0
         });
@@ -197,30 +202,6 @@ impl Panel {
         true
     }
 
-    fn remove(&mut self, state: &mut State, index: usize) -> bool {
-        if self.notes {
-            if self.selected != Some(index) || index >= state.notes.len() {
-                return false;
-            }
-            state.notes.remove(index);
-            self.select(state, index.min(state.notes.len().saturating_sub(1)));
-        } else {
-            if index >= state.todos.len() {
-                return false;
-            }
-            state.todos.remove(index);
-            // Filters hide rows without changing their indices in the underlying store.
-            if let Some((editing, _)) = &mut self.editing {
-                if *editing == index {
-                    self.editing = None;
-                } else if *editing > index {
-                    *editing -= 1;
-                }
-            }
-        }
-        true
-    }
-
     pub fn update(&mut self, msg: Msg, state: &mut State) -> (bool, Task<Msg>) {
         let mut changed = false;
         let mut task = Task::none();
@@ -229,9 +210,13 @@ impl Panel {
             Msg::Search(value) => {
                 self.search = value;
                 task = scroll_top();
+                if self.search.is_empty() {
+                    task = Task::batch([task, operation::focus(SEARCH)]);
+                }
             }
             Msg::NewNote => {
                 self.selected = None;
+                self.removed = None;
                 self.history = History::default();
                 self.search.clear();
                 self.body = text_editor::Content::new();
@@ -273,7 +258,9 @@ impl Panel {
                 }
             }
             Msg::Edit(index) => {
-                if let Some(todo) = state.todos.get(index) {
+                if self.editing.is_none()
+                    && let Some(todo) = state.todos.get(index)
+                {
                     self.editing = Some((index, todo.title.clone()));
                     task = operation::focus(COMPOSER).chain(operation::select_all(COMPOSER));
                 }
@@ -285,6 +272,9 @@ impl Panel {
             Msg::Submit => {
                 let title = self.input().trim().to_owned();
                 if !title.is_empty() {
+                    if !matches_title(&title, &self.search.trim().to_lowercase()) {
+                        self.search.clear();
+                    }
                     if let Some((index, _)) = self.editing.take() {
                         if let Some(todo) = state.todos.get_mut(index) {
                             changed = todo.title != title;
@@ -293,6 +283,7 @@ impl Panel {
                     } else {
                         state.todos.insert(0, Todo { title, done: false });
                         self.draft.clear();
+                        self.removed = None;
                         if self.filter == Filter::Done {
                             self.filter = Filter::All;
                         }
@@ -316,6 +307,7 @@ impl Panel {
                     changed = self.remove(state, index);
                 }
             }
+            Msg::UndoDelete => changed = self.undo_delete(state),
         }
         (changed, task)
     }
@@ -336,9 +328,11 @@ impl Panel {
 }
 
 fn matches_note(note: &Note, query: &str) -> bool {
-    query.is_empty()
-        || note.title.to_lowercase().contains(query)
-        || note.body.to_lowercase().contains(query)
+    matches_title(&note.title, query) || note.body.to_lowercase().contains(query)
+}
+
+fn matches_title(title: &str, query: &str) -> bool {
+    query.is_empty() || title.to_lowercase().contains(query)
 }
 
 #[cfg(test)]

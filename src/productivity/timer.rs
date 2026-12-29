@@ -1,9 +1,6 @@
+mod view;
+
 use super::Msg;
-use crate::style::{self, ACCENT, BOLD, card, line, pill, secondary, selectable, soft};
-use iced::{
-    Center, Element, Fill,
-    widget::{Space, button, column, container, progress_bar, row, text, text_input},
-};
 use std::time::{Duration, Instant};
 
 const MAX_MINUTES: u32 = 240;
@@ -21,6 +18,8 @@ pub(super) struct Timer {
     rest: bool,
     minutes: String,
     last_focus: u32,
+    break_minutes: [u32; 2],
+    before_reset: Option<Duration>,
     subject: String,
     notice: Option<String>,
     rounds: u32,
@@ -34,6 +33,8 @@ impl Default for Timer {
             rest: false,
             minutes: "25".into(),
             last_focus: 25,
+            break_minutes: [5, 15],
+            before_reset: None,
             subject: String::new(),
             notice: None,
             rounds: 0,
@@ -67,6 +68,31 @@ impl Timer {
 
     fn can_edit(&self) -> bool {
         matches!(self.phase, Phase::Ready | Phase::Done)
+    }
+
+    fn long_break(&self) -> bool {
+        self.rounds > 0 && self.rounds.is_multiple_of(4)
+    }
+
+    fn switch(&mut self) {
+        // 每四轮的长休息有独立时长。切换模式不让空值覆盖上一次有效设置。
+        let index = usize::from(self.long_break());
+        if let Some(minutes) = self.value() {
+            if self.rest {
+                self.break_minutes[index] = minutes;
+            } else {
+                self.last_focus = minutes;
+            }
+        }
+        self.rest = !self.rest;
+        self.phase = Phase::Ready;
+        self.before_reset = None;
+        self.minutes = if self.rest {
+            self.break_minutes[index]
+        } else {
+            self.last_focus
+        }
+        .to_string();
     }
 
     fn duration(&self) -> Duration {
@@ -106,33 +132,19 @@ impl Timer {
             Msg::Minutes(raw) if self.can_edit() => {
                 if raw.len() <= 3 && raw.bytes().all(|b| b.is_ascii_digit()) {
                     self.minutes = raw;
+                    self.before_reset = None;
                     self.phase = Phase::Ready;
                 }
             }
             Msg::Preset(n) if self.can_edit() && (1..=MAX_MINUTES).contains(&n) => {
                 self.minutes = n.to_string();
+                self.before_reset = None;
                 self.phase = Phase::Ready;
             }
             Msg::Subject(value) => self.subject = value.chars().take(60).collect(),
-            Msg::Switch if self.can_edit() => {
-                if !self.rest
-                    && let Some(minutes) = self.value()
-                {
-                    self.last_focus = minutes;
-                }
-                self.rest = !self.rest;
-                self.phase = Phase::Ready;
-                self.minutes = if self.rest {
-                    if self.rounds > 0 && self.rounds.is_multiple_of(4) {
-                        "15".into()
-                    } else {
-                        "5".into()
-                    }
-                } else {
-                    self.last_focus.to_string()
-                };
-            }
+            Msg::Switch if self.can_edit() => self.switch(),
             Msg::Toggle => {
+                self.before_reset = None;
                 self.phase = match self.phase {
                     Phase::Ready | Phase::Done => {
                         let Some(minutes) = self.value() else { return };
@@ -145,156 +157,18 @@ impl Timer {
                     Phase::Paused(remaining) => Phase::Running(now + remaining),
                 };
             }
-            Msg::Reset => self.phase = Phase::Ready,
+            Msg::Reset if self.phase != Phase::Ready => {
+                self.before_reset = (!self.can_edit()).then(|| self.remaining(now));
+                self.phase = Phase::Ready;
+            }
+            Msg::RestoreProgress => {
+                // 重置后经过的时间不计入专注。恢复到暂停状态，由用户决定何时继续。
+                if let Some(remaining) = self.before_reset.take() {
+                    self.phase = Phase::Paused(remaining);
+                }
+            }
             _ => {}
         }
-    }
-
-    fn clock(&self, name: &str) -> Element<'_, Msg> {
-        let remaining = self.remaining(Instant::now());
-        let progress = 1.0 - remaining.as_secs_f32() / self.duration().as_secs_f32().max(1.);
-        let (label, toggle) = match self.phase {
-            Phase::Ready => (format!("准备{name}"), "开始"),
-            Phase::Running(_) => (format!("{name}中"), "暂停"),
-            Phase::Paused(_) => ("已暂停".into(), "继续"),
-            Phase::Done => (format!("{name}结束"), "再来一轮"),
-        };
-        let start = button(text(toggle).size(15))
-            .padding([9, 30])
-            .style(style::primary)
-            .on_press_maybe(self.value().map(|_| Msg::Toggle));
-        let bar = progress_bar(
-            0.0..=1.0,
-            if self.value().is_none() {
-                0.0
-            } else {
-                progress
-            },
-        )
-        .length(280)
-        .girth(6)
-        .style(|theme| iced::widget::progress_bar::Style {
-            background: style::palette(theme).border.into(),
-            bar: ACCENT.into(),
-            border: iced::Border::default().rounded(5.),
-        });
-        let mut clock = column![
-            text(label).size(16).font(BOLD).color(ACCENT),
-            text(clock_text(remaining)).size(64).font(BOLD),
-            bar,
-            Space::new().height(4),
-            row![start, pill("重置", Msg::Reset)]
-                .spacing(12)
-                .align_y(Center),
-        ]
-        .spacing(19)
-        .align_x(Center);
-        if self.phase == Phase::Done {
-            clock = clock.push(pill(
-                if self.rest {
-                    "返回专注"
-                } else {
-                    "准备休息"
-                },
-                Msg::Switch,
-            ));
-        } else {
-            clock = clock.push(
-                text("隐藏窗口后继续计时，退出程序后停止")
-                    .style(secondary)
-                    .size(12),
-            );
-        }
-        clock.into()
-    }
-
-    pub(super) fn view(&self) -> Element<'_, Msg> {
-        let name = if self.rest { "休息" } else { "专注" };
-        let mode = row![
-            text(format!("{name}时长")).font(BOLD).size(16),
-            Space::new().width(Fill),
-            button(
-                text(if self.rest {
-                    "切换到专注"
-                } else {
-                    "切换到休息"
-                })
-                .size(13)
-            )
-            .style(soft)
-            .padding([6, 8])
-            .on_press_maybe(self.can_edit().then_some(Msg::Switch))
-        ]
-        .align_y(Center);
-        let mut presets = row![].spacing(5);
-        let choices = if self.rest {
-            [5, 10, 15, 20]
-        } else {
-            [15, 25, 45, 60]
-        };
-        for n in choices {
-            presets = presets.push(
-                button(container(text(n.to_string()).size(14)).center_x(Fill))
-                    .width(Fill)
-                    .padding([9, 6])
-                    .style(selectable(self.value() == Some(n)))
-                    .on_press_maybe(self.can_edit().then_some(Msg::Preset(n))),
-            );
-        }
-        let duration = text_input("25", &self.minutes)
-            .width(68)
-            .padding(8)
-            .size(14);
-        let duration = if self.can_edit() {
-            duration.on_input(Msg::Minutes).on_submit(Msg::Toggle)
-        } else {
-            duration
-        };
-        let tip = if self.value().is_none() {
-            "请填写 1 到 240 的整数"
-        } else if self.can_edit() {
-            "自定义 1 到 240 分钟"
-        } else {
-            "重置后可更改时长"
-        };
-        let mut controls = column![
-            mode,
-            presets,
-            row![duration, text("分钟").size(13)]
-                .align_y(Center)
-                .spacing(8),
-            text(tip).style(secondary).size(12),
-            line(),
-        ]
-        .spacing(12);
-        if !self.rest {
-            controls = controls.push(
-                text_input("本轮专注目标（选填）", &self.subject)
-                    .on_input(Msg::Subject)
-                    .padding(8)
-                    .size(13),
-            );
-        }
-        controls = controls
-            .push(Space::new().height(Fill))
-            .push(text("本次启动后已完成").size(12).style(secondary))
-            .push(
-                text(format!("{} 轮专注    {} 分钟", self.rounds, self.total))
-                    .font(BOLD)
-                    .size(16),
-            );
-        row![
-            container(self.clock(name)).center(Fill),
-            container(controls)
-                .height(Fill)
-                .width(265)
-                .style(card)
-                .padding(18)
-        ]
-        .spacing(15)
-        .height(Fill)
-        .padding(8)
-        .into()
     }
 }
 
@@ -358,5 +232,48 @@ mod tests {
         timer.update(Msg::Toggle, now);
         timer.update(Msg::Reset, now);
         assert!(!timer.observe(now + Duration::from_secs(4000)));
+    }
+
+    #[test]
+    fn custom_break_lengths_survive_switching_without_replacing_long_breaks() {
+        let mut timer = Timer::default();
+        let now = Instant::now();
+        timer.update(Msg::Preset(45), now);
+        timer.update(Msg::Subject("写周报".into()), now);
+        timer.update(Msg::Switch, now);
+        timer.update(Msg::Minutes("8".into()), now);
+        timer.update(Msg::Switch, now);
+        assert_eq!(timer.value(), Some(45));
+        assert_eq!(timer.subject, "写周报");
+        timer.rounds = 4;
+        timer.update(Msg::Switch, now);
+        assert_eq!(timer.value(), Some(15));
+        timer.update(Msg::Preset(20), now);
+        timer.update(Msg::Switch, now);
+        timer.rounds = 5;
+        timer.update(Msg::Switch, now);
+        assert_eq!(timer.value(), Some(8));
+        timer.update(Msg::Switch, now);
+        timer.rounds = 8;
+        timer.update(Msg::Switch, now);
+        assert_eq!(timer.value(), Some(20));
+    }
+
+    #[test]
+    fn restoring_a_reset_does_not_count_time_away_or_overwrite_new_settings() {
+        let mut timer = Timer::default();
+        let start = Instant::now();
+        timer.update(Msg::Preset(1), start);
+        timer.update(Msg::Toggle, start);
+        timer.update(Msg::Reset, start + Duration::from_secs(23));
+        let later = start + Duration::from_secs(300);
+        timer.update(Msg::RestoreProgress, later);
+        assert_eq!(timer.phase, Phase::Paused(Duration::from_secs(37)));
+        assert_eq!((timer.rounds, timer.total), (0, 0));
+        timer.update(Msg::Reset, later);
+        timer.update(Msg::Preset(25), later);
+        timer.update(Msg::RestoreProgress, later);
+        assert_eq!(timer.phase, Phase::Ready);
+        assert_eq!(timer.value(), Some(25));
     }
 }
