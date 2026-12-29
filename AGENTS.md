@@ -22,6 +22,7 @@
 | 进程入口、选择插件实现、工作进程入口 | `src/main.rs`，保持薄入口 |
 | 启动和订阅、窗口、页面导航 | `src/launcher/startup.rs`、`hub.rs`、`navigation.rs` |
 | 跨面板消息、搜索、固定项、工具协调 | `src/launcher/actions.rs` 分发，具体处理在 `actions/{search,pins,panels}.rs` |
+| 超级面板、划词和翻译 | 会话与配置放 `src/launcher/super_panel/`，平台选区放 `crates/desktop/src/selection/`，翻译协议放 `crates/translate/`，密钥仅通过 `rtools_utilities::credentials` 读写 |
 | 搜索结果组合、网格、菜单、固定项编辑 | `src/launcher/library.rs`、`views/`、`context_menu.rs`、`pin_editor.rs` |
 | 新工具的名称、稳定 ID、别名和图标 | `crates/builtin/`，沿用 `tool:<id>`，保留已有 ID 的兼容性 |
 | 可复用的计算、转换、格式化 | `crates/tools/src/<功能>.rs`，在 `lib.rs` 接入 `run`、`modes`、`hint` |

@@ -1,6 +1,6 @@
 # RTools 架构与代码导航
 
-RTools 在一个 Cargo 工作区中维护桌面程序和 12 个功能库。先看[开发约定](../AGENTS.md)了解文件、函数和依赖限制。这里只说明职责与修改路径。
+RTools 在一个 Cargo 工作区中维护桌面程序和 13 个功能库。先看[开发约定](../AGENTS.md)了解文件、函数和依赖限制。这里只说明职责与修改路径。
 
 ## 桌面程序
 
@@ -14,6 +14,7 @@ src/
 │   ├── navigation.rs         显示、隐藏、刷新和启动目标
 │   ├── actions.rs            消息分发、焦点、键盘和设置
 │   ├── actions/              搜索、固定项、工具消息处理
+│   ├── super_panel.rs + …    选区会话、工具分发、划词翻译和服务配置
 │   ├── library.rs            首页分组、搜索结果和导航索引
 │   ├── links.rs              用户输入的网址、搜索和本地路径
 │   ├── views.rs + views/     搜索栏、结果网格、设置和页脚
@@ -44,8 +45,9 @@ src/
 | [catalog](../crates/catalog/src/lib.rs) | 程序发现、系统工具、本地化名称、图标、打开和定位 |
 | [search](../crates/search/src/lib.rs) | 查询匹配、拼音与文件索引 |
 | [store](../crates/store/src/lib.rs) | 配置、历史、固定项、旧数据导入和恢复 |
-| [desktop](../crates/desktop/src/lib.rs) | 单实例、托盘、热键和系统窗口行为 |
-| [utilities](../crates/utilities/src/lib.rs) | 截图、取色、系统信息与自启 |
+| [desktop](../crates/desktop/src/lib.rs) | 单实例、托盘、热键、鼠标手势、系统窗口和前台选区 |
+| [utilities](../crates/utilities/src/lib.rs) | 截图、取色、系统信息、自启和系统凭据 |
+| [translate](../crates/translate/src/lib.rs) | 地址校验、语种推断、普通和 AI 翻译协议、模型列表获取与分页、HTTP 请求和响应解析 |
 | [clipboard](../crates/clipboard/src/lib.rs) | 剪贴板数据、格式转换与历史管理 |
 | [ocr](../crates/ocr/src/lib.rs) | 图片解码限制与平台文字识别 |
 | [market](../crates/market/src/lib.rs) | 独立目录、随附示例、安装校验、升级与中断恢复 |
@@ -53,6 +55,10 @@ src/
 | [wasm](../crates/wasm/src/lib.rs) | WASM 插件的校验、资源限制与执行 |
 
 根包组合这些能力。功能库之间现有的直接依赖为 `rtools-plugins → rtools-store → rtools-catalog`。标准版启用 `legacy-js`，精简版关闭此特性并使用 `native_plugins`。平台分支放在功能库内部，面板通过共同入口调用。
+
+### 超级面板与翻译
+
+[选区读取](../crates/desktop/src/selection.rs)在快捷窗激活前执行，结果经[会话入口](../src/launcher/super_panel.rs)分发给工具。翻译在后台按协议和地址查找[系统凭据](../crates/utilities/src/credentials.rs)，再交给翻译库。原文修改、窗口隐藏和配置切换时丢弃旧请求的回复。
 
 ### 插件的三条路径
 
