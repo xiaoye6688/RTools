@@ -1,6 +1,7 @@
 //! 超级面板占用原快捷窗，先在前台应用中读取一次选区，再把焦点交给 RTools。
 mod dispatch;
 mod preferences;
+mod reuse;
 mod settings;
 mod smoke;
 #[cfg(test)]
@@ -47,6 +48,8 @@ pub(super) enum Event {
     Clear,
     Translate,
     Translated(u64, Result<String, String>),
+    UseTranslation,
+    RestoreOriginal,
     Copy(bool),
     Tool(&'static str),
     Plugin(Item),
@@ -74,6 +77,7 @@ struct Session {
     reading: bool,
     translating: bool,
     output: Option<String>,
+    previous: Option<reuse::Original>,
     notice: Option<String>,
     cancelled: Arc<AtomicBool>,
 }
@@ -105,7 +109,7 @@ impl Panel {
         let s = &self.session;
         let base = if s.files.is_empty() { 286 } else { 240 };
         let feedback = if s.notice.is_some() { 42 } else { 0 };
-        let output = if s.output.is_some() || s.translating {
+        let output = if s.secondary_text().is_some() || s.translating {
             116
         } else {
             0
@@ -122,6 +126,7 @@ impl Panel {
         self.session.reading = false;
         self.session.translating = false;
         self.session.output = None;
+        self.session.previous = None;
         self.session.notice = None;
     }
 
@@ -251,23 +256,25 @@ impl Launcher {
                 return operation::focus(INPUT);
             }
             Event::Edit(action) => self.panel.edit(action),
-            Event::Clear | Event::Paste => {
+            Event::Clear => {
                 let language = self.panel.session.language;
-                let selection = if matches!(event, Event::Paste) {
-                    rtools_clipboard::read_text().map(Selection::Text)
-                } else {
-                    Ok(Selection::Empty)
-                };
-                self.panel.replace(selection, language);
-                self.panel.session.preview = false;
+                self.panel.replace(Ok(Selection::Empty), language);
                 return operation::focus(INPUT);
+            }
+            Event::Paste => {
+                if self.panel.paste(rtools_clipboard::read_text()) {
+                    return operation::focus(INPUT);
+                }
+            }
+            Event::UseTranslation => self.panel.use_translation(),
+            Event::RestoreOriginal => {
+                if self.panel.restore_original() && !self.panel.session.preview {
+                    return operation::focus(INPUT);
+                }
             }
             Event::Translate => return self.translate(false),
             Event::Translated(rev, result) => self.panel.finish(rev, result),
-            Event::Language(language) => {
-                self.panel.invalidate();
-                self.panel.session.language = language;
-            }
+            Event::Language(language) => self.panel.change_language(language),
             Event::Copy(result) => self.copy_selection(result),
             Event::Tool(id) => return self.panel_tool(id),
             Event::Plugin(plugin) => return self.panel_plugin(plugin),

@@ -23,10 +23,16 @@ pub enum Provider {
     Custom,
 }
 
+/// 根据文字脚本在本地推测原文语言。拉丁字母只能提示英语，无法区分其他西文。
+/// 仅用于界面建议，不应据此更改用户保存的目标语言。
+pub fn source_hint(text: &str) -> Option<&'static str> {
+    protocol::guess_source(text)
+}
+
 /// 智能目标语言只检查开头 2000 个字符。中文为主时选英语，否则选简体中文。
 /// 与 MyMemory 的源语言判断共用规则，避免混合文本产生相同的源语言和目标语言。
 pub fn smart_target(text: &str) -> &'static str {
-    if protocol::guess_source(text) == Some("zh-CN") {
+    if source_hint(text) == Some("zh-CN") {
         "en"
     } else {
         "zh-CN"

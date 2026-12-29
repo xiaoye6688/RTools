@@ -4,14 +4,13 @@ use super::{
 };
 use crate::{
     launcher::views::shorten,
-    style::{self, BOLD, glyph, line, secondary},
+    style::{self, BOLD, glyph, line, scroll, secondary},
 };
 use iced::{
     Center, Element, Fill, Theme,
     keyboard::{Key, key::Named},
     widget::{
-        Column, Space, button, column, container, mouse_area, pick_list, row, scrollable, text,
-        text_editor,
+        Column, Space, button, column, container, mouse_area, pick_list, row, text, text_editor,
     },
 };
 
@@ -37,7 +36,7 @@ fn option(name: &'static str, symbol: &str, event: Event) -> Element<'static, Ms
             .spacing(5)
             .align_y(Center),
     )
-    .padding([6, 8])
+    .padding([6, 5])
     .on_press(Msg::Super(event))
     .style(style::soft)
     .into()
@@ -118,14 +117,12 @@ impl Launcher {
         let s = &self.panel.session;
         // 选区以只读原文呈现，允许滚动查看多行，点击编辑再把焦点交给输入框。
         if s.preview {
-            let source = scrollable(
+            let source = scroll::list(
                 text(input.to_owned())
                     .size(15)
                     .wrapping(text::Wrapping::WordOrGlyph)
                     .width(Fill),
-            )
-            .height(Fill)
-            .width(Fill);
+            );
             return container(row![source, option("编辑", "edit", Event::EditSource)].spacing(8))
                 .style(style::card)
                 .height(78)
@@ -168,6 +165,12 @@ impl Launcher {
             "翻译中…"
         } else if web {
             "网页翻译 ↗"
+        } else if s.language == Language::Smart && !input.trim().is_empty() {
+            match s.language.target(&input) {
+                "en" => "译为英语",
+                "zh-CN" => "译为中文",
+                _ => "翻译",
+            }
         } else {
             "翻译"
         };
@@ -201,42 +204,53 @@ impl Launcher {
         .spacing(10);
         let editor = self.panel_source(&input);
         let mut body = column![editor, controls].spacing(8);
-        if s.output.is_some() || s.translating {
-            let name = Language::from_code(s.language.target(&input));
-            let header = row![
-                text(format!("译文  ·  {name}")).size(12).style(secondary),
-                Space::new().width(Fill),
-                button(
-                    row![glyph("copy", 14), text("复制译文").size(12)]
-                        .align_y(Center)
-                        .spacing(4)
-                )
-                .style(style::soft)
-                .padding([4, 6])
-                .on_press_maybe(s.output.is_some().then_some(Msg::Super(Event::Copy(true))))
-            ]
-            .align_y(Center);
-            let output = s.output.as_deref().unwrap_or("等待翻译服务返回…");
-            body = body.push(
-                container(
-                    column![
-                        header,
-                        scrollable(
-                            text(output)
-                                .size(15)
-                                .wrapping(text::Wrapping::WordOrGlyph)
-                                .width(Fill)
-                        )
-                        .height(Fill)
-                    ]
-                    .spacing(4),
-                )
-                .height(108)
-                .padding([7, 11])
-                .style(style::card),
-            );
+        if s.secondary_text().is_some() || s.translating {
+            body = body.push(self.panel_result(&input));
         }
         body.push(self.text_actions(&input, web))
+    }
+
+    fn panel_result(&self, input: &str) -> Element<'_, Msg> {
+        let s = &self.panel.session;
+        let original = s.previous.is_some();
+        let title = if original {
+            "上次原文".to_owned()
+        } else {
+            let name = Language::from_code(s.language.target(input));
+            format!("译文  ·  {name}")
+        };
+        let mut header = row![
+            text(title).size(12).style(secondary),
+            Space::new().width(Fill)
+        ]
+        .align_y(Center);
+        if s.secondary_text().is_some() {
+            let reuse = if original {
+                option("恢复原文", "back", Event::RestoreOriginal)
+            } else {
+                option("用作原文", "sort", Event::UseTranslation)
+            };
+            header = header
+                .push(reuse)
+                .push(option(s.copy_label(true), "copy", Event::Copy(true)));
+        }
+        let output = s.secondary_text().unwrap_or("等待翻译服务返回…");
+        container(
+            column![
+                header,
+                scroll::list(
+                    text(output)
+                        .size(15)
+                        .wrapping(text::Wrapping::WordOrGlyph)
+                        .width(Fill)
+                )
+            ]
+            .spacing(4),
+        )
+        .height(108)
+        .padding([7, 11])
+        .style(style::card)
+        .into()
     }
 
     fn text_actions(&self, input: &str, web: bool) -> Element<'_, Msg> {
@@ -261,7 +275,11 @@ impl Launcher {
             let link =
                 dispatch::web_action(input.trim()).is_some_and(|i| i.name.starts_with("http"));
             actions = actions
-                .push(option("复制", "copy", Event::Copy(false)))
+                .push(option(
+                    self.panel.session.copy_label(false),
+                    "copy",
+                    Event::Copy(false),
+                ))
                 .push(option(
                     if link {
                         "打开网址"
@@ -344,8 +362,9 @@ impl Launcher {
         .align_y(Center);
         if paths.len() == 1 && dispatch::image_file(first) {
             actions = actions
-                .push(option("图片转文字", "file", Event::Tool("ocr")))
-                .push(option("图片转换", "grid", Event::Tool("image")));
+                .push(option("提取文字", "file", Event::Tool("ocr")))
+                .push(option("转格式", "grid", Event::Tool("image")))
+                .push(option("识别二维码", "qr", Event::Tool("qr-code")));
         }
         column![
             container(summary)

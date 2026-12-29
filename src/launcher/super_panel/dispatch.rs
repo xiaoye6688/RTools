@@ -1,5 +1,5 @@
 //! 仅在用户选择操作后将文字或文件交给对应工具。链接和原文不写入最近记录。
-use super::{Item, Launcher, Msg, Page, Task, links, tool_item};
+use super::{Item, Launcher, Msg, Page, Session, Task, links, tool_item};
 use crate::plugins;
 use std::path::Path;
 
@@ -26,25 +26,44 @@ pub(super) fn suggested(text: &str) -> &'static str {
     }
 }
 
-impl Launcher {
-    pub(super) fn copy_selection(&mut self, result: bool) {
-        let s = &mut self.panel.session;
-        let value = if result {
-            s.output.clone().unwrap_or_default()
-        } else if s.files.is_empty() {
-            s.input.text()
+impl Session {
+    pub(super) fn copy_label(&self, lower_card: bool) -> &'static str {
+        if !self.files.is_empty() {
+            "复制路径"
+        } else if self.secondary_text().is_none() {
+            "复制"
+        } else if lower_card == self.previous.is_some() {
+            // 复用后，原文移到下方卡片，译文成为上方输入。
+            "复制原文"
         } else {
-            s.files
+            "复制译文"
+        }
+    }
+
+    pub(super) fn copy_value(&self, lower_card: bool) -> String {
+        if lower_card {
+            self.secondary_text().unwrap_or_default().to_owned()
+        } else if self.files.is_empty() {
+            self.input.text()
+        } else {
+            self.files
                 .iter()
                 .map(|p| p.to_string_lossy())
                 .collect::<Vec<_>>()
                 .join("\n")
-        };
+        }
+    }
+}
+
+impl Launcher {
+    pub(super) fn copy_selection(&mut self, lower_card: bool) {
+        let s = &mut self.panel.session;
+        let value = s.copy_value(lower_card);
         if !value.is_empty() {
-            s.notice = Some(
-                rtools_clipboard::copy_text(&value)
-                    .map_or_else(|err| err, |_| "已复制到剪贴板".into()),
-            );
+            s.notice = Some(rtools_clipboard::copy_text(&value).map_or_else(
+                |err| err,
+                |_| format!("已{}到剪贴板", s.copy_label(lower_card)),
+            ));
         }
     }
 
@@ -90,10 +109,13 @@ impl Launcher {
             return Task::none();
         }
         let launch = self.launch(tool_item(id));
-        let apply = if matches!(id, "ocr" | "image") && files.len() == 1 && image_file(&files[0]) {
-            self.pictures.dropped(files[0].clone()).map(Msg::Pictures)
-        } else {
-            Task::none()
+        let apply = match files.as_slice() {
+            [image] if image_file(image) => match id {
+                "ocr" | "image" => self.pictures.dropped(image.clone()).map(Msg::Pictures),
+                "qr-code" => self.tools.dropped(image.clone()).map(Msg::Toolkit),
+                _ => Task::none(),
+            },
+            _ => Task::none(),
         };
         Task::batch([launch, apply])
     }

@@ -5,13 +5,10 @@ use super::{
     preferences::{Change, Draft},
     tool_item, translation,
 };
-use crate::style::{self, BOLD, card, glyph, line, secondary};
+use crate::style::{self, BOLD, card, glyph, line, scroll, secondary};
 use iced::{
     Center, Element, Fill,
-    widget::{
-        Column, Space, button, column, container, pick_list, row, scrollable, text, text_input,
-        toggler,
-    },
+    widget::{Column, Space, button, column, container, pick_list, row, text, text_input, toggler},
 };
 
 fn change(value: Change) -> Msg {
@@ -94,7 +91,7 @@ impl Launcher {
             );
         }
         let key = if cfg!(target_os = "macos") {
-            "⌥ ⇧ 空格"
+            "Option + Shift + 空格"
         } else {
             "Alt + Shift + 空格"
         };
@@ -125,8 +122,8 @@ impl Launcher {
             self.favorites(),
         ]
         .spacing(17)
-        .padding([1, 8]);
-        scrollable(body).height(Fill).into()
+        .padding([1, 4]);
+        scroll::list(body)
     }
 
     fn favorites(&self) -> Element<'_, Msg> {

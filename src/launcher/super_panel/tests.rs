@@ -101,3 +101,100 @@ fn canceled_requests_stop_before_loading_keys_and_messages_hide_secrets() {
     assert!(!format!("{:?}", Msg::Super(event)).contains(secret));
     assert!(!format!("{:?}", Msg::Query(secret.into())).contains(secret));
 }
+
+fn with_translation(input: &str, target: &str, output: &str) -> Panel {
+    let mut panel = Panel::new(&Translator::default());
+    panel.replace(
+        Ok(Selection::Text(input.into())),
+        Language::from_code(target),
+    );
+    panel.session.translating = true;
+    panel.finish(panel.revision, Ok(output.into()));
+    panel
+}
+
+#[test]
+fn reuse_is_local_uses_the_original_language_and_can_be_undone() {
+    let original = "  你好 🌿\n第二行\n";
+    let translation = "  Hello 🌿\r\nLine two\n";
+    let mut panel = with_translation(original, "en", translation);
+    panel.session.preview = false;
+    let before = panel.size(true);
+    let revision = panel.revision;
+    assert_eq!(panel.session.copy_label(false), "复制原文");
+    assert_eq!(panel.session.copy_value(false), original);
+    assert_eq!(panel.session.copy_label(true), "复制译文");
+    assert_eq!(panel.session.copy_value(true), translation);
+    panel.use_translation();
+    assert_eq!(panel.input(), translation);
+    assert_eq!(panel.session.language.code(), "zh-CN");
+    assert_eq!(panel.session.secondary_text(), Some(original));
+    assert_eq!(panel.session.copy_label(false), "复制译文");
+    assert_eq!(panel.session.copy_value(false), translation);
+    assert_eq!(panel.session.copy_label(true), "复制原文");
+    assert_eq!(panel.session.copy_value(true), original);
+    assert_eq!(panel.size(true), before);
+    assert!(panel.session.output.is_none() && !panel.session.translating);
+    assert_ne!(panel.revision, revision);
+    panel.finish(revision, Ok("obsolete".into()));
+    panel.change_language(Language::from_code("fr"));
+    assert!(panel.restore_original());
+    assert_eq!(panel.input(), original);
+    assert!(!panel.session.preview);
+    assert_eq!(panel.session.language.code(), "en");
+    assert_eq!(panel.session.output.as_deref(), Some(translation));
+    assert!(!panel.restore_original());
+}
+
+#[test]
+fn language_hints_are_local_and_weak_guesses_do_not_override_explicit_choices() {
+    for (original, initial, expected) in [
+        ("日本語を翻訳", "smart", "ja"),
+        ("한국어", "en", "ko"),
+        ("Bonjour", "de", "de"),
+        ("123", "fr", "fr"),
+        ("Hello", "smart", "smart"),
+    ] {
+        let mut panel = with_translation(original, initial, "示例");
+        panel.use_translation();
+        assert_eq!(panel.session.language.code(), expected);
+        assert!(!panel.session.translating);
+        panel.edit(Action::Edit(Edit::Insert('!')));
+        assert!(!panel.restore_original());
+        assert_eq!(panel.input(), "示例!");
+        assert!(panel.session.secondary_text().is_none());
+    }
+}
+
+#[test]
+fn failed_paste_or_oversized_result_never_erases_data() {
+    let oversized = "字".repeat(MAX_TEXT / 3 + 1);
+    let mut panel = with_translation("original", "smart", &oversized);
+    panel.use_translation();
+    assert_eq!(panel.input(), "original");
+    assert!(panel.session.notice.is_some());
+    for failure in [Err("empty".into()), Ok(oversized.clone()), Ok("  ".into())] {
+        assert!(!panel.paste(failure));
+        assert_eq!(panel.input(), "original");
+        assert_eq!(panel.session.secondary_text(), Some(oversized.as_str()));
+    }
+    assert!(panel.paste(Ok("new".into())));
+    assert_eq!(panel.input(), "new");
+    assert!(panel.session.secondary_text().is_none() && panel.session.notice.is_none());
+}
+
+#[test]
+fn selecting_the_current_language_preserves_results_but_switching_discards_them() {
+    let mut panel = with_translation("source", "ja", "結果");
+    panel.change_language(Language::from_code("ja"));
+    assert_eq!(panel.session.secondary_text(), Some("結果"));
+    panel.change_language(Language::Smart);
+    assert!(panel.session.secondary_text().is_none());
+    panel.use_translation();
+    assert_eq!(panel.input(), "source");
+    let mut panel = with_translation("original", "smart", "sample");
+    panel.use_translation();
+    panel.clear();
+    assert!(!panel.restore_original());
+    assert!(panel.input().is_empty() && panel.session.secondary_text().is_none());
+}
