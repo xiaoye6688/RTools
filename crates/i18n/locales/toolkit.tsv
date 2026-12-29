@@ -1,0 +1,200 @@
+全屏截图	全螢幕截圖	Full screen	全画面を撮影	전체 화면 캡처	Plein écran	Vollbild	Pantalla completa
+选择截图方式后，启动器会暂时隐藏	選擇截圖方式後，啟動器會暫時隱藏	The launcher hides while you take a screenshot.	撮影中はランチャーが一時的に隠れます。	캡처하는 동안 런처가 잠시 숨겨집니다.	Le lanceur se masque pendant la capture.	Während der Aufnahme wird der Launcher ausgeblendet.	El lanzador se oculta durante la captura.
+设备信息	裝置資訊	Device info	デバイス情報	기기 정보	Infos de l’appareil	Geräteinfos	Datos del dispositivo
+输入 PNG 文件的完整保存路径	輸入 PNG 檔案的完整儲存路徑	Full path to save the PNG	PNG の保存先をフルパスで入力	PNG 파일을 저장할 전체 경로	Chemin complet du fichier PNG à enregistrer	Vollständiger Speicherpfad der PNG-Datei	Ruta completa para guardar el PNG
+目标时区，如 Asia/Shanghai（可选）	目標時區，如 Asia/Taipei（選填）	Time zone, e.g. Asia/Tokyo	タイムゾーン（例 Asia/Tokyo）	시간대 (예 Asia/Seoul)	Fuseau, ex. Europe/Paris	Zeitzone, z. B. Europe/Berlin	Zona, p. ej. Europe/Madrid
+背景色，默认 #FFFFFF	背景色，預設 #FFFFFF	Background (default #FFFFFF)	背景色（既定 #FFFFFF）	배경색 (기본 #FFFFFF)	Fond (par défaut #FFFFFF)	Hintergrund (Standard #FFFFFF)	Fondo (predeterminado #FFFFFF)
+HMAC 密钥	HMAC 金鑰	HMAC key	HMAC キー	HMAC 키	Clé HMAC	HMAC-Schlüssel	Clave HMAC
+交换两侧	交換兩側	Swap sides	左右を交換	좌우 교환	Intervertir	Seiten tauschen	Intercambiar
+交换	交換	Swap	入れ替え	교환	Permuter	Tauschen	Intercambiar
+转换	轉換	Convert	変換	변환	Convertir	Umwandeln	Convertir
+生成	產生	Generate	生成	생성	Générer	Erzeugen	Generar
+对比	比較	Compare	比較	비교	Comparer	Vergleichen	Comparar
+提取路径	擷取路徑	Get paths	パスを抽出	경로 추출	Extraire	Pfade lesen	Ver rutas
+全部清空	全部清除	Clear all	すべてクリア	모두 지우기	Tout effacer	Alles löschen	Borrar todo
+转换图片	轉換圖片	Convert image	画像変換	이미지 변환	Convertir l’image	Bild umwandeln	Convertir imagen
+退格	退格	⌫	⌫	⌫	⌫	⌫	⌫
+函数	函數	Function	関数	함수	Fonction	Funktion	Función
+单位	單位	Units	単位	단위	Unités	Einheiten	Unidades
+日期	日期	Date	日付	날짜	Date	Datum	Fecha
+进制	進位	Base	進数	진법	Base	Basis	Base
+正弦	正弦	Sine	正弦	사인	Sinus	Sinus	Seno
+余弦	餘弦	Cosine	余弦	코사인	Cosinus	Kosinus	Coseno
+正切	正切	Tangent	正接	탄젠트	Tangente	Tangens	Tangente
+开方	開根號	Root	平方根	제곱근	Racine	Wurzel	Raíz
+金额	金額	Amount	金額	금액	Montant	Betrag	Importe
+整数	整數	Integer	整数	정수	Entier	Ganzzahl	Entero
+小数	小數	Decimal	小数	소수	Décimal	Dezimal	Decimal
+中文	中文	Chinese	中国語	중국어	Chinois	Chinesisch	Chino
+快捷示例	快速範例	Examples	入力例	예시	Exemples	Beispiele	Ejemplos
+原始文本	原始文字	Original	元のテキスト	원본	Original	Original	Original
+粘贴原始文本或拖入文件	貼上原始文字或拖入檔案	Paste original text or drop a file	元のテキストを貼り付けるかファイルをドロップ	원본 텍스트를 붙여넣거나 파일을 놓으세요	Collez le texte original ou déposez un fichier	Originaltext einfügen oder Datei ablegen	Pega el texto original o suelta un archivo
+修改后	修改後	Modified	変更後	수정본	Modifié	Geändert	Modificado
+粘贴修改后文本或拖入文件	貼上修改後的文字或拖入檔案	Paste modified text or drop a file	変更後のテキストを貼り付けるかファイルをドロップ	수정한 텍스트를 붙여넣거나 파일을 놓으세요	Collez le texte modifié ou déposez un fichier	Geänderten Text einfügen oder Datei ablegen	Pega el texto modificado o suelta un archivo
+原文	原文	Plain text	元の文字列	원문	Texte brut	Klartext	Texto original
+输入要转义的文本	輸入要跳脫的文字	Enter text to escape	エスケープするテキストを入力	이스케이프할 텍스트 입력	Texte à échapper	Text zum Maskieren eingeben	Escribe el texto que quieres escapar
+转义文本	跳脫文字	Escaped text	エスケープ済み	이스케이프된 텍스트	Texte échappé	Maskierter Text	Texto escapado
+输入要还原的文本，如 "\u4f60"	輸入要還原的文字，如 "\u4f60"	Enter escaped text, e.g. "\u4f60"	エスケープされたテキストを入力（例 "\u4f60"）	이스케이프된 텍스트 입력 (예 "\u4f60")	Texte à restaurer, ex. "\u4f60"	Maskierten Text eingeben, z. B. "\u4f60"	Escribe texto escapado, p. ej. "\u4f60"
+前景色	前景色	Foreground	前景色	전경색	Premier plan	Vordergrund	Primer plano
+颜色值	色彩值	Color	色の値	색상값	Couleur	Farbwert	Color
+输入或粘贴内容，自动生成二维码	輸入或貼上內容，自動產生 QR 碼	Type or paste to generate a QR code	入力または貼り付けで QR コードを自動生成	입력하거나 붙여넣으면 QR 코드가 생성됩니다	Saisissez ou collez du texte pour créer un QR code	Text eingeben oder einfügen, um einen QR-Code zu erstellen	Escribe o pega contenido para generar un QR
+数字	數字	Number	数値	숫자	Nombre	Zahl	Número
+如 12345.67 或 一万二千三百四十五点六七	例如 12345.67 或 一万二千三百四十五点六七	e.g. 12345.67 or 一万二千三百四十五点六七	例 12345.67 または 一万二千三百四十五点六七	예 12345.67 또는 一万二千三百四十五点六七	Ex. 12345.67 ou 一万二千三百四十五点六七	Z. B. 12345.67 oder 一万二千三百四十五点六七	P. ej. 12345.67 o 一万二千三百四十五点六七
+算式	算式	Expression	数式	수식	Expression	Ausdruck	Expresión
+输入	輸入	Input	入力	입력	Entrée	Eingabe	Entrada
+填入示例	填入範例	Example	例を挿入	예시 입력	Exemple	Beispiel	Ejemplo
+粘贴	貼上	Paste	貼り付け	붙여넣기	Coller	Einfügen	Pegar
+差异	差異	Differences	差分	차이	Différences	Unterschiede	Diferencias
+本地日期	本機日期	Local date	現地日時	현지 날짜	Date locale	Ortszeit	Fecha local
+转义结果	跳脫結果	Escaped	変換後	처리 결과	Échappé	Maskiert	Escapado
+结果	結果	Result	結果	결과	Résultat	Ergebnis	Resultado
+填写网络名称和密码后自动生成	輸入網路名稱和密碼後自動產生	Enter the network name and password to generate	ネットワーク名とパスワードを入力すると自動生成されます	네트워크 이름과 비밀번호를 입력하면 생성됩니다	Saisissez le nom du réseau et son mot de passe	Netzwerknamen und Passwort zum Erstellen eingeben	Escribe el nombre y la contraseña de la red
+填写网络名称后自动生成	輸入網路名稱後自動產生	Enter the network name to generate	ネットワーク名を入力すると自動生成されます	네트워크 이름을 입력하면 생성됩니다	Saisissez le nom du réseau pour générer le code	Netzwerknamen zum Erstellen eingeben	Escribe el nombre de la red para generar el código
+输入后自动生成二维码	輸入後自動產生 QR 碼	Enter text to generate a QR code	入力すると QR コードが生成されます	입력하면 QR 코드가 생성됩니다	Saisissez un texte pour générer un QR code	Text eingeben, um einen QR-Code zu erstellen	Escribe texto para generar un QR
+结果将在这里显示	結果將顯示於此	Results appear here	結果がここに表示されます	결과가 여기에 표시됩니다	Le résultat s’affichera ici	Das Ergebnis erscheint hier	Aquí verás el resultado
+复制全部	全部複製	Copy all	すべてコピー	모두 복사	Tout copier	Alles kopieren	Copiar todo
+正在保存原图…	正在儲存原圖…	Saving original image…	元画像を保存中…	원본 이미지 저장 중…	Enregistrement de l’image d’origine…	Originalbild wird gespeichert…	Guardando imagen original…
+保存原始 PNG 图片，已有文件不会被覆盖	儲存原始 PNG 圖片，不會覆寫現有檔案	Save the original PNG. Existing files are never overwritten.	元の PNG を保存します。既存のファイルは上書きしません。	PNG 원본을 저장합니다. 기존 파일은 덮어쓰지 않습니다.	Enregistre le PNG original sans écraser les fichiers existants.	Die PNG-Originaldatei wird gespeichert. Vorhandene Dateien bleiben erhalten.	Guarda el PNG original sin sobrescribir archivos existentes.
+正在读取内容…	正在讀取內容…	Reading content…	読み込み中…	내용 읽는 중…	Lecture du contenu…	Inhalt wird gelesen…	Leyendo contenido…
+拖入两个文本文件即可比较。差异中 − 表示删除，+ 表示新增	拖入兩個文字檔即可比較。− 表示刪除，+ 表示新增	Drop two text files to compare. − marks deletions and + marks additions.	テキストファイルを 2 つドロップして比較。− は削除、+ は追加です。	비교할 텍스트 파일 두 개를 놓으세요. −는 삭제, +는 추가입니다.	Déposez deux fichiers texte. − indique les suppressions et + les ajouts.	Zwei Textdateien ablegen. − steht für gelöschte Zeilen, + für neue.	Suelta dos archivos de texto. − indica eliminaciones y + adiciones.
+支持拖入 UTF-8 文本文件，最大 1 MiB	可拖入 UTF-8 文字檔，最大 1 MiB	Drop a UTF-8 text file up to 1 MiB.	1 MiB までの UTF-8 テキストファイルをドロップできます。	최대 1 MiB의 UTF-8 텍스트 파일을 놓으세요.	Déposez un fichier texte UTF-8 de 1 Mio maximum.	UTF-8-Textdatei mit bis zu 1 MiB ablegen.	Suelta un archivo de texto UTF-8 de hasta 1 MiB.
+秒级时间戳不保留毫秒。需要更高精度时请选择毫秒	秒級時間戳記不保留毫秒。需要更高精度時請選毫秒	Seconds discard fractional time. Choose milliseconds for higher precision.	秒単位ではミリ秒が切り捨てられます。精度が必要な場合はミリ秒を選択してください。	초 단위는 밀리초를 버립니다. 더 정밀한 값은 밀리초를 선택하세요.	Les secondes excluent les fractions. Choisissez les millisecondes pour plus de précision.	Bei Sekunden entfällt der Bruchteil. Für höhere Genauigkeit Millisekunden wählen.	Los segundos descartan las fracciones. Elige milisegundos para mayor precisión.
+留空使用当前时间。未指定时区的日期按本地时间转换	留空使用目前時間。未指定時區時以本機時間轉換	Leave blank for now. Dates without a time zone use local time.	空欄なら現在時刻、タイムゾーン指定のない日時には現地時間を使用します。	비우면 현재 시간을 사용합니다. 시간대가 없으면 현지 시간으로 변환합니다.	Laissez vide pour l’heure actuelle. Sans fuseau, l’heure locale s’applique.	Für die aktuelle Zeit leer lassen. Ohne Zeitzone gilt die Ortszeit.	Déjalo vacío para usar la hora actual. Sin zona horaria, se usa la hora local.
+可直接输入颜色值，或在屏幕上选取颜色	可直接輸入色彩值，或在螢幕上選取顏色	Enter a color or pick one from the screen.	色の値を入力するか、画面から色を選択します。	색상값을 입력하거나 화면에서 색을 선택하세요.	Saisissez une couleur ou prélevez-la à l’écran.	Farbwert eingeben oder Farbe auf dem Bildschirm auswählen.	Escribe un color o selecciónalo en la pantalla.
+在本机识别单个二维码，结果不会自动打开或执行	在本機辨識單一 QR 碼，結果不會自動開啟或執行	Scans one QR code locally. Results are never opened or run automatically.	QR コードを 1 つ端末上で読み取ります。結果を自動で開いたり実行したりしません。	기기에서 QR 코드 하나를 인식합니다. 결과를 자동으로 열거나 실행하지 않습니다.	Un seul QR code est lu en local. Le résultat n’est jamais ouvert ni exécuté automatiquement.	Ein QR-Code wird lokal gelesen. Das Ergebnis wird weder automatisch geöffnet noch ausgeführt.	Lee un QR en el dispositivo. El resultado no se abre ni se ejecuta automáticamente.
+二维码包含 Wi-Fi 密码，请仅分享给可信的人	QR 碼含有 Wi-Fi 密碼，請只分享給信任的人	The QR code contains your Wi-Fi password. Share only with people you trust.	QR コードには Wi-Fi パスワードが含まれます。信頼できる人にだけ共有してください。	QR 코드에 Wi-Fi 비밀번호가 포함됩니다. 신뢰하는 사람에게만 공유하세요.	Ce QR code contient le mot de passe Wi-Fi. Partagez-le uniquement avec des personnes de confiance.	Der QR-Code enthält das WLAN-Passwort. Nur mit vertrauenswürdigen Personen teilen.	El QR contiene la contraseña de Wi-Fi. Compártelo solo con personas de confianza.
+二维码在本机生成，可直接复制图片	QR 碼在本機產生，可直接複製圖片	The QR code is generated locally. You can copy the image.	QR コードは端末上で生成され、画像としてコピーできます。	기기에서 QR 코드를 생성합니다. 이미지를 바로 복사할 수 있습니다.	Le QR code est généré localement. Vous pouvez copier l’image.	Der QR-Code wird lokal erzeugt. Das Bild kann direkt kopiert werden.	El QR se genera en el dispositivo. Puedes copiar la imagen.
+区域截图时拖动选择范围，按 Esc 取消	拖曳選取截圖區域，按 Esc 取消	Drag to select an area. Press Esc to cancel.	ドラッグで範囲を選択し、Esc でキャンセルします。	드래그해서 영역을 선택하고 Esc를 눌러 취소하세요.	Faites glisser pour sélectionner une zone. Échap pour annuler.	Bereich mit der Maus aufziehen. Esc bricht ab.	Arrastra para seleccionar un área. Pulsa Esc para cancelar.
+系统信息仅在本机读取	系統資訊僅在本機讀取	System information is read locally only.	システム情報はこの端末内でのみ読み取られます。	시스템 정보는 이 기기에서만 읽습니다.	Les informations système sont lues uniquement en local.	Systeminformationen werden nur lokal gelesen.	Los datos del sistema se leen solo en este dispositivo.
+支持中文数字和阿拉伯数字	支援中文數字和阿拉伯數字	Supports Chinese and Arabic numerals.	漢数字とアラビア数字に対応しています。	한자 숫자와 아라비아 숫자를 지원합니다.	Prend en charge les chiffres chinois et arabes.	Chinesische und arabische Zahlen werden unterstützt.	Admite números chinos y arábigos.
+输入算式后自动计算，可选中结果中的文字进行复制	輸入算式後自動計算，可選取結果中的文字複製	Calculates as you type. Select result text to copy it.	入力すると自動計算されます。結果の文字を選択してコピーできます。	입력하면 자동 계산됩니다. 결과에서 원하는 부분을 선택해 복사하세요.	Le calcul est automatique. Sélectionnez le texte du résultat pour le copier.	Das Ergebnis erscheint beim Tippen. Text zum Kopieren markieren.	Calcula mientras escribes. Selecciona el texto del resultado para copiarlo.
+自动	自動	Auto	自動	자동	Auto	Auto	Auto
+转日期	轉日期	To date	日時に変換	날짜로	En date	Zu Datum	A fecha
+转时间戳	轉時間戳記	To timestamp	UNIX 時間に変換	타임스탬프로	En temps Unix	Zu Unix-Zeit	A tiempo Unix
+格式转换	格式轉換	Convert format	形式変換	형식 변환	Conversion	Farbformat	Formato
+选择格式	選擇格式	Choose format	形式を選択	형식 선택	Choisir le format	Format wählen	Elegir formato
+输入要编码的文本	輸入要編碼的文字	Enter text to encode	エンコードするテキストを入力	인코딩할 텍스트 입력	Texte à encoder	Zu kodierenden Text eingeben	Escribe el texto para codificar
+编码文本	編碼文字	Encoded text	エンコード済み	인코딩된 텍스트	Texte encodé	Kodierter Text	Texto codificado
+粘贴 Base64 文本，如 SGVsbG8=	貼上 Base64 文字，如 SGVsbG8=	Paste Base64 text, e.g. SGVsbG8=	Base64 文字列を貼り付け（例 SGVsbG8=）	Base64 텍스트 붙여넣기 (예 SGVsbG8=)	Collez du Base64, ex. SGVsbG8=	Base64-Text einfügen, z. B. SGVsbG8=	Pega texto Base64, p. ej. SGVsbG8=
+输入 URL 转义文本，如 Hello%20World	輸入 URL 跳脫文字，如 Hello%20World	Enter URL-encoded text, e.g. Hello%20World	URL エンコード済みテキストを入力（例 Hello%20World）	URL 인코딩된 텍스트 입력 (예 Hello%20World)	Texte encodé pour URL, ex. Hello%20World	URL-kodierten Text eingeben, z. B. Hello%20World	Escribe texto codificado para URL, p. ej. Hello%20World
+输入十六进制文本，如 48 65 6c 6c 6f	輸入十六進位文字，如 48 65 6c 6c 6f	Enter hex text, e.g. 48 65 6c 6c 6f	16 進数を入力（例 48 65 6c 6c 6f）	16진수 입력 (예 48 65 6c 6c 6f)	Texte hexadécimal, ex. 48 65 6c 6c 6f	Hexadezimaltext eingeben, z. B. 48 65 6c 6c 6f	Escribe texto hexadecimal, p. ej. 48 65 6c 6c 6f
+输入 Unicode 转义文本，如 \u4f60\u597d	輸入 Unicode 跳脫文字，如 \u4f60\u597d	Enter Unicode escapes, e.g. \u4f60\u597d	Unicode エスケープを入力（例 \u4f60\u597d）	유니코드 이스케이프 입력 (예 \u4f60\u597d)	Séquences Unicode, ex. \u4f60\u597d	Unicode-Escapes eingeben, z. B. \u4f60\u597d	Escribe escapes Unicode, p. ej. \u4f60\u597d
+输入要计算摘要的文本	輸入要計算雜湊的文字	Enter text to hash	ハッシュ化するテキストを入力	해시를 계산할 텍스트 입력	Texte à hacher	Text zum Hashen eingeben	Escribe texto para calcular su hash
+生成数量	產生數量	Quantity	生成数	생성 개수	Quantité	Anzahl	Cantidad
+输入 1 到 1000，默认为 1	輸入 1 到 1000，預設為 1	Enter 1 to 1000 (default 1)	1～1000 を入力（既定値 1）	1~1000 입력 (기본값 1)	Entre 1 et 1000 (1 par défaut)	1 bis 1000 eingeben (Standard 1)	Escribe de 1 a 1000 (por defecto 1)
+编码结果	編碼結果	Encoded	エンコード結果	인코딩 결과	Encodé	Kodiert	Codificado
+解码结果	解碼結果	Decoded	デコード結果	디코딩 결과	Décodé	Dekodiert	Decodificado
+摘要	雜湊	Hash	ハッシュ	해시	Hachage	Hash	Hash
+生成结果	產生結果	Generated	生成結果	생성 결과	Résultat	Ergebnis	Resultado
+支持拖入 UTF-8 文本文件，最大 1 MiB。切换编码或解码时保留输入	可拖入 UTF-8 文字檔，最大 1 MiB。切換編碼或解碼時保留輸入	Drop a UTF-8 file up to 1 MiB. Switching between encode and decode keeps your input.	1 MiB までの UTF-8 ファイルをドロップできます。切り替えても入力は保持されます。	최대 1 MiB의 UTF-8 파일을 놓으세요. 인코딩과 디코딩을 전환해도 입력은 유지됩니다.	Déposez un fichier UTF-8 de 1 Mio maximum. Le changement de sens conserve la saisie.	UTF-8-Datei bis 1 MiB ablegen. Beim Richtungswechsel bleibt die Eingabe erhalten.	Suelta un archivo UTF-8 de hasta 1 MiB. Al cambiar de sentido se conserva el texto.
+摘要是单向计算，无法解码还原原文	雜湊是單向運算，無法解碼還原原文	Hashing is one-way. A hash cannot be decoded to recover the original text.	ハッシュは一方向のため、元のテキストには戻せません。	해시는 단방향이므로 디코딩해 원문을 복원할 수 없습니다.	Le hachage est à sens unique. On ne peut pas le décoder pour retrouver le texte.	Ein Hash lässt sich nicht in den ursprünglichen Text zurückwandeln.	El hash es unidireccional. No se puede decodificar para recuperar el texto.
+每次点击生成都会得到一组新的 UUID	每次按下產生都會得到一組新的 UUID	Each click generates a new set of UUIDs.	生成するたびに新しい UUID が作成されます。	생성할 때마다 새 UUID가 만들어집니다.	Chaque clic génère un nouvel ensemble d’UUID.	Jeder Klick erzeugt neue UUIDs.	Cada clic genera un nuevo conjunto de UUID.
+拖入 PNG、JPEG 图片，或粘贴完整文件路径	拖入 PNG、JPEG 圖片，或貼上完整檔案路徑	Drop a PNG or JPEG, or paste the full file path	PNG・JPEG をドロップするか、フルパスを貼り付け	PNG, JPEG 이미지를 놓거나 전체 파일 경로 붙여넣기	Déposez un PNG ou JPEG, ou collez le chemin complet	PNG- oder JPEG-Datei ablegen oder vollständigen Pfad einfügen	Suelta un PNG o JPEG o pega la ruta completa
+显示内容	顯示內容	Show content	内容を表示	내용 표시	Afficher le contenu	Inhalt anzeigen	Mostrar contenido
+隐藏内容	隱藏內容	Hide content	内容を隠す	내용 숨기기	Masquer le contenu	Inhalt ausblenden	Ocultar contenido
+识别到 Wi-Fi 配置，内容可能包含密码	辨識到 Wi-Fi 設定，內容可能包含密碼	Wi-Fi settings detected. They may contain a password.	Wi-Fi 設定が見つかりました。パスワードを含む場合があります。	Wi-Fi 설정이 감지되었습니다. 비밀번호가 포함되어 있을 수 있습니다.	Configuration Wi-Fi détectée. Elle peut contenir un mot de passe.	WLAN-Einstellungen erkannt. Sie können ein Passwort enthalten.	Se detectó una configuración Wi-Fi. Puede contener una contraseña.
+点左上角返回，或按 Esc 回到原截图	點選左上角返回，或按 Esc 回到原截圖	Click Back at the top left or press Esc to return to the screenshot.	左上の戻るボタンか Esc で元のスクリーンショットに戻ります。	왼쪽 위 뒤로 버튼이나 Esc를 눌러 원본 캡처로 돌아가세요.	Cliquez en haut à gauche ou appuyez sur Échap pour revenir à la capture.	Oben links auf Zurück klicken oder Esc drücken, um zur Aufnahme zurückzukehren.	Pulsa Atrás arriba a la izquierda o Esc para volver a la captura.
+识别图片	辨識圖片	Scan image	画像を読取	이미지 인식	Lire l’image	Bild scannen	Leer imagen
+秒级时间戳	秒級時間戳記	Timestamp (s)	タイムスタンプ（秒）	타임스탬프 (초)	Temps Unix (s)	Zeitstempel (s)	Tiempo Unix (s)
+输入整数秒，如 1704067200	輸入整數秒，如 1704067200	Whole seconds, e.g. 1704067200	秒数を整数で入力（例 1704067200）	초 단위 정수 입력 (예 1704067200)	Secondes entières, ex. 1704067200	Ganze Sekunden, z. B. 1704067200	Segundos enteros, p. ej. 1704067200
+毫秒时间戳	毫秒時間戳記	Timestamp (ms)	タイムスタンプ（ミリ秒）	타임스탬프 (밀리초)	Temps Unix (ms)	Zeitstempel (ms)	Tiempo Unix (ms)
+输入整数毫秒，如 1704067200123	輸入整數毫秒，如 1704067200123	Whole milliseconds, e.g. 1704067200123	ミリ秒数を整数で入力（例 1704067200123）	밀리초 단위 정수 입력 (예 1704067200123)	Millisecondes entières, ex. 1704067200123	Ganze Millisekunden, z. B. 1704067200123	Milisegundos enteros, p. ej. 1704067200123
+日期时间	日期時間	Date and time	日時	날짜 및 시간	Date et heure	Datum und Uhrzeit	Fecha y hora
+输入日期或 ISO 8601 时间，留空使用当前时间	輸入日期或 ISO 8601 時間，留空使用目前時間	Date or ISO 8601 time. Leave blank for now.	日付または ISO 8601 形式の日時を入力。空欄なら現在時刻	날짜 또는 ISO 8601 시간 입력. 비우면 현재 시간을 사용합니다.	Date ou heure ISO 8601. Laissez vide pour l’heure actuelle.	Datum oder ISO-8601-Zeit. Für die aktuelle Zeit leer lassen.	Fecha u hora ISO 8601. En blanco se usa la hora actual.
+时间戳或日期	時間戳記或日期	Timestamp or date	タイムスタンプか日付	타임스탬프 또는 날짜	Temps Unix ou date	Zeit / Datum	Tiempo Unix o fecha
+Aa   文字预览	Aa   文字預覽	Aa   Text preview	Aa   文字プレビュー	Aa   텍스트 미리보기	Aa   Aperçu du texte	Aa   Textvorschau	Aa   Vista previa
+网络名称	網路名稱	Network name	ネットワーク名	네트워크 이름	Nom du réseau	Netzwerkname	Nombre de la red
+输入 Wi-Fi 名称（SSID）	輸入 Wi-Fi 名稱（SSID）	Wi-Fi name (SSID)	Wi-Fi 名（SSID）を入力	Wi-Fi 이름(SSID) 입력	Nom du Wi-Fi (SSID)	WLAN-Name (SSID)	Nombre del Wi-Fi (SSID)
+Wi-Fi 密码	Wi-Fi 密碼	Wi-Fi password	Wi-Fi パスワード	Wi-Fi 비밀번호	Mot de passe Wi-Fi	WLAN-Passwort	Contraseña Wi-Fi
+输入密码，或从系统读取	輸入密碼，或從系統讀取	Enter password or get it from the system	パスワードを入力するかシステムから取得	비밀번호를 입력하거나 시스템에서 가져오기	Saisissez le mot de passe ou lisez-le dans le système	Passwort eingeben oder vom System abrufen	Escribe la contraseña u obtenla del sistema
+只读取当前网络，可能需要系统授权。也可手动填写。	只讀取目前網路，可能需要系統授權。也可手動輸入。	Only the current network is read. Permission may be required. You can also enter the details manually.	現在のネットワークのみ取得します。システムの許可が必要な場合があります。手入力もできます。	현재 네트워크만 읽으며 시스템 권한이 필요할 수 있습니다. 직접 입력해도 됩니다.	Seul le réseau actuel est lu. Une autorisation peut être demandée. La saisie manuelle reste possible.	Nur das aktuelle Netzwerk wird gelesen. Ggf. ist eine Freigabe erforderlich. Manuelle Eingabe ist möglich.	Solo se lee la red actual. Puede requerir permiso. También puedes introducir los datos manualmente.
+仅适用于无需密码即可连接的开放网络。	僅適用於不需密碼即可連線的開放網路。	Only for open networks that do not require a password.	パスワード不要のオープンネットワーク専用です。	비밀번호가 필요 없는 개방형 네트워크에만 사용하세요.	Uniquement pour les réseaux ouverts sans mot de passe.	Nur für offene Netzwerke ohne Passwort.	Solo para redes abiertas sin contraseña.
+读取密码	讀取密碼	Get password	パスワード取得	비밀번호 가져오기	Lire le mot de passe	Passwort abrufen	Obtener contraseña
+使用当前 Wi-Fi	使用目前 Wi-Fi	Use current Wi-Fi	現在の Wi-Fi を使用	현재 Wi-Fi 사용	Wi-Fi actuel	Aktuelles WLAN	Usar Wi-Fi actual
+读取中…	讀取中…	Reading…	読込中…	읽는 중…	Lecture…	Wird gelesen…	Leyendo…
+已从系统填入	已從系統填入	Filled by system	システムから取得済み	시스템에서 입력됨	Rempli par le système	Vom System eingefügt	Obtenida del sistema
+无法读取图片	無法讀取圖片	Cannot read the image.	画像を読み込めません。	이미지를 읽을 수 없습니다.	Impossible de lire l’image.	Bild kann nicht gelesen werden.	No se puede leer la imagen.
+{} × {} 像素 · {} KiB	{} × {} 像素 · {} KiB	{} × {} px · {} KiB	{} × {} px · {} KiB	{} × {} px · {} KiB	{} × {} px · {} Kio	{} × {} px · {} KiB	{} × {} px · {} KiB
+输入不能超过 1 MiB	輸入不可超過 1 MiB	Input cannot exceed 1 MiB.	入力は 1 MiB 以内にしてください。	입력은 1 MiB를 초과할 수 없습니다.	La saisie est limitée à 1 Mio.	Eingabe auf 1 MiB begrenzt.	El límite de entrada es de 1 MiB.
+内容较长，点击右上角按钮开始处理	內容較長，請點選右上角按鈕開始處理	Long input. Click the button at the top right to process it.	入力が長いため、右上のボタンで処理を開始してください。	입력이 깁니다. 오른쪽 위 버튼을 눌러 시작하세요.	Contenu long. Cliquez sur le bouton en haut à droite pour lancer le traitement.	Lange Eingabe. Zur Verarbeitung oben rechts auf die Schaltfläche klicken.	Entrada extensa. Pulsa el botón superior derecho para procesarla.
+编码	編碼	Encode	エンコード	인코딩	Encoder	Kodieren	Codificar
+解码	解碼	Decode	デコード	디코딩	Décoder	Dekodieren	Decodificar
+计算摘要	計算雜湊	Hash	ハッシュ化	해시 계산	Hacher	Hash bilden	Calcular hash
+请输入完整的文件路径和文件名	請輸入完整的檔案路徑和檔名	Enter the full path including the file name.	ファイル名を含むフルパスを入力してください。	파일 이름을 포함한 전체 경로를 입력하세요.	Saisissez le chemin complet avec le nom du fichier.	Vollständigen Pfad mit Dateinamen eingeben.	Escribe la ruta completa con el nombre del archivo.
+请使用 .png 文件名	請使用 .png 副檔名	Use a file name ending in .png.	拡張子を .png にしてください。	.png 확장자를 사용하세요.	Utilisez un nom se terminant par .png.	Dateinamen mit der Endung .png verwenden.	Usa un nombre que termine en .png.
+文件已存在，请更换文件名	檔案已存在，請更改檔名	File already exists. Choose another name.	ファイルが既に存在します。別の名前を指定してください。	파일이 이미 있습니다. 다른 이름을 사용하세요.	Le fichier existe déjà. Choisissez un autre nom.	Datei bereits vorhanden. Anderen Namen wählen.	El archivo ya existe. Elige otro nombre.
+目录不存在，请检查保存路径	目錄不存在，請檢查儲存路徑	Folder not found. Check the save path.	フォルダーが見つかりません。保存先を確認してください。	폴더가 없습니다. 저장 경로를 확인하세요.	Dossier introuvable. Vérifiez le chemin de destination.	Ordner nicht gefunden. Speicherpfad prüfen.	No se encuentra la carpeta. Comprueba la ruta de destino.
+无法创建文件，请检查目录权限	無法建立檔案，請檢查目錄權限	Cannot create the file. Check folder permissions.	ファイルを作成できません。フォルダーの権限を確認してください。	파일을 만들 수 없습니다. 폴더 권한을 확인하세요.	Impossible de créer le fichier. Vérifiez les droits du dossier.	Datei kann nicht erstellt werden. Ordnerrechte prüfen.	No se puede crear el archivo. Comprueba los permisos de la carpeta.
+图片未完整写入，请检查可用空间	圖片未完整寫入，請檢查可用空間	Image only partially saved. Check available space.	画像の保存が不完全です。空き容量を確認してください。	이미지가 일부만 저장되었습니다. 여유 공간을 확인하세요.	Image partiellement enregistrée. Vérifiez l’espace disponible.	Bild unvollständig gespeichert. Freien Speicherplatz prüfen.	La imagen se guardó parcialmente. Comprueba el espacio disponible.
+已保存到 {}	已儲存到 {}	Saved to {}	{} に保存しました	{}에 저장했습니다	Enregistré dans {}	Gespeichert unter {}	Guardado en {}
+请拖入普通文本文件	請拖入純文字檔	Drop a plain text file.	プレーンテキストファイルをドロップしてください。	일반 텍스트 파일을 놓으세요.	Déposez un fichier texte brut.	Eine reine Textdatei ablegen.	Suelta un archivo de texto sin formato.
+无法打开文件，请检查文件权限	無法開啟檔案，請檢查檔案權限	Cannot open the file. Check file permissions.	ファイルを開けません。アクセス権を確認してください。	파일을 열 수 없습니다. 파일 권한을 확인하세요.	Impossible d’ouvrir le fichier. Vérifiez les droits d’accès.	Datei kann nicht geöffnet werden. Zugriffsrechte prüfen.	No se puede abrir el archivo. Comprueba sus permisos.
+无法读取文件，请检查文件权限	無法讀取檔案，請檢查檔案權限	Cannot read the file. Check file permissions.	ファイルを読み込めません。アクセス権を確認してください。	파일을 읽을 수 없습니다. 파일 권한을 확인하세요.	Impossible de lire le fichier. Vérifiez les droits d’accès.	Datei kann nicht gelesen werden. Zugriffsrechte prüfen.	No se puede leer el archivo. Comprueba sus permisos.
+文件不能超过 1 MiB	檔案不可超過 1 MiB	Files cannot exceed 1 MiB.	ファイルは 1 MiB 以内にしてください。	파일은 1 MiB를 초과할 수 없습니다.	Fichiers limités à 1 Mio.	Dateigröße auf 1 MiB begrenzt.	El tamaño máximo es 1 MiB.
+无法作为文本打开，请选择 UTF-8 文本文件	無法以文字開啟，請選擇 UTF-8 文字檔	Cannot open as text. Choose a UTF-8 text file.	テキストとして開けません。UTF-8 のテキストファイルを選択してください。	텍스트로 열 수 없습니다. UTF-8 텍스트 파일을 선택하세요.	Impossible d’ouvrir le fichier comme texte. Choisissez un fichier texte UTF-8.	Nicht als Text lesbar. UTF-8-Textdatei auswählen.	No se puede abrir como texto. Elige un archivo de texto UTF-8.
+请选择 UTF-8 编码的文本文件	請選擇 UTF-8 編碼的文字檔	Choose a UTF-8 text file.	UTF-8 のテキストファイルを選択してください。	UTF-8 텍스트 파일을 선택하세요.	Choisissez un fichier texte UTF-8.	UTF-8-Textdatei auswählen.	Elige un archivo de texto UTF-8.
+请拖入 PNG、JPEG 图片或输入完整路径	請拖入 PNG、JPEG 圖片或輸入完整路徑	Drop a PNG or JPEG, or enter its full path.	PNG・JPEG をドロップするかフルパスを入力してください。	PNG, JPEG 이미지를 놓거나 전체 경로를 입력하세요.	Déposez un PNG ou JPEG ou saisissez son chemin complet.	PNG oder JPEG ablegen oder vollständigen Pfad eingeben.	Suelta un PNG o JPEG o escribe su ruta completa.
+压缩结果	壓縮結果	Minify	圧縮	압축	Compacter	Komprimieren	Comprimir
+格式化结果	格式化結果	Format	整形	서식 지정	Formater	Formatieren	Formatear
+转回数字	轉回數字	To number	数字に戻す	숫자로	En nombre	Als Zahl	A número
+反向转换	反向轉換	Reverse	逆変換	역변환	Inverser	Umkehren	Invertir
+用作输入	用作輸入	Use as input	入力に使う	입력으로	Réutiliser	Übernehmen	Reutilizar
+继续计算	繼續計算	Continue	続けて計算	계속 계산	Continuer	Weiterrechnen	Continuar
+结果超过 1 MiB，请直接复制	結果超過 1 MiB，請直接複製	Result exceeds 1 MiB. Copy it directly.	結果が 1 MiB を超えています。直接コピーしてください。	결과가 1 MiB를 초과합니다. 직접 복사하세요.	Le résultat dépasse 1 Mio. Copiez-le directement.	Ergebnis größer als 1 MiB. Direkt kopieren.	El resultado supera 1 MiB. Cópialo directamente.
+粘贴内容不能超过 1 MiB	貼上的內容不可超過 1 MiB	Pasted content cannot exceed 1 MiB.	貼り付ける内容は 1 MiB 以内にしてください。	붙여넣는 내용은 1 MiB를 초과할 수 없습니다.	Le contenu collé est limité à 1 Mio.	Einfügen auf 1 MiB begrenzt.	El contenido pegado no puede superar 1 MiB.
+{}读取失败，{}	{}讀取失敗，{}	Could not read {}. {}	{}を読み込めません。{}	{} 읽기 실패. {}	Lecture impossible ({}) — {}	Lesefehler ({}) — {}	Error al leer {}. {}
+仅显示前 64 KiB，复制时包含完整结果	僅顯示前 64 KiB，複製時包含完整結果	Showing the first 64 KiB. Copy includes the full result.	先頭 64 KiB のみ表示しています。コピー時は全体が含まれます。	처음 64 KiB만 표시됩니다. 복사 시 전체 결과가 포함됩니다.	Seuls les 64 premiers Kio sont affichés. La copie inclut le résultat complet.	Nur die ersten 64 KiB werden angezeigt. Kopiert wird das gesamte Ergebnis.	Solo se muestran los primeros 64 KiB. Se copia el resultado completo.
+计算	計算	Calculate	計算	계산	Calculer	Berechnen	Calcular
+角度制	角度制	Degrees	度数法	도 단위	Degrés	Gradmaß	Grados
+人民币大写	人民幣大寫	CNY in words	人民元の大字	위안화 대자	CNY en lettres	CNY in Worten	CNY en letras
+中文数字	中文數字	Chinese numbers	漢数字	한자 숫자	Chiffres chinois	Chin. Zahlen	Números chinos
+格式化	格式化	Format	整形	서식 지정	Formater	Formatieren	Formatear
+压缩	壓縮	Minify	圧縮	압축	Compacter	Minimieren	Comprimir
+校验	驗證	Validate	検証	검증	Valider	Prüfen	Validar
+转义	跳脫	Escape	エスケープ	이스케이프	Échapper	Maskieren	Escapar
+反转义	取消跳脫	Unescape	エスケープ解除	이스케이프 해제	Déséchapper	Demaskieren	Desescapar
+按键排序	按鍵排序	Sort by key	キー順に整列	키로 정렬	Trier par clé	Nach Schlüssel	Ordenar por clave
+JSON 路径	JSON 路徑	JSON paths	JSON パス	JSON 경로	Chemins JSON	JSON-Pfade	Rutas JSON
+TypeScript 接口	TypeScript 介面	TS interface	TypeScript 型	TS 인터페이스	Interface TS	TS-Interface	Interfaz TS
+Rust 结构体	Rust 結構體	Rust struct	Rust 構造体	Rust 구조체	Structure Rust	Rust-Struktur	Estructura Rust
+Go 结构体	Go 結構體	Go struct	Go 構造体	Go 구조체	Structure Go	Go-Struktur	Estructura Go
+自动识别	自動辨識	Auto-detect	自動判定	자동 감지	Détection auto	Automatisch	Autodetectar
+秒转日期	秒轉日期	Seconds → Date	秒 → 日時	초 → 날짜	Secondes → Date	Sek. → Datum	Seg. → Fecha
+毫秒转日期	毫秒轉日期	ms → Date	ミリ秒 → 日時	밀리초 → 날짜	ms → Date	ms → Datum	ms → Fecha
+日期转秒	日期轉秒	Date → Seconds	日時 → 秒	날짜 → 초	Date → Secondes	Datum → Sek.	Fecha → Seg.
+日期转毫秒	日期轉毫秒	Date → ms	日時 → ミリ秒	날짜 → 밀리초	Date → ms	Datum → ms	Fecha → ms
+世界时钟	世界時鐘	World clock	世界時計	세계 시계	Monde	Weltzeituhr	Reloj mundial
+Base64 编码	Base64 編碼	Base64 encode	Base64 エンコード	Base64 인코딩	Encodage Base64	Base64 kodieren	Codificar Base64
+Base64 解码	Base64 解碼	Base64 decode	Base64 デコード	Base64 디코딩	Décodage Base64	Base64 dekodieren	Decodificar Base64
+URL 编码	URL 編碼	URL encode	URL エンコード	URL 인코딩	Encodage URL	URL kodieren	Codificar URL
+URL 解码	URL 解碼	URL decode	URL デコード	URL 디코딩	Décodage URL	URL dekodieren	Decodificar URL
+Hex 编码	Hex 編碼	Hex encode	Hex エンコード	Hex 인코딩	Encodage hex	Hex kodieren	Codificar hex
+Hex 解码	Hex 解碼	Hex decode	Hex デコード	Hex 디코딩	Décodage hex	Hex dekodieren	Decodificar hex
+Unicode 编码	Unicode 編碼	Unicode encode	Unicode エンコード	유니코드 인코딩	Encodage Unicode	Unicode kodieren	Codificar Unicode
+Unicode 解码	Unicode 解碼	Unicode decode	Unicode デコード	유니코드 디코딩	Décodage Unicode	Unicode dekodieren	Decodificar Unicode
+文本 / 网址	文字 / 網址	Text / URL	テキスト / URL	텍스트 / URL	Texte / URL	Text / URL	Texto / URL
+开放 Wi-Fi	開放式 Wi-Fi	Open Wi-Fi	オープン Wi-Fi	개방형 Wi-Fi	Wi-Fi ouvert	Offenes WLAN	Wi-Fi abierta
+逐行对比	逐行比對	Line by line	行ごとに比較	줄별 비교	Ligne par ligne	Zeilenweise	Línea a línea
+忽略空白	忽略空白	Ignore spaces	空白を無視	공백 무시	Ignorer espaces	Ohne Leerraum	Omitir espacios
+全部格式	所有格式	All formats	全形式	모든 형식	Tous les formats	Alle Formate	Todos los formatos
+对比度	對比度	Contrast	コントラスト	대비	Contraste	Kontrast	Contraste
+输入算式或换算，如 (2 + 3) × sqrt(16)、5斤转公斤、255 to hex	輸入算式或換算，如 (2 + 3) × sqrt(16)、5 kg to lb、255 to hex	Enter an expression or conversion, e.g. (2 + 3) × sqrt(16), 5 kg to lb or 255 to hex	式や換算を入力。例 (2 + 3) × sqrt(16)、5 kg to lb、255 to hex	수식이나 변환식을 입력하세요. 예 (2 + 3) × sqrt(16), 5 kg to lb, 255 to hex	Saisissez un calcul ou une conversion, p. ex. (2 + 3) × sqrt(16), 5 kg to lb ou 255 to hex	Formel oder Umrechnung eingeben, z. B. (2 + 3) × sqrt(16), 5 kg to lb oder 255 to hex	Escribe una operación o conversión, como (2 + 3) × sqrt(16), 5 kg to lb o 255 to hex
+输入 JSON，如 {"name":"RTools","count":3}	輸入 JSON，如 {"name":"RTools","count":3}	Enter JSON, e.g. {"name":"RTools","count":3}	JSON を入力。例 {"name":"RTools","count":3}	JSON을 입력하세요. 예 {"name":"RTools","count":3}	Saisissez du JSON, p. ex. {"name":"RTools","count":3}	JSON eingeben, z. B. {"name":"RTools","count":3}	Escribe JSON, p. ej. {"name":"RTools","count":3}
+输入时间戳或日期，如 2026-12-28 12:00:00，留空使用当前时间	輸入時間戳記或日期，如 2026-12-28 12:00:00，留空使用目前時間	Enter a timestamp or date, e.g. 2026-12-28 12:00:00. Leave blank for now.	タイムスタンプか日時を入力（例 2026-12-28 12:00:00）。空欄なら現在時刻を使用	타임스탬프나 날짜를 입력하세요(예 2026-12-28 12:00:00). 비워 두면 현재 시간을 사용합니다.	Saisissez un horodatage ou une date, p. ex. 2026-12-28 12:00:00. Laissez vide pour l’heure actuelle.	Zeitstempel oder Datum eingeben, z. B. 2026-12-28 12:00:00. Für die aktuelle Zeit leer lassen.	Escribe una marca de tiempo o una fecha, p. ej. 2026-12-28 12:00:00. En blanco se usa la hora actual.
+输入要计算摘要或转换编码的文本	輸入要計算摘要或轉換編碼的文字	Enter text to hash, encode or decode	ハッシュ化または符号変換するテキストを入力	해시를 계산하거나 인코딩을 변환할 텍스트 입력	Saisissez le texte à hacher, encoder ou décoder	Text zum Hashen, Kodieren oder Dekodieren eingeben	Escribe el texto para calcular su hash, codificarlo o decodificarlo
+输入文字或网址	輸入文字或網址	Enter text or a URL	テキストまたは URL を入力	텍스트 또는 URL 입력	Saisissez un texte ou une URL	Text oder URL eingeben	Escribe texto o una URL
+粘贴原始文本	貼上原始文字	Paste original text	元のテキストを貼り付け	원본 텍스트 붙여넣기	Collez le texte d’origine	Originaltext einfügen	Pega el texto original
+输入颜色，如 #0D9488、rgb(13,148,136) 或 hsl(175,84%,32%)	輸入顏色，如 #0D9488、rgb(13,148,136) 或 hsl(175,84%,32%)	Enter a color, e.g. #0D9488, rgb(13,148,136) or hsl(175,84%,32%)	色を入力。例 #0D9488、rgb(13,148,136)、hsl(175,84%,32%)	색상을 입력하세요. 예 #0D9488, rgb(13,148,136), hsl(175,84%,32%)	Saisissez une couleur, p. ex. #0D9488, rgb(13,148,136) ou hsl(175,84%,32%)	Farbe eingeben, z. B. #0D9488, rgb(13,148,136) oder hsl(175,84%,32%)	Escribe un color, p. ej. #0D9488, rgb(13,148,136) o hsl(175,84%,32%)
+两段文本一致	兩段文字相同	Texts match	両方のテキストは一致します	두 텍스트가 일치합니다	Les textes sont identiques	Die Texte stimmen überein	Los textos coinciden
+JSON 格式正确	JSON 格式正確	Valid JSON	JSON は有効です	올바른 JSON입니다	JSON valide	Gültiges JSON	JSON válido
+上海	上海	Shanghai	上海	상하이	Shanghai	Shanghai	Shanghái
+东京	東京	Tokyo	東京	도쿄	Tokyo	Tokio	Tokio
+悉尼	雪梨	Sydney	シドニー	시드니	Sydney	Sydney	Sídney
+迪拜	杜拜	Dubai	ドバイ	두바이	Dubaï	Dubai	Dubái
+伦敦	倫敦	London	ロンドン	런던	Londres	London	Londres
+巴黎	巴黎	Paris	パリ	파리	Paris	Paris	París
+纽约	紐約	New York	ニューヨーク	뉴욕	New York	New York	Nueva York
+洛杉矶	洛杉磯	Los Angeles	ロサンゼルス	로스앤젤레스	Los Angeles	Los Angeles	Los Ángeles
+本地	本機	Local	現地	현지	Heure locale	Ortszeit	Hora local
+秒	秒	Seconds	秒	초	Secondes	Sek.	Seg.
+毫秒	毫秒	ms	ミリ秒	밀리초	ms	ms	ms

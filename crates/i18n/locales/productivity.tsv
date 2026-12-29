@@ -1,0 +1,349 @@
+日程文件过大	行程檔案過大	Calendar file too large	予定ファイルが大きすぎます	일정 파일이 너무 큽니다	Fichier calendrier trop volumineux	Kalenderdatei zu groß	El archivo de calendario es demasiado grande
+缺少数据目录	缺少資料目錄	Missing data folder	データフォルダーがありません	데이터 폴더가 없습니다	Dossier de données introuvable	Datenordner fehlt	Falta la carpeta de datos
+请填写有效时间，如 09:30 或 0930	請輸入有效時間，如 09:30 或 0930	Enter a valid time, e.g. 09:30 or 0930	正しい時刻を入力してください（例 09:30、0930）	시간을 입력하세요 (예 09:30 또는 0930)	Heure valide requise (09:30 ou 0930)	Gültige Zeit eingeben, z. B. 09:30 oder 0930	Indica una hora válida (09:30 o 0930)
+日程文件无法读取，已停止写入	無法讀取行程檔案，已停止寫入	Can't read calendar file. Saving disabled.	予定を読み込めないため、保存を停止しました	일정 파일을 읽지 못해 저장을 중지했습니다	Calendrier illisible. Enregistrement désactivé.	Kalender nicht lesbar. Speichern deaktiviert.	No se puede leer el calendario. Guardado desactivado.
+找不到该日程	找不到此行程	Event not found	予定が見つかりません	일정을 찾을 수 없습니다	Événement introuvable	Termin nicht gefunden	Evento no encontrado
+请先选择日程	請先選取行程	Select an event first	先に予定を選択してください	먼저 일정을 선택하세요	Sélectionnez un événement	Zuerst einen Termin auswählen	Selecciona un evento primero
+标题需为 1 到 100 个字符	標題需為 1 到 100 個字元	Title must be 1–100 characters	タイトルは1～100文字で入力してください	제목은 1~100자로 입력하세요	Titre de 1 à 100 caractères requis	Titel mit 1–100 Zeichen eingeben	El título debe tener de 1 a 100 caracteres
+保存失败，原日程未改动	儲存失敗，原行程未變更	Save failed. Calendar unchanged.	保存に失敗しました。予定に変更はありません	저장 실패. 기존 일정은 유지됩니다	Échec de l’enregistrement. Calendrier inchangé.	Speichern fehlgeschlagen. Kalender unverändert.	No se pudo guardar. Calendario sin cambios.
+请先保存或取消当前日程	請先儲存或取消目前的行程	Save or cancel this event first	先に予定を保存またはキャンセルしてください	먼저 일정을 저장하거나 취소하세요	Enregistrez ou annulez cet événement	Termin zuerst speichern oder abbrechen	Guarda o cancela este evento primero
+日期无效，请使用 YYYY-MM-DD	日期無效，請使用 YYYY-MM-DD	Invalid date. Use YYYY-MM-DD.	日付は YYYY-MM-DD で入力してください	잘못된 날짜입니다. YYYY-MM-DD로 입력하세요	Date invalide. Utilisez YYYY-MM-DD.	Ungültiges Datum. Format YYYY-MM-DD.	Fecha no válida. Usa YYYY-MM-DD.
+已删除日程	已刪除行程	Event deleted	予定を削除しました	일정을 삭제했습니다	Événement supprimé	Termin gelöscht	Evento eliminado
+已保存修改	已儲存變更	Changes saved	変更を保存しました	변경 사항을 저장했습니다	Modifications enregistrées	Änderungen gespeichert	Cambios guardados
+已添加日程	已新增行程	Event added	予定を追加しました	일정을 추가했습니다	Événement ajouté	Termin hinzugefügt	Evento añadido
+一	一	Mon	月	월	lun.	Mo	lun
+二	二	Tue	火	화	mar.	Di	mar
+三	三	Wed	水	수	mer.	Mi	mié
+四	四	Thu	木	목	jeu.	Do	jue
+五	五	Fri	金	금	ven.	Fr	vie
+六	六	Sat	土	토	sam.	Sa	sáb
+日	日	Sun	日	일	dim.	So	dom
+1 月	1 月	January	1月	1월	janvier	Januar	enero
+2 月	2 月	February	2月	2월	février	Februar	febrero
+3 月	3 月	March	3月	3월	mars	März	marzo
+4 月	4 月	April	4月	4월	avril	April	abril
+5 月	5 月	May	5月	5월	mai	Mai	mayo
+6 月	6 月	June	6月	6월	juin	Juni	junio
+7 月	7 月	July	7月	7월	juillet	Juli	julio
+8 月	8 月	August	8月	8월	août	August	agosto
+9 月	9 月	September	9月	9월	septembre	September	septiembre
+10 月	10 月	October	10月	10월	octobre	Oktober	octubre
+11 月	11 月	November	11月	11월	novembre	November	noviembre
+12 月	12 月	December	12月	12월	décembre	Dezember	diciembre
+{} 年 {}	{} 年 {}	{1} {0}	{}年{}	{}년 {}	{1} {0}	{1} {0}	{1} de {0}
+上月	上月	Prev	前月	이전 달	Préc.	Zurück	Ant.
+今天	今天	Today	今日	오늘	Aujourd’hui	Heute	Hoy
+下月	下月	Next	翌月	다음 달	Suiv.	Weiter	Sig.
+跳转	跳轉	Go	移動	이동	Aller	Gehe zu	Ir
+第 {} 周	第 {} 週	Week {}	第{}週	{}주차	Semaine {}	Woche {}	Semana {}
+明天	明天	Tomorrow	明日	내일	Demain	Morgen	Mañana
+昨天	昨天	Yesterday	昨日	어제	Hier	Gestern	Ayer
+{} 天后	{} 天後	In {} days	{}日後	{}일 후	Dans {} jours	In {} Tagen	En {} días
+{} 天前	{} 天前	{} days ago	{}日前	{}일 전	Il y a {} jours	Vor {} Tagen	Hace {} días
+{} 月 {} 日  星期{}	{} 月 {} 日  星期{}	{2}, {0}/{1}	{}月{}日（{}）	{}월 {}일 ({})	{2} {1}/{0}	{2}, {1}.{0}.	{2} {1}/{0}
+全天	全天	All day	終日	종일	Journée	Ganztägig	Todo el día
+当天没有安排	當天沒有安排	No events this day	この日の予定はありません	이날은 일정이 없습니다	Aucun événement ce jour	Keine Termine an diesem Tag	Sin eventos para este día
+日程标题	行程標題	Event title	予定のタイトル	일정 제목	Titre de l’événement	Termintitel	Título del evento
+可填 0930，留空为全天	可填 0930，留空為全天	0930 or blank for all day	0930、空欄で終日	0930 또는 종일은 빈칸	0930 ou vide si journée	0930 oder leer für ganztägig	0930 o vacío para todo el día
+取消删除	取消刪除	Cancel	キャンセル	취소	Annuler	Abbrechen	Cancelar
+添加日程	新增行程	Add event	予定を追加	일정 추가	Ajouter	Hinzufügen	Añadir
+休息结束，可以开始下一轮专注	休息結束，可以開始下一輪專注	Break over. Ready for another focus session?	休憩が終わりました。次の集中を始めましょう	휴식이 끝났습니다. 다시 집중해 보세요	Pause terminée. Reprenez votre concentration.	Pause vorbei. Zeit für die nächste Fokusrunde.	Fin del descanso. Puedes volver a concentrarte.
+已完成 {} 分钟专注，休息一下吧	已完成 {} 分鐘專注，休息一下吧	{} min of focus complete. Take a break.	{}分の集中が終わりました。休憩しましょう	{}분 집중했습니다. 잠시 쉬세요	{} min de concentration terminées. Faites une pause.	{} Min. konzentriert gearbeitet. Zeit für eine Pause.	Has completado {} min de concentración. Descansa.
+准备{}	準備{}	{} · Ready	{}の準備	{} 준비	{} · Prêt	{} · Bereit	{} · Listo
+开始	開始	Start	開始	시작	Démarrer	Start	Iniciar
+{}中	{}中	{} · In progress	{}中	{} 중	{} · En cours	{} · Aktiv	{} · En curso
+暂停	暫停	Pause	一時停止	일시 정지	Suspendre	Pause	Pausar
+已暂停	已暫停	Paused	一時停止中	일시 정지됨	En pause	Pausiert	En pausa
+继续	繼續	Resume	再開	계속	Reprendre	Fortsetzen	Continuar
+{}结束	{}結束	{} · Done	{}終了	{} 종료	{} · Fin	{} · Beendet	{} · Fin
+再来一轮	再來一輪	Start again	もう一度	다시 시작	Recommencer	Noch einmal	Repetir
+重置	重設	Reset	リセット	초기화	Réinitialiser	Zurücksetzen	Restablecer
+恢复上次进度 · 剩余 {}	恢復上次進度 · 剩餘 {}	Restore timer · {} left	前回に戻す · 残り {}	이전 진행 복원 · {} 남음	Restaurer · Temps restant {}	Wiederherstellen · Noch {}	Restaurar · Quedan {}
+返回专注	返回專注	Back to focus	集中に戻る	집중 모드로	Revenir à la concentration	Zurück zum Fokus	Volver a la concentración
+准备休息	準備休息	Take a break	休憩する	휴식 준비	Faire une pause	Pause machen	Descansar
+隐藏窗口后继续计时，退出程序后停止	隱藏視窗後繼續計時，結束程式後停止	Timer runs while hidden and stops when you quit.	ウィンドウを隠しても続き、アプリ終了時に停止します	창을 숨겨도 계속되며 앱을 종료하면 멈춥니다	Le minuteur reste actif tant que l’appli est ouverte.	Läuft auch ausgeblendet, bis die App beendet wird.	Sigue al ocultar la ventana y se detiene al salir.
+长休息	長休息	Long break	長い休憩	긴 휴식	Pause longue	Lange Pause	Pausa larga
+休息	休息	Break	休憩	휴식	Pause	Pause	Pausa
+专注	專注	Focus	集中	집중	Concentration	Fokus	Enfoque
+时长	時長	Time	時間	시간	Durée	Dauer	Tiempo
+请填写 1 到 240 的整数	請輸入 1 到 240 的整數	Enter a whole number from 1 to 240	1～240の整数を入力してください	1~240 사이의 정수를 입력하세요	Nombre entier de 1 à 240 requis	Ganze Zahl von 1 bis 240 eingeben	Indica un número entero de 1 a 240
+自定义 1 到 240 分钟	自訂 1 到 240 分鐘	Choose 1–240 minutes	1～240分で設定	1~240분으로 설정	Durée de 1 à 240 minutes	1 bis 240 Minuten wählbar	Elige de 1 a 240 minutos
+重置后可切换模式或更改时长	重設後可切換模式或更改時長	Reset to change mode or duration	モードや時間の変更にはリセットが必要です	초기화 후 모드나 시간을 바꿀 수 있습니다	Réinitialisez pour changer de mode ou de durée	Zum Ändern von Modus oder Dauer zurücksetzen	Restablece para cambiar de modo o duración
+分钟	分鐘	min	分	분	min	Min.	min
+本轮专注目标（选填）	本輪專注目標（選填）	Session goal (optional)	今回の目標（任意）	이번 목표 (선택 사항)	Objectif (facultatif)	Ziel dieser Runde (optional)	Objetivo (opcional)
+本次启动后已完成	本次啟動後已完成	Since launch	起動してからの実績	앱 실행 후 완료한 시간	Depuis le lancement	Seit dem Start	Desde el inicio
+{} 轮专注    {} 分钟	{} 輪專注    {} 分鐘	Sessions · {}  ·  {} min	集中 {}回  ·  {}分	집중 {}회  ·  {}분	Sessions · {}  ·  {} min	Runden · {}  ·  {} Min.	Sesiones · {}  ·  {} min
+无法读取 snippets.json，请检查文件权限	無法讀取 snippets.json，請檢查檔案權限	Can't read snippets.json. Check file permissions.	snippets.json を読めません。アクセス権を確認してください	snippets.json을 읽을 수 없습니다. 파일 권한을 확인하세요	Lecture de snippets.json impossible. Vérifiez les autorisations.	snippets.json kann nicht gelesen werden. Dateirechte prüfen.	No se puede leer snippets.json. Revisa los permisos.
+读取 snippets.json 失败	讀取 snippets.json 失敗	Couldn't read snippets.json	snippets.json の読み込みに失敗しました	snippets.json 읽기에 실패했습니다	Échec de lecture de snippets.json	Fehler beim Lesen von snippets.json	Error al leer snippets.json
+文本库已超出 4 MiB，未覆盖原文件	文字庫已超過 4 MiB，原檔案未變更	Library exceeds 4 MiB. File unchanged.	ライブラリが4 MiBを超えています。元のファイルは変更していません	보관함이 4 MiB를 초과해 원본 파일을 유지했습니다	Bibliothèque de plus de 4 Mio. Fichier inchangé.	Bibliothek über 4 MiB. Datei unverändert.	La biblioteca supera 4 MiB. Archivo sin cambios.
+snippets.json 格式异常，未覆盖原文件	snippets.json 格式異常，原檔案未變更	Invalid snippets.json format. File unchanged.	snippets.json の形式が不正です。元のファイルは変更していません	snippets.json 형식 오류로 원본 파일을 유지했습니다	Format de snippets.json invalide. Fichier inchangé.	Ungültiges Format von snippets.json. Datei unverändert.	Formato de snippets.json no válido. Archivo sin cambios.
+文本库已超出 1000 条，未覆盖原文件	文字庫已超過 1000 筆，原檔案未變更	Library exceeds 1,000 snippets. File unchanged.	登録数が1,000件を超えています。元のファイルは変更していません	보관함이 1,000개를 초과해 원본 파일을 유지했습니다	Plus de 1 000 extraits. Fichier inchangé.	Mehr als 1.000 Textbausteine. Datei unverändert.	Más de 1000 fragmentos. Archivo sin cambios.
+最多保存 1000 条文本	最多可儲存 1000 筆文字	Limit of 1,000 snippets reached	1,000件まで保存できます	최대 1,000개까지 저장할 수 있습니다	Limite de 1 000 extraits atteinte	Maximal 1.000 Textbausteine	Máximo de 1000 fragmentos
+文本编码失败	文字編碼失敗	Couldn't encode snippets	テキストをエンコードできません	텍스트 인코딩 실패	Échec de l’encodage du texte	Text konnte nicht kodiert werden	Error al codificar el texto
+文本库不能超过 4 MiB	文字庫不能超過 4 MiB	Library cannot exceed 4 MiB	ライブラリの上限は4 MiBです	보관함은 4 MiB 이하여야 합니다	Bibliothèque limitée à 4 Mio	Maximal 4 MiB pro Bibliothek	La biblioteca no puede superar 4 MiB
+数据目录无效	資料目錄無效	Invalid data folder	データフォルダーが無効です	잘못된 데이터 폴더입니다	Dossier de données invalide	Ungültiger Datenordner	Carpeta de datos no válida
+无法创建数据目录	無法建立資料目錄	Can't create data folder	データフォルダーを作成できません	데이터 폴더를 만들 수 없습니다	Impossible de créer le dossier de données	Datenordner konnte nicht erstellt werden	No se puede crear la carpeta de datos
+无法创建临时文件	無法建立暫存檔	Can't create temporary file	一時ファイルを作成できません	임시 파일을 만들 수 없습니다	Impossible de créer le fichier temporaire	Temporäre Datei konnte nicht erstellt werden	No se puede crear el archivo temporal
+写入失败，请检查磁盘可用空间	寫入失敗，請檢查磁碟可用空間	Write failed. Check free disk space.	書き込めません。空き容量を確認してください	쓰기 실패. 디스크 여유 공간을 확인하세요	Échec de l’écriture. Vérifiez l’espace disque.	Schreiben fehlgeschlagen. Speicherplatz prüfen.	Error de escritura. Revisa el espacio libre.
+文件已被改动，请先复制草稿，取消编辑后重新打开	檔案已變更，請先複製草稿，取消編輯後重新開啟	File changed. Copy your draft, cancel edits and reopen.	ファイルが変更されました。下書きをコピーし、編集を取り消して開き直してください	파일이 변경되었습니다. 초안을 복사하고 편집을 취소한 후 다시 여세요	Fichier modifié. Copiez le brouillon, annulez la saisie et rouvrez le fichier.	Datei geändert. Entwurf kopieren, Bearbeitung abbrechen und erneut öffnen.	El archivo cambió. Copia el borrador, cancela la edición y vuelve a abrirlo.
+保存失败，请检查文件权限	儲存失敗，請檢查檔案權限	Save failed. Check file permissions.	保存できません。アクセス権を確認してください	저장 실패. 파일 권한을 확인하세요	Échec de l’enregistrement. Vérifiez les autorisations.	Speichern fehlgeschlagen. Dateirechte prüfen.	No se pudo guardar. Revisa los permisos.
+请先保存或取消当前编辑	請先儲存或取消目前的編輯	Save or cancel your edits first	先に編集を保存またはキャンセルしてください	먼저 편집 내용을 저장하거나 취소하세요	Enregistrez ou annulez les modifications	Änderungen zuerst speichern oder verwerfen	Guarda o cancela los cambios primero
+已复制正文	已複製內文	Text copied	本文をコピーしました	본문을 복사했습니다	Texte copié	Text kopiert	Texto copiado
+已复制  ·  {}	已複製  ·  {}	Copied  ·  {}	コピーしました  ·  {}	복사됨  ·  {}	Copié  ·  {}	Kopiert  ·  {}	Copiado  ·  {}
+无法载入常用文本	無法載入常用文字	Can't load snippets	定型文を読み込めません	자주 쓰는 문구를 불러올 수 없습니다	Impossible de charger les extraits	Textbausteine konnten nicht geladen werden	No se pueden cargar los fragmentos
+在右侧添加第一条文本	在右側新增第一筆文字	Add your first snippet on the right	右側で最初の定型文を追加してください	오른쪽에 첫 문구를 추가하세요	Ajoutez votre premier extrait à droite	Rechts den ersten Textbaustein anlegen	Añade tu primer fragmento a la derecha
+没有匹配的文本	沒有相符的文字	No matching snippets	一致する定型文がありません	일치하는 문구가 없습니다	Aucun extrait trouvé	Keine passenden Texte	Sin coincidencias
+文本库  {}	文字庫  {}	Snippets  {}	定型文  {}	문구  {}	Extraits  {}	Texte  {}	Textos  {}
+文本库  {} / {}	文字庫  {} / {}	Snippets  {} / {}	定型文  {} / {}	문구  {} / {}	Extraits  {} / {}	Texte  {} / {}	Textos  {} / {}
+确定删除这条文本？	確定刪除此筆文字？	Delete this snippet?	この定型文を削除しますか？	이 문구를 삭제할까요?	Supprimer cet extrait ?	Diesen Text löschen?	¿Eliminar este fragmento?
+未保存	未儲存	Unsaved	未保存	저장 안 됨	Modifié	Geändert	Sin guardar
+已保存	已儲存	Saved	保存済み	저장됨	Enregistré	Gespeichert	Guardado
+新文本	新文字	New snippet	新しい定型文	새 문구	Nouvel extrait	Neuer Text	Nuevo texto
+取消编辑	取消編輯	Cancel	取消	취소	Annuler	Abbrechen	Cancelar
+另存副本	另存副本	Duplicate	複製	복제	Dupliquer	Duplizieren	Duplicar
+复制正文	複製內文	Copy text	本文をコピー	본문 복사	Copier	Kopieren	Copiar
+标题（可选）	標題（選填）	Title (optional)	タイトル（任意）	제목 (선택 사항)	Titre (facultatif)	Titel (optional)	Título (opcional)
+输入常用回复、模板或多行文本…	輸入常用回覆、範本或多行文字…	Type a reply, template or multiline text…	返信文、テンプレート、複数行のテキストを入力…	답변, 서식 또는 여러 줄의 텍스트 입력…	Saisissez une réponse, un modèle ou du texte…	Antwort, Vorlage oder mehrzeiligen Text eingeben…	Escribe una respuesta, plantilla o texto de varias líneas…
+搜索后回车复制首项  ·  正文中按 ⌘ S 保存  ·  本机明文存储，请勿存放密码	搜尋後按 Enter 複製首項  ·  內文中按 ⌘ S 儲存  ·  本機明文儲存，請勿存放密碼	Enter copies the first result  ·  ⌘ S saves text  ·  Stored locally in plain text. Avoid passwords.	Enter で先頭をコピー  ·  ⌘ S で保存  ·  端末に平文で保存されます。パスワードは入力しないでください	Enter로 첫 결과 복사  ·  ⌘ S로 저장  ·  로컬에 평문으로 저장됩니다. 암호를 저장하지 마세요	Entrée copie le 1er résultat  ·  ⌘ S enregistre  ·  Stockage local en clair. Évitez les mots de passe.	Enter kopiert den ersten Treffer  ·  ⌘ S speichert  ·  Lokal im Klartext. Keine Passwörter speichern.	Enter copia el primer resultado  ·  ⌘ S guarda  ·  Texto local sin cifrar. No guardes contraseñas.
+搜索后回车复制首项  ·  正文中按 Ctrl + S 保存  ·  本机明文存储，请勿存放密码	搜尋後按 Enter 複製首項  ·  內文中按 Ctrl + S 儲存  ·  本機明文儲存，請勿存放密碼	Enter copies the first result  ·  Ctrl + S saves text  ·  Stored locally in plain text. Avoid passwords.	Enter で先頭をコピー  ·  Ctrl + S で保存  ·  端末に平文で保存されます。パスワードは入力しないでください	Enter로 첫 결과 복사  ·  Ctrl + S로 저장  ·  로컬에 평문으로 저장됩니다. 암호를 저장하지 마세요	Entrée copie le 1er résultat  ·  Ctrl + S enregistre  ·  Stockage local en clair. Évitez les mots de passe.	Enter kopiert den ersten Treffer  ·  Ctrl + S speichert  ·  Lokal im Klartext. Keine Passwörter speichern.	Enter copia el primer resultado  ·  Ctrl + S guarda  ·  Texto local sin cifrar. No guardes contraseñas.
+未找到表情，试试“开心”或“点赞”	找不到表情，試試「開心」或「按讚」	No emoji found. Try “Happy” or “Like”.	見つかりません。別の名前や分類を試してください	이모지가 없습니다. 다른 이름이나 분류로 검색하세요	Aucun emoji trouvé. Essayez un autre nom ou une catégorie.	Keine Emojis gefunden. Anderen Namen oder Kategorie versuchen.	No se encontraron emojis. Prueba otro nombre o categoría.
+当前分类没有匹配的表情，试试切换到「全部」	目前分類沒有相符的表情，試試切換到「全部」	No matches here. Try “All”.	この分類にはありません。「すべて」をお試しください	이 분류에는 결과가 없습니다. ‘전체’를 선택하세요	Aucun résultat ici. Essayez « Tous ».	Keine Treffer in dieser Kategorie. „Alle“ auswählen.	Sin resultados en esta categoría. Prueba con «Todo».
+搜索表情、名称或分类	搜尋表情、名稱或分類	Search emoji, name or category	絵文字、名前、分類で検索	이모지, 이름 또는 분류 검색	Rechercher un emoji, un nom ou une catégorie	Emoji, Name oder Kategorie suchen	Buscar emoji, nombre o categoría
+点击复制表情  ·  回车复制第一项	點擊複製表情  ·  按 Enter 複製首項	Click to copy  ·  Enter copies the first emoji	クリックでコピー  ·  Enter で先頭をコピー	클릭하여 복사  ·  Enter로 첫 이모지 복사	Clic pour copier  ·  Entrée copie le premier emoji	Klick zum Kopieren  ·  Enter kopiert das erste Emoji	Clic para copiar  ·  Enter copia el primer emoji
+{} 个表情	{} 個表情	Emoji · {}	絵文字 {}件	이모지 {}개	Emojis · {}	Emojis · {}	Emojis · {}
+请先填写正文	請先填寫內文	Enter some text first	先に本文を入力してください	먼저 본문을 입력하세요	Saisissez du texte	Zuerst Text eingeben	Escribe el texto primero
+{}（副本）	{}（副本）	{} (copy)	{}（コピー）	{} (사본)	{} (copie)	{} (Kopie)	{} (copia)
+原文本已失效	原文字已失效	Original snippet unavailable	元の定型文が見つかりません	원본 문구가 없습니다	Extrait original indisponible	Originaltext nicht verfügbar	El fragmento original ya no está disponible
+已另存为新文本，原文未变	已另存為新文字，原文未變更	Saved a copy. Original unchanged.	複製を保存しました。元の定型文は変更していません	사본을 저장했습니다. 원본은 그대로입니다	Copie enregistrée. Original inchangé.	Kopie gespeichert. Original unverändert.	Copia guardada. Original sin cambios.
+文本已失效	文字已失效	Snippet unavailable	定型文が見つかりません	문구가 없습니다	Extrait indisponible	Text nicht verfügbar	Fragmento no disponible
+已删除	已刪除	Deleted	削除しました	삭제됨	Supprimé	Gelöscht	Eliminado
+笑脸	笑臉	Smileys	笑顔	웃는 얼굴	Sourires	Smileys	Caritas
+开心	開心	Happy	うれしい	행복	Heureux	Glücklich	Feliz
+大笑	大笑	Laugh	大笑い	웃음	Rire	Lachen	Risa
+露齿笑	露齒笑	Grin	にっこり	활짝	Sourire	Grinsen	Sonrisa
+笑哭	笑哭	Joy tears	笑い泣き	웃겨서 눈물	Fou rire	Lachtränen	Risotada
+狂笑	狂笑	ROFL	爆笑	폭소	Hilarité	Lachflash	Carcajada
+害羞	害羞	Shy	照れ	수줍음	Timide	Schüchtern	Tímido
+微笑	微笑	Smile	微笑み	미소	Sourire	Lächeln	Sonrisa
+眨眼	眨眼	Wink	ウインク	윙크	Clin d’œil	Zwinkern	Guiño
+喜欢	喜歡	In love	うっとり	사랑	Amoureux	Verliebt	Amor
+花痴	花痴	Heart eyes	目がハート	하트 눈	Yeux cœur	Herzaugen	Flechazo
+飞吻	飛吻	Kiss	投げキス	손 키스	Bisou	Kuss	Beso
+酷	酷	Cool	クール	멋짐	Cool	Cool	Genial
+好吃	好吃	Yummy	おいしい	맛있다	Miam	Lecker	Delicioso
+庆祝	慶祝	Celebrate	お祝い	축하	Fête	Feiern	Fiesta
+思考	思考	Thinking	考え中	생각 중	Réflexion	Grübeln	Pensando
+拥抱	擁抱	Hug	ハグ	포옹	Câlin	Umarmung	Abrazo
+偷笑	偷笑	Giggle	くすくす	키득	Ricaner	Kichern	Risita
+嘘	噓	Shh	しーっ	쉿	Chut	Psst	Silencio
+可怜	可憐	Pleading	お願い	애원	Pitié	Bitte	Súplica
+大哭	大哭	Sobbing	大泣き	엉엉	Sanglots	Heulen	Sollozo
+难过	難過	Sad	悲しい	슬픔	Triste	Traurig	Triste
+倒脸	倒臉	Inverted	逆さま	거꾸로	À l’envers	Kopfüber	Al revés
+尴尬	尷尬	Awkward	苦笑い	민망	Gêné	Peinlich	Incómodo
+白眼	白眼	Eye roll	白目	눈 굴리기	Exaspéré	Genervt	Hartazgo
+脸红	臉紅	Blush	赤面	홍조	Rougir	Erröten	Sonrojo
+惊讶	驚訝	Surprise	びっくり	놀람	Surprise	Staunen	Sorpresa
+爆炸	爆炸	Mind blown	頭が爆発	충격	Explosion	Explosion	Explosión
+生气	生氣	Angry	怒り	화남	Colère	Wütend	Enfado
+惊恐	驚恐	Scared	恐怖	공포	Terreur	Schreck	Terror
+哈欠	呵欠	Yawn	あくび	하품	Bâillement	Gähnen	Bostezo
+睡觉	睡覺	Sleep	睡眠	잠	Sommeil	Schlafen	Sueño
+流口水	流口水	Drool	よだれ	군침	Baver	Sabbern	Babeo
+天使	天使	Angel	天使	천사	Ange	Engel	Ángel
+眼镜	眼鏡	Glasses	メガネ	안경	Lunettes	Brille	Gafas
+寒冷	寒冷	Cold	寒い	추위	Froid	Kalt	Frío
+炎热	炎熱	Hot	暑い	더위	Chaud	Heiß	Calor
+口罩	口罩	Mask	マスク	마스크	Masque	Maske	Mascarilla
+喷嚏	噴嚏	Sneeze	くしゃみ	재채기	Atchoum	Niesen	Estornudo
+小丑	小丑	Clown	ピエロ	광대	Clown	Clown	Payaso
+手势	手勢	Gestures	手振り	손짓	Gestes	Gesten	Gestos
+点赞	按讚	Like	いいね	좋아요	J’aime	Gefällt mir	Me gusta
+踩	倒讚	Dislike	よくない	싫어요	J’aime pas	Mag nicht	No me gusta
+没问题	沒問題	OK	オーケー	좋아	OK	OK	Vale
+胜利	勝利	Victory	勝利	승리	Victoire	Sieg	Victoria
+握手	握手	Handshake	握手	악수	Accord	Handschlag	Acuerdo
+鼓掌	鼓掌	Clap	拍手	박수	Bravo	Applaus	Aplauso
+感谢	感謝	Thanks	感謝	감사	Merci	Danke	Gracias
+加油	加油	Go for it	頑張れ	힘내	Courage	Los geht’s	Ánimo
+挥手	揮手	Wave	手を振る	손 흔들기	Salut	Winken	Saludo
+举手	舉手	Hands up	万歳	만세	Hourra	Hurra	Viva
+好运	好運	Good luck	幸運	행운	Chance	Viel Glück	Suerte
+拳头	拳頭	Fist	拳	주먹	Poing	Faust	Puño
+碰拳	碰拳	Fist bump	拳タッチ	주먹 인사	Check	Faustgruß	Choque
+爱你	愛你	Love you	愛してる	사랑해	Je t’aime	Lieb dich	Te quiero
+写字	寫字	Write	書く	쓰기	Écrire	Schreiben	Escribir
+眼睛	眼睛	Eyes	目	눈	Yeux	Augen	Ojos
+向右	向右	Right	右	오른쪽	Droite	Rechts	Derecha
+向左	向左	Left	左	왼쪽	Gauche	Links	Izquierda
+向上	向上	Up	上	위	Haut	Oben	Arriba
+向下	向下	Down	下	아래	Bas	Unten	Abajo
+爱心	愛心	Hearts	ハート	하트	Cœurs	Herzen	Corazones
+红心	紅心	Red heart	赤いハート	빨간 하트	Cœur rouge	Rotes Herz	Corazón rojo
+橙心	橙心	Orange heart	橙のハート	주황 하트	Cœur orange	Herz orange	Corazón naranja
+黄心	黃心	Yellow heart	黄のハート	노란 하트	Cœur jaune	Gelbes Herz	Corazón amarillo
+绿心	綠心	Green heart	緑のハート	초록 하트	Cœur vert	Grünes Herz	Corazón verde
+蓝心	藍心	Blue heart	青いハート	파란 하트	Cœur bleu	Blaues Herz	Corazón azul
+紫心	紫心	Purple heart	紫のハート	보라 하트	Cœur violet	Lila Herz	Corazón morado
+黑心	黑心	Black heart	黒いハート	검은 하트	Cœur noir	Schwarzes Herz	Corazón negro
+白心	白心	White heart	白いハート	흰 하트	Cœur blanc	Weißes Herz	Corazón blanco
+棕心	棕心	Brown heart	茶のハート	갈색 하트	Cœur brun	Braunes Herz	Corazón marrón
+心碎	心碎	Heartbreak	失恋	실연	Cœur brisé	Herzbruch	Desamor
+两颗心	兩顆心	Two hearts	ハート二つ	하트 두 개	Deux cœurs	Zwei Herzen	Dos corazones
+旋转心	旋轉心	Orbiting	回るハート	도는 하트	Cœurs liés	Herzpaar	En órbita
+心跳	心跳	Heartbeat	鼓動	두근두근	Battement	Herzschlag	Latido
+心动	心動	Flutter	ときめき	설렘	Émoi	Kribbeln	Emoción
+闪亮心	閃亮心	Sparkling	輝くハート	반짝 하트	Étincelant	Funkeln	Brillante
+中箭	中箭	Cupid	恋の矢	사랑의 화살	Cupidon	Amor	Cupido
+情书	情書	Love letter	恋文	연애편지	Mot doux	Liebesbrief	Carta de amor
+鲜花	鮮花	Flowers	花束	꽃다발	Bouquet	Blumen	Flores
+玫瑰	玫瑰	Rose	バラ	장미	Rose	Rose	Rosa
+唇印	唇印	Kiss mark	キスマーク	입술 자국	Baiser	Kussmund	Beso
+自然	自然	Nature	自然	자연	Nature	Natur	Naturaleza
+猫咪	貓咪	Cat	猫	고양이	Chat	Katze	Gato
+小狗	小狗	Dog	犬	강아지	Chien	Hund	Perro
+兔子	兔子	Rabbit	ウサギ	토끼	Lapin	Hase	Conejo
+熊猫	貓熊	Panda	パンダ	판다	Panda	Panda	Panda
+小熊	小熊	Bear	クマ	곰	Ours	Bär	Oso
+狐狸	狐狸	Fox	キツネ	여우	Renard	Fuchs	Zorro
+老虎	老虎	Tiger	トラ	호랑이	Tigre	Tiger	Tigre
+狮子	獅子	Lion	ライオン	사자	Lion	Löwe	León
+猴子	猴子	Monkey	サル	원숭이	Singe	Affe	Mono
+小猪	小豬	Pig	ブタ	돼지	Cochon	Schwein	Cerdo
+小鸡	小雞	Chick	ひよこ	병아리	Poussin	Küken	Pollito
+企鹅	企鵝	Penguin	ペンギン	펭귄	Manchot	Pinguin	Pingüino
+小鸟	小鳥	Bird	小鳥	새	Oiseau	Vogel	Pájaro
+马	馬	Horse	馬	말	Cheval	Pferd	Caballo
+奶牛	乳牛	Cow	牛	젖소	Vache	Kuh	Vaca
+蜜蜂	蜜蜂	Bee	ハチ	꿀벌	Abeille	Biene	Abeja
+蝴蝶	蝴蝶	Butterfly	チョウ	나비	Papillon	Falter	Mariposa
+海豚	海豚	Dolphin	イルカ	돌고래	Dauphin	Delfin	Delfín
+鲸鱼	鯨魚	Whale	クジラ	고래	Baleine	Wal	Ballena
+太阳	太陽	Sun	太陽	해	Soleil	Sonne	Sol
+月亮	月亮	Moon	月	달	Lune	Mond	Luna
+星星	星星	Star	星	별	Étoile	Stern	Estrella
+彩虹	彩虹	Rainbow	虹	무지개	Arc-en-ciel	Regenbogen	Arcoíris
+多云	多雲	Cloudy	曇り	흐림	Nuageux	Bewölkt	Nublado
+下雨	下雨	Rain	雨	비	Pluie	Regen	Lluvia
+雪花	雪花	Snowflake	雪の結晶	눈송이	Flocon	Flocke	Copo
+闪电	閃電	Lightning	稲妻	번개	Éclair	Blitz	Rayo
+火焰	火焰	Fire	炎	불꽃	Flamme	Feuer	Fuego
+海浪	海浪	Wave	波	파도	Vague	Welle	Ola
+发芽	發芽	Sprout	新芽	새싹	Pousse	Keimling	Brote
+绿叶	綠葉	Leaves	若葉	잎	Feuilles	Blätter	Hojas
+幸运	幸運	Luck	幸運	행운	Chance	Glück	Suerte
+仙人掌	仙人掌	Cactus	サボテン	선인장	Cactus	Kaktus	Cactus
+树木	樹木	Tree	木	나무	Arbre	Baum	Árbol
+枫叶	楓葉	Maple leaf	紅葉	단풍잎	Érable	Ahorn	Arce
+樱花	櫻花	Blossom	桜	벚꽃	Cerisier	Kirschblüte	Cerezo
+向日葵	向日葵	Sunflower	ひまわり	해바라기	Tournesol	Sonnenblume	Girasol
+郁金香	鬱金香	Tulip	チューリップ	튤립	Tulipe	Tulpe	Tulipán
+地球	地球	Earth	地球	지구	Terre	Erde	Tierra
+美食	美食	Food	食べ物	음식	Cuisine	Essen	Comida
+苹果	蘋果	Apple	リンゴ	사과	Pomme	Apfel	Manzana
+橙子	柳橙	Orange	オレンジ	오렌지	Orange	Orange	Naranja
+柠檬	檸檬	Lemon	レモン	레몬	Citron	Zitrone	Limón
+西瓜	西瓜	Watermelon	スイカ	수박	Pastèque	Melone	Sandía
+香蕉	香蕉	Banana	バナナ	바나나	Banane	Banane	Plátano
+葡萄	葡萄	Grapes	ブドウ	포도	Raisin	Trauben	Uvas
+草莓	草莓	Strawberry	いちご	딸기	Fraise	Erdbeere	Fresa
+樱桃	櫻桃	Cherries	さくらんぼ	체리	Cerises	Kirschen	Cerezas
+桃子	桃子	Peach	桃	복숭아	Pêche	Pfirsich	Melocotón
+牛油果	酪梨	Avocado	アボカド	아보카도	Avocat	Avocado	Aguacate
+披萨	披薩	Pizza	ピザ	피자	Pizza	Pizza	Pizza
+汉堡	漢堡	Burger	ハンバーガー	햄버거	Burger	Burger	Hamburguesa
+薯条	薯條	Fries	ポテト	감자튀김	Frites	Pommes	Patatas
+鸡腿	雞腿	Drumstick	鶏もも	닭다리	Pilon	Keule	Muslo
+面条	麵條	Noodles	麺	국수	Nouilles	Nudeln	Fideos
+米饭	米飯	Rice	ご飯	밥	Riz	Reis	Arroz
+寿司	壽司	Sushi	寿司	초밥	Sushi	Sushi	Sushi
+饺子	餃子	Dumpling	餃子	만두	Ravioli	Teigtasche	Empanadilla
+面包	麵包	Bread	パン	빵	Pain	Brot	Pan
+鸡蛋	雞蛋	Egg	卵	달걀	Œuf	Ei	Huevo
+生日蛋糕	生日蛋糕	Birthday	誕生日	생일 케이크	Anniv.	Geburtstag	Cumpleaños
+蛋糕	蛋糕	Cake	ケーキ	케이크	Gâteau	Kuchen	Pastel
+棒棒糖	棒棒糖	Lollipop	棒付き飴	막대 사탕	Sucette	Lutscher	Piruleta
+巧克力	巧克力	Chocolate	チョコ	초콜릿	Chocolat	Schokolade	Chocolate
+冰淇淋	冰淇淋	Ice cream	アイス	아이스크림	Glace	Eis	Helado
+咖啡	咖啡	Coffee	コーヒー	커피	Café	Kaffee	Café
+茶	茶	Tea	お茶	차	Thé	Tee	Té
+奶茶	奶茶	Milk tea	ミルクティー	밀크티	Thé au lait	Milchtee	Té con leche
+干杯	乾杯	Cheers	乾杯	건배	Santé	Prost	Salud
+活动	活動	Activities	活動	활동	Loisirs	Aktivitäten	Actividades
+彩带	彩帶	Confetti	紙吹雪	색종이	Confettis	Konfetti	Confeti
+礼物	禮物	Gift	贈り物	선물	Cadeau	Geschenk	Regalo
+气球	氣球	Balloon	風船	풍선	Ballon	Ballon	Globo
+烟花	煙火	Fireworks	花火	불꽃놀이	Feu d’artifice	Feuerwerk	Cohetes
+红包	紅包	Red packet	お年玉	홍바오	Hongbao	Hongbao	Sobre rojo
+圣诞树	聖誕樹	Xmas tree	ツリー	성탄 트리	Sapin	Tannenbaum	Navidad
+南瓜	南瓜	Pumpkin	カボチャ	호박	Citrouille	Kürbis	Calabaza
+奖杯	獎盃	Trophy	トロフィー	트로피	Trophée	Pokal	Trofeo
+金牌	金牌	Gold medal	金メダル	금메달	Or	Gold	Oro
+足球	足球	Soccer	サッカー	축구	Foot	Fußball	Fútbol
+篮球	籃球	Basketball	バスケ	농구	Basket	Basketball	Baloncesto
+网球	網球	Tennis	テニス	테니스	Tennis	Tennis	Tenis
+羽毛球	羽球	Badminton	バドミントン	배드민턴	Badminton	Badminton	Bádminton
+骑车	騎車	Cycling	自転車	자전거	Vélo	Radfahren	Ciclismo
+跑步	跑步	Running	走る	달리기	Course	Laufen	Correr
+游戏	遊戲	Games	ゲーム	게임	Jeux	Spiele	Juegos
+骰子	骰子	Dice	サイコロ	주사위	Dé	Würfel	Dado
+目标	目標	Target	的	목표	Cible	Ziel	Diana
+绘画	繪畫	Painting	絵画	그림	Peinture	Malen	Pintura
+音符	音符	Note	音符	음표	Note	Note	Nota
+话筒	麥克風	Mic	マイク	마이크	Micro	Mikro	Micro
+吉他	吉他	Guitar	ギター	기타	Guitare	Gitarre	Guitarra
+耳机	耳機	Headphones	ヘッドホン	헤드폰	Casque	Kopfhörer	Auriculares
+电影	電影	Movie	映画	영화	Film	Film	Cine
+家	家	Home	家	집	Maison	Haus	Casa
+汽车	汽車	Car	車	자동차	Voiture	Auto	Coche
+高铁	高鐵	Fast train	新幹線	고속 열차	TGV	Schnellzug	Tren rápido
+飞机	飛機	Plane	飛行機	비행기	Avion	Flugzeug	Avión
+火箭	火箭	Rocket	ロケット	로켓	Fusée	Rakete	Cohete
+物件	物件	Objects	物	사물	Objets	Objekte	Objetos
+电脑	電腦	Computer	パソコン	컴퓨터	Ordinateur	Computer	Ordenador
+手机	手機	Mobile	スマホ	휴대폰	Portable	Handy	Móvil
+相机	相機	Camera	カメラ	카메라	Appareil	Kamera	Cámara
+电池	電池	Battery	電池	배터리	Batterie	Akku	Batería
+显示器	螢幕	Monitor	モニター	모니터	Écran	Monitor	Monitor
+键盘	鍵盤	Keyboard	キーボード	키보드	Clavier	Tastatur	Teclado
+鼠标	滑鼠	Mouse	マウス	마우스	Souris	Maus	Ratón
+工具	工具	Tools	ツール	도구	Outils	Tools	Tools
+虫子	蟲子	Bug	虫	벌레	Insecte	Käfer	Bicho
+文件夹	資料夾	Folder	フォルダー	폴더	Dossier	Ordner	Carpeta
+文档	文件	Document	文書	문서	Document	Dokument	Documento
+书籍	書籍	Books	本	책	Livres	Bücher	Libros
+笔记	筆記	Notes	メモ	메모	Notes	Notizen	Notas
+铅笔	鉛筆	Pencil	鉛筆	연필	Crayon	Stift	Lápiz
+链接	連結	Link	リンク	링크	Lien	Link	Enlace
+附件	附件	Paperclip	添付	첨부	Annexe	Anhang	Adjunto
+闹钟	鬧鐘	Alarm	目覚まし	알람	Réveil	Wecker	Alarma
+沙漏	沙漏	Hourglass	砂時計	모래시계	Sablier	Sanduhr	Reloj de arena
+电话	電話	Phone	電話	전화	Téléphone	Telefon	Teléfono
+邮件	郵件	Email	メール	이메일	E-mail	E-Mail	Correo
+铃铛	鈴鐺	Bell	ベル	종	Cloche	Glocke	Campana
+灵感	靈感	Idea	ひらめき	영감	Idée	Idee	Idea
+搜索	搜尋	Search	検索	검색	Rechercher	Suchen	Buscar
+锁定	鎖定	Lock	ロック	잠금	Verrouiller	Sperren	Bloquear
+符号	符號	Symbols	記号	기호	Symboles	Symbole	Símbolos
+错误	錯誤	Error	エラー	오류	Erreur	Fehler	Error
+警告	警告	Warning	警告	경고	Alerte	Warnung	Aviso
+感叹号	驚嘆號	Exclamation	感嘆符	느낌표	Exclamation	Ausruf	Exclamación
+问号	問號	Question	疑問符	물음표	Question	Frage	Pregunta
+圆圈	圓圈	Circle	丸	원	Cercle	Kreis	Círculo
+禁止	禁止	No entry	進入禁止	금지	Interdit	Verbot	Prohibido
+满分	滿分	Perfect	満点	만점	Parfait	Perfekt	Perfecto
+闪亮	閃亮	Sparkles	キラキラ	반짝임	Éclat	Glanz	Brillo
+消息	訊息	Message	メッセージ	메시지	Message	Nachricht	Mensaje
+红色	紅色	Red	赤	빨강	Rouge	Rot	Rojo
+橙色	橙色	Orange	オレンジ	주황	Orange	Orange	Naranja
+黄色	黃色	Yellow	黄色	노랑	Jaune	Gelb	Amarillo
+绿色	綠色	Green	緑	초록	Vert	Grün	Verde
+蓝色	藍色	Blue	青	파랑	Bleu	Blau	Azul
+紫色	紫色	Purple	紫	보라	Violet	Lila	Morado
+黑色	黑色	Black	黒	검정	Noir	Schwarz	Negro
+白色	白色	White	白	하양	Blanc	Weiß	Blanco
+三角	三角	Triangle	三角	삼각형	Triangle	Dreieck	Triángulo
+播放	播放	Play	再生	재생	Lecture	Abspielen	Reproducir
+停止	停止	Stop	停止	정지	Arrêter	Stopp	Parar
+加号	加號	Plus	プラス	더하기	Plus	Plus	Más
+减号	減號	Minus	マイナス	빼기	Moins	Minus	Menos

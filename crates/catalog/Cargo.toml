@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[dependencies]
+rtools-i18n = { path = "../i18n" }
+
 [target.'cfg(windows)'.dependencies]
 png = "0.18"
 winreg = "0.55"

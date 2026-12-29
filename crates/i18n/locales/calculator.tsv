@@ -1,0 +1,19 @@
+算式不能超过 2048 字节	算式不能超過 2048 位元組	Expression exceeds 2048 bytes	数式は 2048 バイト以内にしてください	수식은 2048바이트 이하여야 합니다	Expression limitée à 2048 octets	Ausdruck auf 2048 Byte begrenzt	La expresión supera los 2048 bytes
+请输入算式	請輸入算式	Enter an expression	数式を入力してください	수식을 입력하세요	Saisissez une expression	Ausdruck eingeben	Introduce una expresión
+算式包含不支持的字符	算式含有不支援的字元	Unsupported character in expression	数式に未対応の文字があります	지원하지 않는 문자가 있습니다	Caractère non pris en charge	Nicht unterstütztes Zeichen im Ausdruck	Carácter no admitido en la expresión
+算式结尾有多余的内容	算式結尾有多餘的內容	Unexpected text after expression	数式の末尾に余分な文字があります	수식 끝에 불필요한 문자가 있습니다	Texte inattendu après l’expression	Unerwarteter Text nach dem Ausdruck	Texto inesperado al final de la expresión
+结果超出范围或函数参数无效	結果超出範圍或函數引數無效	Result out of range or invalid argument	結果が範囲外か引数が無効です	결과가 범위를 벗어났거나 인수가 잘못되었습니다	Résultat hors limites ou argument incorrect	Ergebnis außerhalb des Bereichs oder ungültiges Argument	Resultado fuera de rango o argumento no válido
+算式嵌套过深	算式巢狀層級過深	Expression nested too deeply	数式の入れ子が深すぎます	수식 중첩이 너무 깊습니다	Trop de niveaux d’imbrication	Ausdruck zu tief verschachtelt	Demasiados niveles de anidamiento
+算式缺少参数	算式缺少引數	Missing argument	引数が足りません	인수가 누락되었습니다	Argument manquant	Argument fehlt	Falta un argumento
+函数后需要括号	函數後需要括號	Functions require parentheses	関数には括弧が必要です	함수 뒤에 괄호가 필요합니다	Parenthèses requises après la fonction	Funktionen erfordern Klammern	La función requiere paréntesis
+请输入数字、函数或括号	請輸入數字、函數或括號	Enter a number, function or parenthesis	数値、関数または括弧を入力してください	숫자, 함수 또는 괄호를 입력하세요	Saisissez un nombre, une fonction ou une parenthèse	Zahl, Funktion oder Klammer eingeben	Introduce un número, una función o un paréntesis
+阶乘只接受 0 到 170 的整数	階乘只接受 0 到 170 的整數	Factorial requires an integer from 0 to 170	階乗には 0～170 の整数を指定してください	팩토리얼은 0~170의 정수만 지원합니다	La factorielle exige un entier de 0 à 170	Fakultät nur für ganze Zahlen von 0 bis 170	El factorial requiere un entero entre 0 y 170
+除数不能为零	除數不能為零	Cannot divide by zero	ゼロでは割れません	0으로 나눌 수 없습니다	Division par zéro impossible	Division durch null nicht möglich	No se puede dividir por cero
+无法识别的运算符	無法辨識的運算子	Unknown operator	不明な演算子です	알 수 없는 연산자입니다	Opérateur inconnu	Unbekannter Operator	Operador desconocido
+缺少右括号	缺少右括號	Missing closing parenthesis	閉じ括弧がありません	닫는 괄호가 없습니다	Parenthèse fermante manquante	Schließende Klammer fehlt	Falta el paréntesis de cierre
+数字格式错误	數字格式錯誤	Invalid number format	数値の形式が正しくありません	잘못된 숫자 형식입니다	Format numérique incorrect	Ungültiges Zahlenformat	Formato numérico no válido
+不支持该函数	不支援此函數	Unsupported function	未対応の関数です	지원하지 않는 함수입니다	Fonction non prise en charge	Nicht unterstützte Funktion	Función no admitida
+请输入有效数字，如 12345.67、三百零五或壹元零伍分	請輸入有效數字，如 12345.67、三百零五或壹元零伍分	Enter a number, e.g. 12345.67, 三百零五 or 壹元零伍分	12345.67、三百零五、壹元零伍分などの数値を入力してください	12345.67, 三百零五, 壹元零伍分 등 유효한 숫자를 입력하세요	Saisissez un nombre, par ex. 12345.67, 三百零五 ou 壹元零伍分	Zahl eingeben, z. B. 12345.67, 三百零五 oder 壹元零伍分	Introduce un número como 12345.67, 三百零五 o 壹元零伍分
+整数和小数部分各自最多支持 16 位	整數與小數部分各最多 16 位	Up to 16 digits on each side of the decimal point	整数部と小数部はそれぞれ 16 桁以内です	정수부와 소수부는 각각 최대 16자리입니다	16 chiffres maximum de chaque côté du point décimal	Höchstens 16 Stellen vor und nach dem Dezimalpunkt	Máximo 16 dígitos a cada lado del punto decimal
+千位分隔符位置有误	千位分隔符號位置有誤	Misplaced thousands separator	桁区切りの位置が正しくありません	천 단위 구분 기호의 위치가 잘못되었습니다	Séparateur de milliers mal placé	Tausendertrennzeichen falsch platziert	Separador de miles mal ubicado
+金额精确到分，请先处理分以下的小数	金額精確到分，請先處理分以下的小數	Use at most two decimal places for currency	金額は小数点以下 2 桁以内にしてください	금액은 소수점 둘째 자리까지만 입력하세요	Limitez le montant à deux décimales	Betrag mit höchstens zwei Nachkommastellen eingeben	Usa como máximo dos decimales para el importe

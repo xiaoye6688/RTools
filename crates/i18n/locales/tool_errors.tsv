@@ -1,0 +1,21 @@
+请输入 1602 至 9998 年之间的时间	請輸入 1602 至 9998 年之間的時間	Enter a date between the years 1602 and 9998	1602 年から 9998 年までの日時を入力してください	1602년부터 9998년 사이의 날짜를 입력하세요	Saisissez une date entre les années 1602 et 9998	Datum zwischen den Jahren 1602 und 9998 eingeben	Introduce una fecha entre los años 1602 y 9998
+请输入日期时间，如 2026-12-28 12:00:00 或带时区的 ISO 8601 日期	請輸入日期時間，如 2026-12-28 12:00:00 或含時區的 ISO 8601 日期	Enter a date and time such as 2026-12-28 12:00:00 or an ISO 8601 date with a time zone	2026-12-28 12:00:00 などの日時、またはタイムゾーン付きの ISO 8601 日時を入力してください	2026-12-28 12:00:00 형식 또는 시간대가 포함된 ISO 8601 형식으로 날짜와 시간을 입력하세요	Saisissez une date et une heure comme 2026-12-28 12:00:00 ou une date ISO 8601 avec fuseau horaire	Datum und Uhrzeit wie 2026-12-28 12:00:00 oder ISO-8601-Datum mit Zeitzone eingeben	Introduce una fecha y hora como 2026-12-28 12:00:00 o una fecha ISO 8601 con zona horaria
+本地时间不存在或有歧义，请补充时区偏移量	本地時間不存在或有歧義，請補上時區偏移量	This local time is missing or ambiguous. Include the UTC offset.	この現地時刻は存在しないか曖昧です。UTC からの時差を指定してください	현지 시간이 존재하지 않거나 모호합니다. UTC 오프셋을 입력하세요	Cette heure locale est inexistante ou ambiguë. Ajoutez le décalage UTC.	Diese Ortszeit ist ungültig oder mehrdeutig. UTC-Versatz angeben.	La hora local no existe o es ambigua. Indica el desfase con respecto a UTC.
+星期一	星期一	Monday	月曜日	월요일	lundi	Montag	lunes
+星期二	星期二	Tuesday	火曜日	화요일	mardi	Dienstag	martes
+星期三	星期三	Wednesday	水曜日	수요일	mercredi	Mittwoch	miércoles
+星期四	星期四	Thursday	木曜日	목요일	jeudi	Donnerstag	jueves
+星期五	星期五	Friday	金曜日	금요일	vendredi	Freitag	viernes
+星期六	星期六	Saturday	土曜日	토요일	samedi	Samstag	sábado
+星期日	星期日	Sunday	日曜日	일요일	dimanche	Sonntag	domingo
+日期超出可表示范围	日期超出可表示範圍	Date out of range	日付が範囲外です	날짜가 범위를 벗어났습니다	Date hors limites	Datum außerhalb des gültigen Bereichs	Fecha fuera de rango
+请输入非负整数作为日期偏移量	請輸入非負整數作為日期偏移量	Use a nonnegative integer for the date offset	日付の移動量には 0 以上の整数を入力してください	날짜 오프셋은 0 이상의 정수로 입력하세요	Saisissez un entier positif ou nul pour le décalage de date	Für die Datumsverschiebung eine nicht negative ganze Zahl eingeben	Indica un entero no negativo para el desplazamiento de fecha
+请指定年、月、周、天、小时或分钟	請指定年、月、週、天、小時或分鐘	Specify years, months, weeks, days, hours or minutes	年、月、週、日、時間、分のいずれかを指定してください	년, 월, 주, 일, 시간 또는 분을 지정하세요	Précisez les années, mois, semaines, jours, heures ou minutes	Jahre, Monate, Wochen, Tage, Stunden oder Minuten angeben	Especifica años, meses, semanas, días, horas o minutos
+时间输入过长	時間輸入過長	Time input is too long	日時の入力が長すぎます	입력한 시간이 너무 깁니다	La saisie de l’heure est trop longue	Zeiteingabe zu lang	La hora introducida es demasiado larga
+时间戳须为整数	時間戳記須為整數	Timestamp must be an integer	タイムスタンプは整数で入力してください	타임스탬프는 정수여야 합니다	L’horodatage doit être un entier	Zeitstempel muss eine ganze Zahl sein	La marca de tiempo debe ser un entero
+时间戳超出范围	時間戳記超出範圍	Timestamp out of range	タイムスタンプが範囲外です	타임스탬프가 범위를 벗어났습니다	Horodatage hors limites	Zeitstempel außerhalb des gültigen Bereichs	Marca de tiempo fuera de rango
+无效时间模式	無效的時間模式	Invalid time mode	無効な時刻モードです	잘못된 시간 모드입니다	Mode horaire incorrect	Ungültiger Zeitmodus	Modo de hora no válido
+无效时区，请输入 Asia/Shanghai、Europe/London 等时区名	時區無效，請輸入 Asia/Shanghai、Europe/London 等時區名稱	Invalid time zone. Enter a name such as Asia/Shanghai or Europe/London.	無効なタイムゾーンです。Asia/Shanghai や Europe/London などを入力してください	잘못된 시간대입니다. Asia/Shanghai 또는 Europe/London 같은 이름을 입력하세요	Fuseau horaire incorrect. Saisissez par exemple Asia/Shanghai ou Europe/London.	Ungültige Zeitzone. Einen Namen wie Asia/Shanghai oder Europe/London eingeben.	Zona horaria no válida. Introduce un nombre como Asia/Shanghai o Europe/London.
+这两个单位的类型不同，无法换算	這兩個單位的類型不同，無法換算	These units measure different quantities and cannot be converted	単位の種類が異なるため換算できません	단위 유형이 달라 변환할 수 없습니다	Ces unités ne mesurent pas la même grandeur et ne sont pas convertibles	Diese Einheiten sind nicht ineinander umrechenbar	No se puede convertir entre unidades de distintas magnitudes
+温度不能低于绝对零度	溫度不可低於絕對零度	Temperature cannot be below absolute zero	絶対零度より低い温度は指定できません	온도는 절대 영도보다 낮을 수 없습니다	La température ne peut pas être inférieure au zéro absolu	Temperatur darf nicht unter dem absoluten Nullpunkt liegen	La temperatura no puede ser inferior al cero absoluto
+换算结果超出数值范围	換算結果超出數值範圍	Conversion result out of range	換算結果が数値の範囲外です	변환 결과가 숫자 범위를 벗어났습니다	Résultat de conversion hors limites	Umrechnungsergebnis außerhalb des Zahlenbereichs	Resultado de la conversión fuera de rango

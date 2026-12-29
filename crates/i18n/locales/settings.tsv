@@ -1,0 +1,29 @@
+界面语言	介面語言	Language	表示言語	표시 언어	Langue	Sprache	Idioma
+跟随系统	跟隨系統	System default	システムに合わせる	시스템 설정 사용	Selon le système	Systemstandard	Usar la del sistema
+浅色	淺色	Light	ライト	라이트	Clair	Hell	Claro
+深色	深色	Dark	ダーク	다크	Sombre	Dunkel	Oscuro
+外观	外觀	Appearance	外観	화면 모드	Apparence	Darstellung	Apariencia
+双击 Option 唤起  ·  需要输入监控权限	按兩下 Option 開啟  ·  需要輸入監控權限	Press Option twice · Requires Input Monitoring	Option を 2 回押して起動 · 入力監視の許可が必要	Option 두 번 누르기 · 입력 모니터링 권한 필요	Deux pressions sur Option · Surveillance de l’entrée requise	Zweimal Option drücken · Eingabeüberwachung erforderlich	Pulsar Opción dos veces · Requiere monitorización de entrada
+双击 Alt 唤起	按兩下 Alt 開啟	Press Alt twice to open	Alt を 2 回押して起動	Alt 두 번 눌러 열기	Ouvrir avec deux pressions sur Alt	Mit zweimal Alt öffnen	Abrir pulsando Alt dos veces
+始终可用 Option + 空格	隨時可用 Option + 空白鍵	Option + Space always works	Option + スペースは常に使えます	Option + 스페이스는 항상 사용 가능	Option + Espace reste disponible	Option + Leertaste bleibt verfügbar	Opción + Espacio siempre está disponible
+关闭后使用 Ctrl + 空格	關閉後請用 Ctrl + 空白鍵	When off, use Ctrl + Space	オフの場合は Ctrl + スペース	끄면 Ctrl + 스페이스 사용	Si désactivé, utilisez Ctrl + Espace	Wenn aus, Strg + Leertaste verwenden	Si se desactiva, usa Ctrl + Espacio
+开机启动	登入時啟動	Launch at login	ログイン時に起動	로그인 시 실행	Ouvrir à la connexion	Bei Anmeldung starten	Abrir al iniciar sesión
+登录后在托盘运行	登入後在系統匣執行	Run in the background after login	ログイン後にバックグラウンドで実行	로그인 후 백그라운드에서 실행	Exécuter en arrière-plan après la connexion	Nach der Anmeldung im Hintergrund ausführen	Ejecutar en segundo plano al iniciar sesión
+仅索引桌面、文档和下载目录的文件名与属性	僅索引桌面、文件和下載資料夾的檔名與屬性	Index only file names and properties in Desktop, Documents and Downloads	デスクトップ、書類、ダウンロード内のファイル名と属性のみを索引に追加	바탕 화면, 문서, 다운로드 폴더의 파일 이름과 속성만 색인	Indexer uniquement les noms et attributs dans Bureau, Documents et Téléchargements	Nur Namen und Attribute in Desktop, Dokumente und Downloads indizieren	Indexar solo nombres y atributos en Escritorio, Documentos y Descargas
+在当前 Windows 账户下加密保存，关闭后停止记录	以目前的 Windows 帳戶加密儲存，關閉後停止記錄	Encrypted for this Windows account. Turn off to stop recording.	現在の Windows アカウントで暗号化して保存。オフにすると記録を停止	현재 Windows 계정으로 암호화해 저장하며 끄면 기록 중지	Chiffré pour ce compte Windows. Désactivez pour arrêter l’enregistrement.	Für dieses Windows-Konto verschlüsselt. Ausschalten beendet die Aufzeichnung.	Cifrado para esta cuenta de Windows. Desactívalo para dejar de registrar.
+只在内存中保留，关闭后停止记录	僅保留於記憶體，關閉後停止記錄	Kept in memory only. Turn off to stop recording.	メモリ内にのみ保持。オフにすると記録を停止	메모리에만 보관하며 끄면 기록 중지	En mémoire uniquement. Désactivez pour arrêter l’enregistrement.	Nur im Speicher. Ausschalten beendet die Aufzeichnung.	Solo en memoria. Desactívalo para dejar de registrar.
+已索引 {} 项{}	已索引 {} 項{}	Indexed {} items{}	{} 件を登録済み{}	{}개 색인됨{}	{} éléments indexés{}	{} Einträge indiziert{}	{} elementos indexados{}
+ · 更新中	 · 更新中	 · Updating	 · 更新中	 · 업데이트 중	 · Mise à jour	 · Wird aktualisiert	 · Actualizando
+ · 达到上限	 · 已達上限	 · Limit reached	 · 上限に到達	 · 한도 도달	 · Limite atteinte	 · Limit erreicht	 · Límite alcanzado
+未开启	未啟用	Indexing off	索引はオフ	색인 꺼짐	Indexation désactivée	Indexierung aus	Indexación desactivada
+{} 个应用  ·  {}	{} 個應用程式  ·  {}	{} apps  ·  {}	アプリ {} 件  ·  {}	앱 {}개  ·  {}	{} applications  ·  {}	{} Apps  ·  {}	{} aplicaciones  ·  {}
+扫描中…	掃描中…	Scanning…	スキャン中…	검색 중…	Analyse…	Suche läuft…	Buscando…
+刷新应用和文件	重新整理應用程式和檔案	Refresh apps and files	アプリとファイルを更新	앱 및 파일 새로 고침	Actualiser les apps et fichiers	Apps und Dateien aktualisieren	Actualizar apps y archivos
+数据目录	資料目錄	Data folder	データフォルダー	데이터 폴더	Dossier de données	Datenordner	Carpeta de datos
+退出程序	結束程式	Quit RTools	RTools を終了	RTools 종료	Quitter RTools	RTools beenden	Salir de RTools
+RTools · 快捷搜索	RTools · 快速搜尋	RTools · Quick search	RTools · クイック検索	RTools · 빠른 검색	RTools · Recherche rapide	RTools · Schnellsuche	RTools · Búsqueda rápida
+此工具暂不可用	此工具暫時無法使用	This tool is currently unavailable	このツールは現在利用できません	지금은 이 도구를 사용할 수 없습니다	Cet outil est indisponible	Dieses Werkzeug ist derzeit nicht verfügbar	Esta herramienta no está disponible
+托盘启动失败，{}	系統匣啟動失敗，{}	Could not start tray icon · {}	トレイアイコンを表示できません · {}	트레이 아이콘을 표시할 수 없습니다 · {}	Icône de notification indisponible · {}	Taskleistensymbol nicht verfügbar · {}	No se pudo iniciar el icono de la bandeja · {}
+后台任务未完成，请重试	背景工作未完成，請重試	Background task failed. Try again.	バックグラウンド処理に失敗しました。再試行してください	백그라운드 작업에 실패했습니다. 다시 시도하세요	La tâche a échoué. Réessayez.	Hintergrundaufgabe fehlgeschlagen. Erneut versuchen.	Error en la tarea en segundo plano. Vuelve a intentarlo.
+保存 RTools 设置和数据失败：{}	無法儲存 RTools 設定和資料：{}	Could not save RTools settings and data · {}	RTools の設定とデータを保存できません · {}	RTools 설정과 데이터를 저장할 수 없습니다 · {}	Échec de l’enregistrement des paramètres et données RTools · {}	RTools-Einstellungen und Daten nicht gespeichert · {}	No se pudieron guardar los ajustes y datos de RTools · {}
+数据超出容量上限，原文件已保留	資料超過容量上限，已保留原始檔	Size limit exceeded. The original file was kept.	容量を超えたため元のファイルを保持しました	용량 한도를 초과하여 원본 파일을 보존했습니다	Taille limite dépassée. Le fichier d’origine est conservé.	Größenlimit überschritten. Die Originaldatei bleibt erhalten.	Se superó el límite de tamaño. Se conservó el archivo original.

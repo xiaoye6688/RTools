@@ -6,6 +6,7 @@ publish = false
 license = "GPL-3.0-only"
 
 [dependencies]
+rtools-i18n = { path = "../i18n" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 
 [target.'cfg(windows)'.dependencies]

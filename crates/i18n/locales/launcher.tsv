@@ -1,0 +1,141 @@
+控制面板	控制台	Control Panel	コントロール パネル	제어판	Panneau de configuration	Systemsteuerung	Panel de control
+Windows 设置	Windows 設定	Windows Settings	Windows の設定	Windows 설정	Paramètres Windows	Windows-Einstellungen	Configuración de Windows
+此电脑	本機	This PC	PC	내 PC	Ce PC	Dieser PC	Este equipo
+文件资源管理器	檔案總管	File Explorer	エクスプローラー	파일 탐색기	Explorateur de fichiers	Explorer	Explorador de archivos
+命令提示符	命令提示字元	Command Prompt	コマンド プロンプト	명령 프롬프트	Invite de commandes	Eingabeaufforderung	Símbolo del sistema
+Windows 终端	Windows 終端機	Windows Terminal	Windows ターミナル	Windows 터미널	Terminal Windows	Windows-Terminal	Terminal de Windows
+注册表编辑器	登錄編輯程式	Registry Editor	レジストリ エディター	레지스트리 편집기	Éditeur du Registre	Registrierungs-Editor	Editor del Registro
+任务管理器	工作管理員	Task Manager	タスク マネージャー	작업 관리자	Gestionnaire des tâches	Task-Manager	Administrador de tareas
+计算机管理	電腦管理	Computer Management	コンピューターの管理	컴퓨터 관리	Gestion de l’ordinateur	Computerverwaltung	Administración de equipos
+设备管理器	裝置管理員	Device Manager	デバイス マネージャー	장치 관리자	Gestionnaire de périphériques	Geräte-Manager	Administrador de dispositivos
+磁盘管理	磁碟管理	Disk Management	ディスクの管理	디스크 관리	Gestion des disques	Datenträgerverwaltung	Administración de discos
+服务	服務	Services	サービス	서비스	Services	Dienste	Servicios
+事件查看器	事件檢視器	Event Viewer	イベント ビューアー	이벤트 뷰어	Observateur d’événements	Ereignisanzeige	Visor de eventos
+任务计划程序	工作排程器	Task Scheduler	タスク スケジューラ	작업 스케줄러	Planificateur de tâches	Aufgabenplanung	Programador de tareas
+资源监视器	資源監視器	Resource Monitor	リソース モニター	리소스 모니터	Moniteur de ressources	Ressourcenmonitor	Monitor de recursos
+性能监视器	效能監視器	Performance Monitor	パフォーマンス モニター	성능 모니터	Analyseur de performances	Leistungsüberwachung	Monitor de rendimiento
+系统属性	系統內容	System Properties	システムのプロパティ	시스템 속성	Propriétés système	Systemeigenschaften	Propiedades del sistema
+高级系统设置	進階系統設定	Advanced System Settings	システムの詳細設定	고급 시스템 설정	Paramètres système avancés	Erweiterte Systemeinstellungen	Configuración avanzada del sistema
+环境变量	環境變數	Environment Variables	環境変数	환경 변수	Variables d’environnement	Umgebungsvariablen	Variables de entorno
+程序和功能	程式和功能	Programs and Features	プログラムと機能	프로그램 및 기능	Programmes et fonctionnalités	Programme und Features	Programas y características
+Windows 功能	Windows 功能	Windows Features	Windows の機能	Windows 기능	Fonctionnalités Windows	Windows-Features	Características de Windows
+网络连接	網路連線	Network Connections	ネットワーク接続	네트워크 연결	Connexions réseau	Netzwerkverbindungen	Conexiones de red
+防火墙	防火牆	Firewall	ファイアウォール	방화벽	Pare-feu	Firewall	Firewall
+电源选项	電源選項	Power Options	電源オプション	전원 옵션	Options d’alimentation	Energieoptionen	Opciones de energía
+声音	音效	Sound	サウンド	소리	Son	Sound	Sonido
+显示设置	顯示設定	Display Settings	ディスプレイ設定	디스플레이 설정	Paramètres d’affichage	Anzeigeeinstellungen	Configuración de pantalla
+蓝牙和设备	藍牙與裝置	Bluetooth & devices	Bluetooth とデバイス	Bluetooth 및 장치	Bluetooth et appareils	Bluetooth und Geräte	Bluetooth y dispositivos
+打印机和扫描仪	印表機與掃描器	Printers & scanners	プリンターとスキャナー	프린터 및 스캐너	Imprimantes et scanners	Drucker und Scanner	Impresoras y escáneres
+日期和时间	日期與時間	Date & time	日付と時刻	날짜 및 시간	Date et heure	Datum und Uhrzeit	Fecha y hora
+语言和区域	語言與地區	Language & region	言語と地域	언어 및 지역	Langue et région	Sprache und Region	Idioma y región
+用户账户	使用者帳戶	User Accounts	ユーザー アカウント	사용자 계정	Comptes d’utilisateurs	Benutzerkonten	Cuentas de usuario
+已安装的应用	已安裝的應用程式	Installed apps	インストールされているアプリ	설치된 앱	Applications installées	Installierte Apps	Aplicaciones instaladas
+默认应用	預設應用程式	Default apps	既定のアプリ	기본 앱	Applications par défaut	Standard-Apps	Aplicaciones predeterminadas
+Windows 更新	Windows Update	Windows Update	Windows Update	Windows 업데이트	Windows Update	Windows Update	Windows Update
+Windows 安全中心	Windows 安全性	Windows Security	Windows セキュリティ	Windows 보안	Sécurité Windows	Windows-Sicherheit	Seguridad de Windows
+存储	儲存體	Storage	ストレージ	저장소	Stockage	Speicher	Almacenamiento
+疑难解答	疑難排解	Troubleshoot	トラブルシューティング	문제 해결	Résolution des problèmes	Problembehandlung	Solucionar problemas
+远程桌面设置	遠端桌面設定	Remote Desktop settings	リモート デスクトップの設定	원격 데스크톱 설정	Paramètres du Bureau à distance	Remotedesktopeinstellungen	Configuración de Escritorio remoto
+恢复	復原	Recovery	回復	복구	Récupération	Wiederherstellung	Recuperación
+记事本	記事本	Notepad	メモ帳	메모장	Bloc-notes	Editor	Bloc de notas
+系统配置	系統設定	System Configuration	システム構成	시스템 구성	Configuration du système	Systemkonfiguration	Configuración del sistema
+远程桌面连接	遠端桌面連線	Remote Desktop Connection	リモート デスクトップ接続	원격 데스크톱 연결	Connexion Bureau à distance	Remotedesktopverbindung	Conexión a Escritorio remoto
+截图工具	剪取工具	Snipping Tool	Snipping Tool	캡처 도구	Outil Capture d’écran	Snipping Tool	Recortes
+画图	小畫家	Paint	ペイント	그림판	Paint	Paint	Paint
+本地组策略编辑器	本機群組原則編輯器	Local Group Policy Editor	ローカル グループ ポリシー エディター	로컬 그룹 정책 편집기	Éditeur de stratégie de groupe locale	Editor für lokale Gruppenrichtlinien	Editor de directivas de grupo local
+访达	Finder	Finder	Finder	Finder	Finder	Finder	Finder
+系统设置	系統設定	System Settings	システム設定	시스템 설정	Réglages Système	Systemeinstellungen	Ajustes del Sistema
+终端	終端機	Terminal	ターミナル	터미널	Terminal	Terminal	Terminal
+活动监视器	活動監視器	Activity Monitor	アクティビティモニタ	활성 상태 보기	Moniteur d’activité	Aktivitätsanzeige	Monitor de Actividad
+磁盘工具	磁碟工具程式	Disk Utility	ディスクユーティリティ	디스크 유틸리티	Utilitaire de disque	Festplattendienstprogramm	Utilidad de Discos
+文本编辑	文字編輯	TextEdit	テキストエディット	텍스트 편집기	TextEdit	TextEdit	TextEdit
+截屏	截圖	Screenshot	スクリーンショット	스크린샷	Capture d’écran	Bildschirmfoto	Captura de Pantalla
+控制台	主控台	Console	コンソール	콘솔	Console	Konsole	Consola
+钥匙串访问	鑰匙圈存取	Keychain Access	キーチェーンアクセス	키체인 접근	Trousseaux d’accès	Schlüsselbundverwaltung	Acceso a Llaveros
+计算器	計算機	Calculator	電卓	계산기	Calculatrice	Rechner	Calculadora
+便签	便條	Notes	メモ	메모	Notes	Notizen	Notas
+待办事项	待辦事項	Tasks	タスク	할 일	Tâches	Aufgaben	Tareas
+二维码工具	QR Code 工具	QR codes	QR コード	QR 코드	Codes QR	QR-Codes	Códigos QR
+JSON 工具	JSON 工具	JSON tools	JSON ツール	JSON 도구	Outils JSON	JSON-Tools	JSON
+时间戳	時間戳記	Timestamps	タイムスタンプ	타임스탬프	Horodatage	Zeitstempel	Fecha Unix
+剪贴板历史	剪貼簿記錄	Clipboard history	クリップボード履歴	클립보드 기록	Presse-papiers	Zwischenablage	Portapapeles
+截图	截圖	Screenshot	スクリーンショット	화면 캡처	Capture	Screenshot	Captura
+系统信息	系統資訊	System info	システム情報	시스템 정보	Infos système	Systeminfo	Sistema
+图片转文字	圖片轉文字	Image to text	文字認識	문자 인식	Lecture OCR	Texterkennung	Texto de imagen
+常用文本	常用文字	Snippets	定型文	상용구	Extraits	Textbausteine	Fragmentos
+表情符号	表情符號	Emoji	絵文字	이모지	Émojis	Emojis	Emojis
+ZIP 压缩解压	ZIP 壓縮解壓	ZIP archives	ZIP 圧縮・展開	ZIP 압축·풀기	Archives ZIP	ZIP-Archive	Archivos ZIP
+专注计时	專注計時	Focus timer	集中タイマー	집중 타이머	Concentration	Fokus-Timer	Concentración
+插件中心	外掛中心	Plugin Center	プラグイン管理	플러그인 관리	Extensions	Plugin-Center	Complementos
+最近使用	最近使用	Recent	最近使った項目	최근 사용	Récents	Zuletzt	Recientes
+本地应用	本機應用程式	Apps	アプリ	앱	Applications	Apps	Aplicaciones
+系统工具	系統工具	System tools	システムツール	시스템 도구	Système	Systemtools	Sistema
+内置工具	內建工具	Built-in tools	内蔵ツール	내장 도구	Outils	Werkzeuge	Herramientas
+浏览器	瀏覽器	Browser	ブラウザー	브라우저	Navigateur	Browser	Navegador
+匹配结果	符合的結果	Suggested actions	候補の操作	추천 작업	Actions suggérées	Passende Aktionen	Acciones sugeridas
+文件或目录	檔案或資料夾	File or folder	ファイルまたはフォルダー	파일 또는 폴더	Fichier ou dossier	Datei oder Ordner	Archivo o carpeta
+翻译	翻譯	Translate	翻訳	번역	Traduire	Übersetzen	Traducir
+搜索插件市场	搜尋外掛市集	Find plugins	プラグインを探す	플러그인 검색	Chercher un module	Plugins suchen	Buscar plugins
+搜索我的插件	搜尋我的外掛	Find my plugins	マイプラグイン検索	내 플러그인 검색	Mes extensions	Meine Plugins	Mis complementos
+文件搜索	檔案搜尋	File search	ファイル検索	파일 검색	Fichiers	Dateisuche	Buscar archivos
+百度一下	百度搜尋	Search Baidu	Baidu で検索	Baidu 검색	Baidu	Baidu-Suche	Buscar en Baidu
+必应搜索	Bing 搜尋	Search Bing	Bing で検索	Bing 검색	Bing	Bing-Suche	Buscar en Bing
+工作台	工作區	Workspace	ワークスペース	작업 공간	Accueil	Arbeitsbereich	Inicio
+新版 {}	新版 {}	New {}	新バージョン {}	새 버전 {}	Version {}	Neu {}	Nueva {}
+版本  {}	版本  {}	Version  {}	バージョン  {}	버전  {}	Version  {}	Version  {}	Versión  {}
+⌥ 空格	⌥ 空白鍵	⌥ Space	⌥ スペース	⌥ 스페이스	⌥ Espace	⌥ Leertaste	⌥ Espacio
+双击 Alt	按兩下 Alt	Alt twice	Alt を 2 回	Alt 두 번	Alt × 2	Alt zweimal	Alt dos veces
+Ctrl + 空格	Ctrl + 空白鍵	Ctrl + Space	Ctrl + スペース	Ctrl + 스페이스	Ctrl + Espace	Strg + Leertaste	Ctrl + Espacio
+插件请求固定到首页	外掛要求釘選至首頁	Pin this plugin?	ピン留めしますか？	고정할까요?	Épingler ici ?	Plugin anheften?	¿Fijarlo?
+暂不	暫時不要	Later	後で	나중에	Plus tard	Später	Luego
+固定到搜索首页	釘選至搜尋首頁	Pin to search	検索に固定	검색에 고정	Épingler	Anheften	Fijar
+日常效率	日常效率	Productivity	日常の作業	생산성	Productivité	Produktivität	Productividad
+文本与剪贴板	文字與剪貼簿	Text & clipboard	テキストとクリップボード	텍스트 및 클립보드	Texte et presse-papiers	Text und Zwischenablage	Texto y portapapeles
+图像与文件	影像與檔案	Images & files	画像とファイル	이미지 및 파일	Images et fichiers	Bilder und Dateien	Imágenes y archivos
+开发与系统	開發與系統	Development & system	開発とシステム	개발 및 시스템	Développement et système	Entwicklung und System	Desarrollo y sistema
+固定到首页	釘選至首頁	Pin to Home	ホームに固定	홈에 고정	Épingler	Anheften	Fijar al inicio
+移到首位	移到第一位	Move to top	先頭に移動	맨 앞으로	Mettre en premier	An den Anfang	Al principio
+前移	往前移	Move up	前へ	앞으로	Monter	Nach vorn	Adelantar
+后移	往後移	Move down	後ろへ	뒤로	Descendre	Nach hinten	Atrasar
+整理固定项	整理釘選項目	Organize pins	ピン留めを整理	고정 항목 정리	Gérer les épingles	Pins verwalten	Ordenar fijados
+在访达中显示	在 Finder 中顯示	Show in Finder	Finder に表示	Finder에서 보기	Voir dans le Finder	Im Finder zeigen	Ver en Finder
+打开文件位置	開啟檔案位置	Show in folder	場所を開く	파일 위치 열기	Voir le dossier	Ordner öffnen	Abrir carpeta
+复制链接	複製連結	Copy link	リンクをコピー	링크 복사	Copier le lien	Link kopieren	Copiar enlace
+从最近使用中移除	從最近使用中移除	Remove from recent	履歴から削除	최근 목록에서 삭제	Retirer des récents	Aus „Zuletzt“ entfernen	Quitar de recientes
+共 {} 项	共 {} 項	Total: {}	合計 {} 件	총 {}개	Total : {}	Gesamt: {}	Total: {}
+首页只显示前 {} 项，原有固定项已保留	首頁只顯示前 {} 項，已保留所有釘選項目	Home shows the first {}. All pins are saved.	ホームには先頭 {} 件を表示。残りも保存されます。	홈에는 처음 {}개만 표시되며 모두 저장됩니다.	Accueil limité à {} éléments. Tous sont conservés.	Nur die ersten {} sind sichtbar. Alle bleiben erhalten.	Inicio muestra los primeros {}. Se guardan todos.
+拖动排序，或按 Shift + 方向键移动	拖曳排序，或按 Shift + 方向鍵移動	Drag or press Shift + arrows to reorder	ドラッグまたは Shift + 矢印で並べ替え	드래그 또는 Shift + 방향키로 이동	Glissez ou utilisez Maj + flèches	Ziehen oder Umschalt + Pfeiltasten	Arrastra o pulsa Mayús + flechas para ordenar
+暂无固定项，点击取消可恢复原来的列表	沒有釘選項目，按「取消」可還原清單	No pins. Select Cancel to restore the previous list.	ピン留めはありません。キャンセルすると元に戻ります。	고정 항목이 없습니다. 취소를 눌러 목록을 복원하세요.	Aucune épingle. Annulez pour restaurer la liste précédente.	Keine Pins. Mit „Abbrechen“ die alte Liste wiederherstellen.	Sin elementos fijados. Pulsa Cancelar para restaurar la lista.
+第 {} 项	第 {} 項	Item {}	{} 件目	{}번째	Élément {}	Eintrag {}	Elemento {}
+松开移到第 {} 位	放開移到第 {} 位	Release to move to position {}	離すと {} 番目に移動	놓으면 {}번째로 이동	Relâchez pour déplacer à la position {}	Loslassen für Position {}	Suelta para mover a la posición {}
+拖到目标位置松开，移出卡片可取消	拖到目標位置後放開，移出卡片可取消	Drop on a card to move, or outside to cancel	カードにドロップして移動、外で離すとキャンセル	카드 위에 놓아 이동하거나 밖에 놓아 취소	Déposez sur une carte pour déplacer, ailleurs pour annuler	Auf einer Karte ablegen, außerhalb abbrechen	Suelta en una tarjeta para mover o fuera para cancelar
+返回此窗口查看 Wi-Fi 二维码	返回此視窗查看 Wi-Fi QR Code	Return to this window to see the Wi-Fi QR code	このウィンドウに戻ると Wi-Fi の QR コードを表示します	이 창으로 돌아오면 Wi-Fi QR 코드가 표시됩니다	Revenez ici pour voir le code QR Wi-Fi	Zum Anzeigen des WLAN-QR-Codes zu diesem Fenster zurückkehren	Vuelve a esta ventana para ver el código QR de Wi-Fi
+搜索应用、文件或工具，输入算式直接计算	搜尋應用程式、檔案或工具，輸入算式即可計算	Search apps, files or tools, or type a calculation	アプリ、ファイル、ツールの検索や計算式の入力	앱, 파일, 도구 검색 또는 수식 입력	Chercher une appli, un fichier, un outil ou calculer	Apps, Dateien und Tools suchen oder rechnen	Busca apps, archivos o herramientas, o escribe un cálculo
+主窗口	主視窗	Main window	メイン画面	기본 창	Fenêtre principale	Hauptfenster	Ventana principal
+拖到另一项上松开即可排序，移出固定区可取消	拖到其他項目上放開即可排序，移出釘選區可取消	Drop on another item to reorder, or outside the pinned area to cancel	別の項目にドロップして並べ替え、ピン留め欄の外で離すとキャンセル	다른 항목 위에 놓아 정렬하거나 고정 영역 밖에 놓아 취소	Déposez sur un autre élément pour le déplacer, ou hors de la zone pour annuler	Zum Sortieren auf einem anderen Eintrag ablegen, zum Abbrechen außerhalb	Suelta sobre otro elemento para ordenar o fuera del área de fijados para cancelar
+移除记录	移除記錄	Remove	履歴から削除	기록 삭제	Retirer	Entfernen	Quitar
+右键查看操作  ·  拖入文件添加	按右鍵查看操作  ·  拖入檔案即可新增	Right-click for actions  ·  Drop files to add	右クリックで操作を表示  ·  ファイルをドロップして追加	우클릭으로 작업 보기  ·  파일을 끌어다 놓아 추가	Clic droit pour les actions  ·  Déposez des fichiers pour les ajouter	Rechtsklick für Aktionen  ·  Dateien zum Hinzufügen ablegen	Clic derecho para ver acciones  ·  Arrastra archivos para añadirlos
+隐藏	隱藏	Hide	隠す	숨기기	Masquer	Ausblenden	Ocultar
+返回	返回	Back	戻る	뒤로	Retour	Zurück	Volver
+右键选择「固定到首页」，或拖入文件和文件夹	按右鍵選「釘選至首頁」，或拖入檔案和資料夾	Right-click and choose Pin to Home, or drop files and folders here	右クリックで「ホームに固定」を選ぶか、ファイルやフォルダーをドロップ	우클릭 후 홈에 고정을 선택하거나 파일과 폴더를 놓으세요	Clic droit puis Épingler, ou déposez des fichiers et dossiers ici	Rechtsklick und „Anheften“ wählen oder Dateien und Ordner hier ablegen	Haz clic derecho y elige Fijar al inicio o arrastra archivos y carpetas aquí
+共 {} 项，显示前 {} 项	共 {} 項，顯示前 {} 項	Showing the first {1} of {0}	全 {} 件のうち先頭 {} 件を表示	총 {}개 중 처음 {}개 표시	{1} premiers éléments sur {0}	Erste {1} von {0}	Primeros {1} de {0}
+选择应用	選擇應用程式	Choose apps	アプリを選択	앱 선택	Choisir des applis	Apps wählen	Elegir apps
+全部 {}	全部 {}	All {}	すべて（{}）	전체 {}개	Tout ({})	Alle {}	Todos ({})
+展开 {}	展開 {}	Show {}	表示（{}）	{}개 보기	Afficher ({})	Anzeigen ({})	Ver {}
+整理	整理	Organize	整理	정리	Organiser	Anordnen	Ordenar
+右键点击应用或工具，选择「固定到首页」	在應用程式或工具上按右鍵，選「釘選至首頁」	Right-click an app or tool and choose Pin to Home	アプリやツールを右クリックして「ホームに固定」を選択	앱이나 도구를 우클릭한 후 홈에 고정을 선택하세요	Faites un clic droit sur une appli ou un outil et choisissez Épingler	App oder Tool mit der rechten Maustaste anklicken und „Anheften“ wählen	Haz clic derecho en una app o herramienta y elige Fijar al inicio
+打开应用或工具后，最近记录会显示在这里	開啟應用程式或工具後，最近使用記錄會顯示在這裡	Apps and tools you open will appear here	開いたアプリやツールがここに表示されます	최근에 연 앱과 도구가 여기에 표시됩니다	Les applis et outils ouverts récemment apparaissent ici	Zuletzt geöffnete Apps und Tools erscheinen hier	Las apps y herramientas que abras aparecerán aquí
+前往插件中心管理插件	前往外掛中心管理外掛	Manage plugins in the Plugin Center	プラグイン管理で設定できます	플러그인 관리에서 설정하세요	Gérez vos extensions dans Extensions	Plugins im Plugin-Center verwalten	Administra tus complementos en Complementos
+正在查找本地应用…	正在尋找本機應用程式…	Finding installed apps…	アプリを検索中…	설치된 앱 찾는 중…	Recherche des applications…	Installierte Apps werden gesucht…	Buscando aplicaciones instaladas…
+没有可显示的项目	沒有可顯示的項目	Nothing to show	表示する項目はありません	표시할 항목이 없습니다	Aucun élément à afficher	Keine Einträge	No hay elementos que mostrar
+搜索结果	搜尋結果	Search results	検索結果	검색 결과	Résultats	Suchergebnisse	Resultados de búsqueda
+正在搜索…	正在搜尋…	Searching…	検索中…	검색 중…	Recherche…	Suche läuft…	Buscando…
+没有匹配的应用、工具或文件，试试拼音首字母或 ext:pdf	找不到相符的應用程式、工具或檔案，試試拼音首字母或 ext:pdf	No matching apps, tools or files. Try initials or ext:pdf	該当するアプリ、ツール、ファイルがありません。頭文字や ext:pdf で検索してください	일치하는 앱, 도구 또는 파일이 없습니다. 이니셜이나 ext:pdf로 검색하세요	Aucun résultat. Essayez des initiales ou ext:pdf	Keine Apps, Tools oder Dateien gefunden. Versuche Initialen oder ext:pdf	No hay resultados. Prueba con iniciales o ext:pdf
+最多固定 {} 项，请先取消一个固定项	最多釘選 {} 項，請先取消釘選一項	Up to {} pins. Unpin an item first.	ピン留めは {} 件までです。先に 1 件解除してください。	최대 {}개까지 고정할 수 있습니다. 먼저 하나를 해제하세요.	Limite de {} épingles. Détachez d’abord un élément.	Maximal {} Pins. Löse zuerst einen Eintrag.	Puedes fijar hasta {} elementos. Desfija uno primero.
+已在固定区	已經釘選	Already pinned	ピン留め済み	이미 고정됨	Déjà épinglé	Bereits angeheftet	Ya está fijado
+搜索词太长，请缩短后再试	搜尋字詞過長，請縮短後再試	Search query too long. Try fewer words.	検索語を短くして再試行してください	검색어를 줄이고 다시 시도하세요	Recherche trop longue. Raccourcissez-la.	Suchanfrage zu lang. Bitte kürzen.	Búsqueda demasiado larga. Prueba con menos palabras.
+无法打开 {}，{}	無法開啟 {}，{}	Can’t open {}. {}	{} を開けません。{}	{}을(를) 열 수 없습니다. {}	Impossible d’ouvrir {}. {}	{} kann nicht geöffnet werden. {}	No se puede abrir {}. {}
+必应	Bing	Bing	Bing	Bing	Bing	Bing	Bing
+百度	百度	Baidu	Baidu	Baidu	Baidu	Baidu	Baidu
+用{}搜索「{}」	用{}搜尋「{}」	Search {} for “{}”	{} で「{}」を検索	{}에서 “{}” 검색	Rechercher « {1} » sur {0}	Mit {} nach „{}“ suchen	Buscar «{1}» en {0}
+不支持该网址	不支援此網址	Unsupported URL	対応していない URL です	지원하지 않는 URL입니다	URL non prise en charge	Nicht unterstützte URL	URL no compatible

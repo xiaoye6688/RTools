@@ -1,0 +1,44 @@
+系统暂时未提供进程列表，请重新刷新	系統暫時無法提供行程清單，請重新整理	Process list unavailable. Refresh to try again.	プロセス一覧を取得できません。更新してください。	프로세스 목록을 불러올 수 없습니다. 새로 고치세요.	Liste des processus indisponible. Actualisez la liste.	Prozessliste nicht verfügbar. Bitte aktualisieren.	Lista de procesos no disponible. Actualízala.
+无法安全结束该进程	無法安全結束此行程	This process cannot be ended safely.	このプロセスは安全に終了できません。	이 프로세스를 안전하게 종료할 수 없습니다.	Impossible d’arrêter ce processus en toute sécurité.	Dieser Prozess lässt sich nicht sicher beenden.	No se puede finalizar este proceso de forma segura.
+进程已退出或发生变化，请重新选择	行程已結束或變更，請重新選取	Process ended or changed. Select it again.	プロセスが終了または変更されました。選び直してください。	프로세스가 종료되었거나 변경되었습니다. 다시 선택하세요.	Processus terminé ou modifié. Sélectionnez-le à nouveau.	Prozess beendet oder geändert. Bitte erneut auswählen.	El proceso terminó o cambió. Vuelve a seleccionarlo.
+已向 PID {} 发送结束请求	已向 PID {} 傳送結束要求	End request sent to PID {}	PID {} に終了を要求しました	PID {}에 종료 요청을 보냈습니다	Arrêt demandé pour le PID {}	Beenden von PID {} angefordert	Se solicitó finalizar el PID {}
+不可结束此进程	無法結束此行程	Cannot end process	終了できません	종료할 수 없음	Arrêt impossible	Beenden nicht möglich	No se puede finalizar
+结束进程…	結束行程…	End process…	プロセスを終了…	프로세스 종료…	Arrêter le processus…	Prozess beenden…	Finalizar proceso…
+结束进程	結束行程	End process	プロセスを終了	프로세스 종료	Arrêter le processus	Prozess beenden	Finalizar proceso
+确定要结束此进程吗？	確定要結束此行程嗎？	End this process?	このプロセスを終了しますか？	이 프로세스를 종료할까요?	Arrêter ce processus ?	Diesen Prozess beenden?	¿Finalizar este proceso?
+未保存的更改可能会丢失。请先保存需要保留的内容。	未儲存的變更可能會遺失。請先儲存要保留的內容。	Unsaved changes may be lost. Save your work first.	保存していない変更が失われる可能性があります。先に必要な内容を保存してください。	저장하지 않은 변경 사항이 손실될 수 있습니다. 먼저 작업을 저장하세요.	Les modifications non enregistrées risquent d’être perdues. Enregistrez votre travail avant de continuer.	Nicht gespeicherte Änderungen können verloren gehen. Speichern Sie zuerst Ihre Arbeit.	Podrías perder los cambios sin guardar. Guarda tu trabajo antes de continuar.
+正在采集进程与资源占用…	正在收集行程與資源使用資訊…	Collecting process and resource data…	プロセスとリソースの使用状況を取得中…	프로세스 및 리소스 사용량 수집 중…	Collecte des données sur les processus et les ressources…	Prozess- und Ressourcendaten werden erfasst…	Recopilando datos de procesos y recursos…
+暂无进程数据	尚無行程資料	No process data yet	プロセスのデータはまだありません	아직 프로세스 데이터가 없습니다	Aucune donnée sur les processus	Noch keine Prozessdaten	Aún no hay datos de procesos
+没有匹配的进程	找不到符合的行程	No matching processes	一致するプロセスはありません	일치하는 프로세스가 없습니다	Aucun processus correspondant	Keine passenden Prozesse	No hay procesos coincidentes
+整机占用	系統使用率	System usage	システム全体	시스템 전체	Utilisation globale	Gesamtauslastung	Uso del sistema
+内存	記憶體	Memory	メモリ	메모리	Mémoire	Speicher	Memoria
+进程名或 PID，使用 #123 精确查找	行程名稱或 PID，輸入 #123 精確搜尋	Process name or PID, #123 for an exact match	プロセス名または PID（#123 で完全一致）	프로세스 이름 또는 PID, 정확히 찾으려면 #123 입력	Nom ou PID, #123 pour un PID précis	Prozessname oder PID, #123 für exakte Suche	Nombre o PID, #123 para un PID exacto
+每 2 秒刷新	每 2 秒重新整理	Refresh every 2 s	2 秒ごとに更新	2초마다 새로 고침	Toutes les 2 s	Alle 2 s aktualisieren	Cada 2 s
+采集中	收集中	Collecting…	取得中	수집 중	Collecte…	Erfassen…	Recogiendo…
+进程名称	行程名稱	Process name	プロセス名	프로세스 이름	Nom du processus	Prozessname	Nombre del proceso
+正在发送结束请求…	正在傳送結束要求…	Requesting termination…	終了を要求中…	종료 요청 중…	Demande d’arrêt en cours…	Beenden wird angefordert…	Solicitando la finalización…
+{} 更新	{} 更新	Updated {}	{} 更新	{} 업데이트	Mis à jour à {}	Stand {}	Actualizado a las {}
+{} 个进程	{} 個行程	Processes · {}	{} プロセス	프로세스 {}개	Processus · {}	Prozesse · {}	Procesos · {}
+匹配 {} / {} 个进程	符合 {} / {} 個行程	Matches · {} / {}	一致 {} / {} プロセス	일치 {} / {}개	Résultats · {} / {}	Treffer · {} / {}	Coincidencias · {} / {}
+右键管理进程	按右鍵管理行程	Right-click to manage	右クリックで管理	우클릭하여 관리	Clic droit pour gérer	Rechtsklick zum Verwalten	Clic derecho para gestionar
+未命名便签	未命名便箋	Untitled note	無題のメモ	제목 없는 메모	Note sans titre	Unbenannte Notiz	Nota sin título
+暂无正文	尚無內文	No content	本文なし	내용 없음	Aucun contenu	Kein Inhalt	Sin contenido
+在右侧写下第一条便签	在右側寫下第一則便箋	Write your first note on the right	右側に最初のメモを書きましょう	오른쪽에 첫 메모를 작성하세요	Écrivez votre première note à droite	Schreiben Sie rechts Ihre erste Notiz	Escribe tu primera nota a la derecha
+没有匹配的便签	找不到符合的便箋	No matching notes	一致するメモはありません	일치하는 메모가 없습니다	Aucune note trouvée	Keine passenden Notizen	No hay notas coincidentes
+便签  {}	便箋  {}	Notes  {}	メモ  {}	메모  {}	Notes  {}	Notizen  {}	Notas  {}
+便签已删除	便箋已刪除	Note deleted	メモを削除しました	메모 삭제됨	Note supprimée	Notiz gelöscht	Nota eliminada
+撤销删除	復原刪除	Undo	元に戻す	삭제 취소	Restaurer	Zurückholen	Restaurar
+Markdown   ·   {} 字符	Markdown   ·   {} 個字元	Markdown   ·   {} chars	Markdown   ·   {} 文字	Markdown   ·   {}자	Markdown   ·   {} car.	Markdown   ·   {} Zeichen	Markdown   ·   {} car.
+撤销	復原	Undo	元に戻す	실행 취소	Annuler	Rückgängig	Deshacer
+重做	重做	Redo	やり直す	다시 실행	Rétablir	Wiederholen	Rehacer
+标题	標題	Title	タイトル	제목	Titre	Titel	Título
+写下想法…	寫下想法…	Write down your thoughts…	思いついたことを書いてみましょう…	생각을 적어 보세요…	Écrivez vos idées…	Gedanken festhalten…	Escribe tus ideas…
+待完成	未完成	Pending	未完了	미완료	À faire	Offen	Pendientes
+已完成	已完成	Done	完了	완료	Terminées	Erledigt	Hechas
+搜索待办	搜尋待辦事項	Search tasks	タスクを検索	할 일 검색	Rechercher une tâche	Aufgaben suchen	Buscar tareas
+修改事项	修改事項	Edit task	タスクを編集	할 일 수정	Modifier la tâche	Aufgabe bearbeiten	Editar tarea
+添加一件待办事项，按回车确认	新增待辦事項，按 Enter 確認	Add a task and press Enter	タスクを入力して Enter キーで追加	할 일을 입력하고 Enter 키를 누르세요	Saisissez une tâche et appuyez sur Entrée	Aufgabe eingeben und Eingabetaste drücken	Escribe una tarea y pulsa Intro
+当前列表没有匹配的待办	目前清單沒有符合的待辦事項	No matching tasks in this list	このリストに一致するタスクはありません	이 목록에 일치하는 할 일이 없습니다	Aucune tâche correspondante dans cette liste	Keine passenden Aufgaben in dieser Liste	No hay tareas coincidentes en esta lista
+还没有完成的事项	還沒有已完成的事項	No completed tasks yet	完了したタスクはまだありません	아직 완료한 할 일이 없습니다	Aucune tâche terminée pour le moment	Noch keine erledigten Aufgaben	Aún no hay tareas completadas
+待办事项已全部完成	待辦事項已全部完成	All tasks completed	すべてのタスクが完了しました	모든 할 일을 완료했습니다	Toutes les tâches sont terminées	Alle Aufgaben erledigt	Has completado todas las tareas
+在上方添加第一件待办事项	在上方新增第一件待辦事項	Add your first task above	上の欄に最初のタスクを追加しましょう	위에서 첫 할 일을 추가하세요	Ajoutez votre première tâche ci-dessus	Fügen Sie oben Ihre erste Aufgabe hinzu	Añade tu primera tarea arriba

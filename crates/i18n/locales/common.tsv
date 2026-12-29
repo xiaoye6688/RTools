@@ -1,0 +1,59 @@
+文件和截图合计不能超过 8 MiB	檔案與螢幕截圖合計不能超過 8 MiB	Files and screenshots must total 8 MiB or less.	ファイルとスクリーンショットの合計は 8 MiB までです。	파일과 스크린샷의 총 크기는 8 MiB 이하여야 합니다.	La taille totale des fichiers et captures d’écran est limitée à 8 Mio.	Dateien und Screenshots dürfen zusammen höchstens 8 MiB groß sein.	Los archivos y las capturas de pantalla no pueden superar los 8 MiB en total.
+快捷搜索	快速搜尋	Quick search	クイック検索	빠른 검색	Recherche rapide	Schnellsuche	Búsqueda rápida
+超级面板	超級面板	Super Panel	スーパーパネル	슈퍼 패널	Super panneau	Super-Panel	Superpanel
+设置	設定	Settings	設定	설정	Paramètres	Einstellungen	Ajustes
+已固定	已釘選	Pinned	ピン留め	고정됨	Épinglés	Angeheftet	Fijados
+取消	取消	Cancel	キャンセル	취소	Annuler	Abbrechen	Cancelar
+全部	全部	All	すべて	전체	Tout	Alle	Todo
+复制	複製	Copy	コピー	복사	Copier	Kopieren	Copiar
+取消固定	取消釘選	Unpin	ピン留め解除	고정 해제	Détacher	Lösen	Desfijar
+固定	釘選	Pin	ピン留め	고정	Épingler	Anheften	Fijar
+预览	預覽	Preview	プレビュー	미리 보기	Aperçu	Vorschau	Vista previa
+移除	移除	Remove	削除	삭제	Retirer	Entfernen	Quitar
+复制路径	複製路徑	Copy path	パスをコピー	경로 복사	Copier le chemin	Pfad kopieren	Copiar ruta
+通知	通知	Notifications	通知	알림	Notifications	Benachrichtigungen	Notificaciones
+回收站	資源回收筒	Recycle Bin	ごみ箱	휴지통	Corbeille	Papierkorb	Papelera de reciclaje
+屏幕取色	螢幕取色	Color picker	色を取得	색상 추출	Pipette	Farbpipette	Cuentagotas
+文本对比	文字比對	Compare text	テキスト比較	텍스트 비교	Comparaison	Textvergleich	Comparar texto
+编码与解码	編碼與解碼	Encode/decode	符号化・復号	인코딩·디코딩	Encodage	Kodierung	Codificación
+图片转换	圖片轉換	Convert images	画像変換	이미지 변환	Conversion image	Bildkonverter	Convertir imagen
+进程与资源	處理程序與資源	Processes	プロセス	프로세스	Processus	Prozesse	Procesos
+日历	行事曆	Calendar	カレンダー	달력	Calendrier	Kalender	Calendario
+我的插件	我的外掛	My plugins	マイプラグイン	내 플러그인	Mes extensions	Meine Plugins	Mis plugins
+复制结果	複製結果	Copy result	結果をコピー	결과 복사	Copier le résultat	Ergebnis kopieren	Copiar resultado
+插件市场	外掛市集	Plugin Store	ストア	플러그인 스토어	Boutique	Plugin-Store	Tienda
+打开	開啟	Open	開く	열기	Ouvrir	Öffnen	Abrir
+完成	完成	Done	完了	완료	Terminé	Fertig	Listo
+不支持链接或特殊文件	不支援連結或特殊檔案	Links and special files aren’t supported	リンクと特殊ファイルには対応していません	링크와 특수 파일은 지원되지 않습니다	Liens et fichiers spéciaux non pris en charge	Links und Spezialdateien nicht unterstützt	No se admiten enlaces ni archivos especiales
+压缩为 ZIP	壓縮為 ZIP	Create ZIP	ZIP 作成	ZIP 만들기	Créer un ZIP	ZIP erstellen	Crear ZIP
+解压 ZIP	解壓縮 ZIP	Extract ZIP	ZIP 展開	ZIP 풀기	Extraire un ZIP	ZIP entpacken	Extraer ZIP
+添加	新增	Add	追加	추가	Ajouter	Hinzufügen	Añadir
+已选 {} 项	已選 {} 項	{} selected	{} 件選択中	{}개 선택됨	Sélection · {}	Ausgewählt · {}	Selección · {}
+清空	清空	Clear	クリア	비우기	Effacer	Leeren	Vaciar
+图片解码失败，请检查文件是否完整	圖片解碼失敗，請檢查檔案是否完整	Could not decode the image. Check that the file is complete.	画像のデコードに失敗しました。ファイルが破損していないか確認してください。	이미지를 디코딩할 수 없습니다. 파일이 온전한지 확인하세요.	Décodage de l’image impossible. Vérifiez que le fichier est complet.	Das Bild konnte nicht dekodiert werden. Prüfen Sie, ob die Datei vollständig ist.	No se pudo decodificar la imagen. Comprueba que el archivo esté completo.
+区域截图	區域截圖	Capture area	範囲を撮影	영역 캡처	Capturer une zone	Bereich aufnehmen	Capturar área
+识别结果	辨識結果	Recognized text	認識結果	인식 결과	Texte reconnu	Erkannter Text	Texto reconocido
+复制文字	複製文字	Copy text	テキストをコピー	텍스트 복사	Copier le texte	Text kopieren	Copiar texto
+另存为	另存新檔	Save as	名前を付けて保存	다른 이름으로 저장	Enregistrer sous	Speichern unter	Guardar como
+剪贴板中没有可用的文本	剪貼簿中沒有可用的文字	No text available on the clipboard.	クリップボードに使用可能なテキストがありません。	클립보드에 사용할 수 있는 텍스트가 없습니다.	Aucun texte disponible dans le presse-papiers.	Die Zwischenablage enthält keinen lesbaren Text.	No hay texto disponible en el portapapeles.
+插件路径无效	外掛路徑無效	Invalid plugin path	プラグインのパスが無効です	플러그인 경로가 올바르지 않습니다	Chemin de l’extension invalide	Ungültiger Plugin-Pfad	Ruta del complemento no válida
+插件输入超过 96 KiB	外掛輸入超過 96 KiB	Plugin input exceeds 96 KiB	プラグインの入力が 96 KiB を超えています	플러그인 입력이 96 KiB를 초과합니다	L’entrée de l’extension dépasse 96 Kio	Plugin-Eingabe größer als 96 KiB	La entrada del complemento supera los 96 KiB
+已复制到剪贴板	已複製到剪貼簿	Copied to clipboard	クリップボードにコピーしました	클립보드에 복사했습니다	Copié dans le presse-papiers	In die Zwischenablage kopiert	Copiado al portapapeles
+打开目录	開啟目錄	Open folder	フォルダーを開く	폴더 열기	Ouvrir le dossier	Ordner öffnen	Abrir carpeta
+刷新	重新整理	Refresh	更新	새로 고침	Actualiser	Neu laden	Actualizar
+重新加载	重新載入	Reload	再読み込み	다시 불러오기	Recharger	Neu laden	Recargar
+处理中…	處理中…	Processing…	処理中…	처리 중…	Traitement…	Verarbeitung…	Procesando…
+检查更新	檢查更新	Check for updates	更新を確認	업데이트 확인	Vérifier les mises à jour	Updates suchen	Buscar actualizaciones
+复制图片	複製圖片	Copy image	画像をコピー	이미지 복사	Copier l’image	Bild kopieren	Copiar imagen
+编辑	編輯	Edit	編集	편집	Modifier	Bearbeiten	Editar
+更多操作	更多操作	More actions	その他の操作	추가 작업	Autres actions	Weitere Aktionen	Más acciones
+确认删除	確認刪除	Confirm deletion	削除を確定	삭제 확인	Confirmer	Bestätigen	Confirmar
+保存修改	儲存變更	Save changes	変更を保存	변경 사항 저장	Enregistrer	Speichern	Guardar cambios
+删除	刪除	Delete	削除	삭제	Supprimer	Löschen	Eliminar
+新建	新增	New	新規	새로 만들기	Nouveau	Neu	Nuevo
+搜索标题或正文	搜尋標題或內文	Search title or text	タイトルや本文を検索	제목 또는 본문 검색	Rechercher un titre ou du texte	Titel oder Text suchen	Buscar en título o texto
+保存	儲存	Save	保存	저장	Enregistrer	Speichern	Guardar
+提取文字	擷取文字	Extract text	文字を抽出	텍스트 추출	Extraire le texte	Text extrahieren	Extraer texto
+识别二维码	辨識 QR 碼	Scan QR	QR 読取	QR 인식	Lire le QR	QR lesen	Leer QR
+生成二维码	產生 QR 碼	Create QR code	QR コードを作成	QR 코드 생성	Créer un code QR	QR-Code erstellen	Crear código QR
+已取消	已取消	Canceled	キャンセルしました	취소됨	Annulé	Abgebrochen	Cancelado

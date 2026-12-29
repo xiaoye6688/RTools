@@ -4,10 +4,13 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[dependencies]
+rtools-i18n = { path = "../i18n" }
+
 [target.'cfg(windows)'.dependencies]
 roxmltree = "0.20.0"
 windows = { version = "0.61.3", features = [
-    "Networking_Connectivity", "Win32_System_WinRT",
+    "Networking_Connectivity", "Win32_System_WinRT", "Win32_System_SystemServices",
     "Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant",
     "Win32_UI_Accessibility", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging",
 ] }
@@ -23,6 +26,9 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_UI_Controls"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
