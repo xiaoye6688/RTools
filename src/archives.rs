@@ -1,28 +1,29 @@
-//! Local ZIP jobs. The UI collects explicit inputs only. No filesystem writes
-//! occur until confirmation, and blocking work stays off the window thread.
+//! Local ZIP jobs. Collect explicit inputs only. No filesystem writes occur
+//! until confirmation, and blocking work stays off the window thread.
 
+mod draft;
 mod job;
+#[cfg(test)]
+mod tests;
 mod view;
 
 use crate::task::blocking;
+use draft::Draft;
 use iced::{Task, widget::operation};
 use job::{Job, run_job};
 use std::path::{Path, PathBuf};
 
 const SOURCE: &str = "archive-source";
-
 const MAX_INPUTS: usize = 128;
 
 #[derive(Default)]
 pub struct Panel {
     unpack: bool,
-    sources: Vec<PathBuf>,
-    source: String,
-    output: String,
-    manual_output: bool,
+    form: Draft,
+    other: Draft,
+    replacing: bool,
     confirming: bool,
     running: Option<Job>,
-    result: Option<Result<String, String>>,
 }
 
 #[derive(Clone, Debug)]
@@ -33,6 +34,9 @@ pub enum Msg {
     Remove(usize),
     Clear,
     Output(String),
+    ResetOutput,
+    Transfer,
+    ReplaceDraft,
     Review,
     Cancel,
     Confirm,
@@ -41,21 +45,23 @@ pub enum Msg {
 }
 
 impl Panel {
-    /// 只有整批选区都有效才交给压缩页，不与其他任务的来源或输出路径混用。
+    /// 整批选区有效时才替换压缩草稿，不影响解压草稿。
     pub(crate) fn use_selection(&mut self, paths: &[PathBuf]) -> Result<(), String> {
         if self.running.is_some() {
-            return Err("请等当前压缩任务结束后再操作".into());
+            return Err("请等当前任务结束后再操作".into());
         }
-        let mut fresh = Self::default();
+        let mut fresh = Draft::default();
         for path in paths {
-            fresh.add(path.clone())?;
+            fresh.add(path.clone(), false)?;
         }
-        *self = fresh;
+        self.select(false);
+        self.form = fresh;
         Ok(())
     }
 
     pub fn open(&mut self) -> Task<Msg> {
         self.confirming = false;
+        self.replacing = false;
         operation::focus(SOURCE)
     }
 
@@ -63,59 +69,54 @@ impl Panel {
         if self.running.is_some() {
             return Task::none();
         }
+        self.form.result = self.form.add(path, self.unpack).err().map(Err);
+        self.open()
+    }
+
+    fn select(&mut self, unpack: bool) {
         self.confirming = false;
-        self.result = self.add(path).err().map(Err);
-        operation::focus(SOURCE)
+        self.replacing = false;
+        if self.unpack != unpack {
+            self.unpack = unpack;
+            std::mem::swap(&mut self.form, &mut self.other);
+        }
     }
 
-    fn suggest(&mut self) {
-        if self.manual_output {
-            return;
+    // 先在新草稿里验证来源。反向操作只填表，不能跳过检查、确认或文件系统验证。
+    fn transfer(&mut self, replace: bool) -> Task<Msg> {
+        let Some(path) = self.form.transfer_path(self.unpack) else {
+            return Task::none();
+        };
+        let mut next = Draft::default();
+        if let Err(error) = next.add(path.to_owned(), !self.unpack) {
+            self.form.result = Some(Err(error));
+            return Task::none();
         }
-        self.output = self.sources.first().map_or_else(String::new, |first| {
-            let stem = first.file_stem().unwrap_or_default().to_string_lossy();
-            let name = if self.unpack {
-                format!("{stem}_解压")
-            } else if self.sources.len() > 1 {
-                format!("{stem} 等 {} 项.zip", self.sources.len())
-            } else if is_zip(first) {
-                format!("{stem}_压缩.zip")
-            } else {
-                format!("{stem}.zip")
-            };
-            first.with_file_name(name).to_string_lossy().into_owned()
-        });
-    }
-
-    fn add(&mut self, path: PathBuf) -> Result<(), String> {
-        if !path.is_absolute() || path.file_name().is_none() || path.to_str().is_none() {
-            return Err("请提供文件或文件夹的完整路径，不能直接选择磁盘根目录".into());
-        }
-        if self.sources.contains(&path) {
-            return Err("已添加过这个路径".into());
-        }
-        if self.unpack && (!is_zip(&path) || !self.sources.is_empty()) {
-            return Err("每次只解压一个 .zip 文件，可先清空当前选择".into());
-        }
-        if self.sources.len() >= MAX_INPUTS {
-            return Err("一次最多选择 128 项，可改为拖入所在文件夹".into());
-        }
-        self.sources.push(path);
-        self.suggest();
-        Ok(())
-    }
-
-    fn add_typed(&mut self) -> bool {
-        match self.add(PathBuf::from(self.source.trim().trim_matches('"'))) {
-            Ok(()) => {
-                self.source.clear();
-                true
+        if self.other.sources != next.sources || !self.other.source.is_empty() {
+            if !replace && !self.other.empty() {
+                self.replacing = true;
+                return Task::none();
             }
-            Err(message) => {
-                self.result = Some(Err(message));
-                false
+            if self.unpack {
+                // 解压结果一定是目录，保留目录名里的点和版本号。
+                next.output = format!("{}.zip", path.display());
             }
+            self.other = next;
         }
+        self.select(!self.unpack);
+        self.open()
+    }
+
+    fn start(&mut self) -> Task<Msg> {
+        let job = Job::default();
+        self.running = Some(job.clone());
+        let inputs = self.form.sources.clone();
+        let target = PathBuf::from(&self.form.output);
+        let unpack = self.unpack;
+        blocking(
+            move || run_job(unpack, &inputs, &target, &job).map_err(|e| format!("未完成，{e}")),
+            Msg::Finished,
+        )
     }
 
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
@@ -123,7 +124,7 @@ impl Panel {
             match msg {
                 Msg::Finished(result) => {
                     self.running = None;
-                    self.result = Some(result);
+                    self.form.result = Some(result);
                 }
                 Msg::Cancel => job.cancel(),
                 _ => {}
@@ -131,78 +132,62 @@ impl Panel {
             return Task::none();
         }
         let confirmed = std::mem::take(&mut self.confirming);
-        let previous = self.result.take();
+        let replacing = std::mem::take(&mut self.replacing);
         match msg {
-            Msg::Mode(unpack) if unpack != self.unpack => {
-                *self = Self {
-                    unpack,
-                    ..Self::default()
-                };
+            Msg::Mode(unpack) => {
+                // 空白解压页可沿用刚选中的单个 ZIP，已有草稿始终优先。
+                if unpack && !self.unpack && self.other.empty() && self.form.single_zip().is_some()
+                {
+                    return self.transfer(false);
+                }
+                self.select(unpack);
                 return self.open();
             }
-            Msg::Source(value) => self.source = value,
+            Msg::Transfer => return self.transfer(false),
+            Msg::ReplaceDraft if replacing => return self.transfer(true),
+            Msg::Source(value) => {
+                self.form.source = value;
+                self.form.result = None;
+            }
             Msg::Output(value) => {
-                self.manual_output = !value.is_empty();
-                self.output = value;
+                self.form.manual_output = !value.trim().is_empty();
+                self.form.output = value;
+                self.form.result = None;
+            }
+            Msg::ResetOutput => {
+                self.form.manual_output = false;
+                self.form.suggest(self.unpack);
+                self.form.result = None;
             }
             Msg::Add => {
-                self.add_typed();
+                self.form.result = self.form.add_typed(self.unpack).err().map(Err);
                 return operation::focus(SOURCE);
             }
-            Msg::Remove(i) if i < self.sources.len() => {
-                self.sources.remove(i);
-                self.suggest();
+            Msg::Remove(i) if i < self.form.sources.len() => {
+                self.form.sources.remove(i);
+                self.form.suggest(self.unpack);
+                self.form.result = None;
             }
             Msg::Clear => {
-                *self = Self {
-                    unpack: self.unpack,
-                    ..Self::default()
-                }
+                self.form = Draft::default();
+                return self.open();
             }
             Msg::Review => {
-                if !self.source.trim().is_empty() && !self.add_typed() {
-                    return Task::none();
-                }
-                self.output = self.output.trim().trim_matches('"').to_owned();
-                if self.output.is_empty() {
-                    self.suggest();
-                }
-                let target = Path::new(&self.output);
-                if self.sources.is_empty() {
-                    self.result = Some(Err("请先添加来源文件或文件夹".into()));
-                } else if !target.is_absolute() || target.file_name().is_none() {
-                    self.result = Some(Err("请填写新文件或新目录的完整路径".into()));
-                } else if !self.unpack && !is_zip(target) {
-                    self.result = Some(Err("新压缩包的文件名应以 .zip 结尾".into()));
-                } else {
-                    self.confirming = true;
-                }
+                self.form.result = self.form.review(self.unpack).err().map(Err);
+                self.confirming = self.form.result.is_none();
             }
-            Msg::Confirm if confirmed => {
-                let job = Job::default();
-                self.running = Some(job.clone());
-                let inputs = self.sources.clone();
-                let target = PathBuf::from(&self.output);
-                let unpack = self.unpack;
-                return blocking(
-                    move || {
-                        run_job(unpack, &inputs, &target, &job).map_err(|e| format!("未完成，{e}"))
-                    },
-                    Msg::Finished,
-                );
-            }
-            Msg::Reveal if matches!(previous, Some(Ok(_))) => {
-                self.result = match rtools_catalog::reveal(&self.output) {
-                    Ok(()) => previous,
-                    Err(e) => Some(Err(e)),
-                };
+            Msg::Confirm if confirmed => return self.start(),
+            Msg::Reveal if matches!(self.form.result, Some(Ok(_))) => {
+                if let Err(e) = rtools_catalog::reveal(&self.form.output) {
+                    self.form.result = Some(Err(e));
+                }
             }
             Msg::Cancel
             | Msg::Confirm
             | Msg::Finished(_)
             | Msg::Reveal
             | Msg::Remove(_)
-            | Msg::Mode(_) => {}
+            | Msg::ReplaceDraft => {}
         }
         Task::none()
     }

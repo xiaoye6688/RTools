@@ -1,6 +1,6 @@
 use super::{Msg, Panel, SOURCE};
-use crate::style::{self, BOLD, action, card, glyph, pill, secondary, selectable};
-use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
+use crate::style::{self, BOLD, action, card, glyph, pill, scroll, secondary, selectable};
+use iced::widget::{button, column, container, row, space, text, text_input};
 use iced::{Center, Element, Fill};
 
 impl Panel {
@@ -8,7 +8,7 @@ impl Panel {
         let title = if self.running.is_some() {
             format!("正在{verb}，请勿退出程序…")
         } else {
-            format!("确认{verb}所选的 {} 项？", self.sources.len())
+            format!("确认{verb}所选的 {} 项？", self.form.sources.len())
         };
         let mut details = column![
             text(title).size(19).font(BOLD),
@@ -19,7 +19,13 @@ impl Panel {
             })
             .size(13)
             .style(secondary),
-            scrollable(text(&self.output).size(14)).height(80),
+            container(scroll::list(
+                text(&self.form.output)
+                    .size(14)
+                    .width(Fill)
+                    .wrapping(text::Wrapping::WordOrGlyph)
+            ))
+            .height(80),
             text("原文件保持不变。如果目标已经存在，操作会停止。")
                 .size(13)
                 .style(secondary)
@@ -57,7 +63,7 @@ impl Panel {
     }
 
     fn source_list(&self) -> Element<'_, Msg> {
-        if self.sources.is_empty() {
+        if self.form.sources.is_empty() {
             container(
                 column![
                     glyph("folder", 30),
@@ -76,11 +82,12 @@ impl Panel {
             .into()
         } else {
             let mut entries = column![].spacing(5);
-            for (i, path) in self.sources.iter().enumerate() {
+            for (i, path) in self.form.sources.iter().enumerate() {
                 entries = entries.push(
                     row![
                         glyph("file", 16),
                         text(path.to_string_lossy().into_owned())
+                            .wrapping(text::Wrapping::WordOrGlyph)
                             .size(13)
                             .width(Fill),
                         pill("移除", Msg::Remove(i))
@@ -89,8 +96,76 @@ impl Panel {
                     .spacing(8),
                 );
             }
-            scrollable(entries).height(Fill).into()
+            scroll::list(entries)
         }
+    }
+
+    fn footer(&self) -> Element<'_, Msg> {
+        if self.replacing {
+            let warning = if self.unpack {
+                "压缩页已有草稿。要用解压后的目录替换它吗？"
+            } else {
+                "解压页已有草稿。要用此 ZIP 文件替换它吗？"
+            };
+            return row![
+                text(warning).size(13).width(Fill),
+                pill("取消", Msg::Cancel),
+                action("替换草稿", Msg::ReplaceDraft),
+            ]
+            .spacing(8)
+            .align_y(Center)
+            .into();
+        }
+        if let Some(Ok(result)) = &self.form.result {
+            return row![
+                text(result).size(13).font(BOLD),
+                pill("显示结果", Msg::Reveal),
+                space::horizontal(),
+                action(
+                    if self.unpack {
+                        "压缩此目录"
+                    } else {
+                        "解压此 ZIP"
+                    },
+                    Msg::Transfer
+                ),
+            ]
+            .spacing(8)
+            .align_y(Center)
+            .into();
+        }
+        let note: Element<Msg> = match &self.form.result {
+            Some(Err(s)) => text(s).size(13).color(style::ACCENT).into(),
+            _ if !self.unpack && self.form.single_zip().is_some() => row![
+                text("已选择一个 ZIP 文件").size(13).style(secondary),
+                pill("解压此 ZIP", Msg::Transfer),
+            ]
+            .align_y(Center)
+            .spacing(6)
+            .into(),
+            _ => text("不会覆盖同名目标，也不会处理符号链接。")
+                .size(12)
+                .style(secondary)
+                .into(),
+        };
+        let ready = !self.form.sources.is_empty() || !self.form.source.trim().is_empty();
+        row![
+            container(note).width(Fill),
+            button(
+                text(if self.unpack {
+                    "准备解压"
+                } else {
+                    "准备压缩"
+                })
+                .size(13)
+            )
+            .style(style::primary)
+            .padding([7, 14])
+            .on_press_maybe(ready.then_some(Msg::Review))
+        ]
+        .align_y(Center)
+        .spacing(8)
+        .into()
     }
 
     pub fn view(&self) -> Element<'_, Msg> {
@@ -98,7 +173,7 @@ impl Panel {
         if self.running.is_some() || self.confirming {
             return self.confirmation(verb);
         }
-        let tabs = row![
+        let directions = row![
             button(text("压缩为 ZIP").size(14))
                 .padding([6, 14])
                 .style(selectable(!self.unpack))
@@ -106,32 +181,39 @@ impl Panel {
             button(text("解压 ZIP").size(14))
                 .padding([6, 14])
                 .style(selectable(self.unpack))
-                .on_press(Msg::Mode(true)),
+                .on_press(Msg::Mode(true))
+        ]
+        .spacing(3);
+        let tabs = row![
+            container(directions).padding(3).style(card),
             space::horizontal(),
             text("最多 4096 项  ·  总大小 256 MiB")
                 .size(12)
                 .style(secondary)
         ]
-        .spacing(5)
         .align_y(Center);
         let placeholder = if self.unpack {
             "拖入一个 ZIP 文件，或粘贴完整路径"
         } else {
             "拖入文件和文件夹，或粘贴路径后按 Enter 添加"
         };
+        let add = (!self.form.source.trim().is_empty()).then_some(Msg::Add);
         let source = row![
             container(
-                text_input(placeholder, &self.source)
+                text_input(placeholder, &self.form.source)
                     .size(14)
                     .padding(8)
                     .style(style::search)
                     .id(SOURCE)
                     .on_input(Msg::Source)
-                    .on_submit(Msg::Add)
+                    .on_submit_maybe(add.clone())
             )
             .width(Fill)
             .style(card),
-            pill("添加", Msg::Add)
+            button(text("添加").size(13))
+                .style(button::subtle)
+                .padding([7, 12])
+                .on_press_maybe(add)
         ]
         .align_y(Center)
         .spacing(6);
@@ -142,7 +224,7 @@ impl Panel {
                 } else {
                     "新 ZIP 文件的完整路径"
                 },
-                &self.output,
+                &self.form.output,
             )
             .on_input(Msg::Output)
             .size(14)
@@ -151,16 +233,10 @@ impl Panel {
         )
         .width(Fill)
         .style(card);
-        let note: Element<Msg> = match &self.result {
-            Some(Ok(s)) => row![text(s).size(13).font(BOLD), pill("显示结果", Msg::Reveal)]
-                .spacing(4)
-                .align_y(Center)
-                .into(),
-            Some(Err(s)) => text(s).size(13).color(style::ACCENT).into(),
-            None => text("不会覆盖同名目标，也不会处理符号链接。")
-                .size(12)
-                .style(secondary)
-                .into(),
+        let reset: Element<Msg> = if self.form.manual_output {
+            pill("恢复默认路径", Msg::ResetOutput)
+        } else {
+            space::horizontal().width(0).into()
         };
         column![
             tabs,
@@ -178,8 +254,9 @@ impl Panel {
                 })
                 .font(BOLD)
                 .size(13),
+                reset,
                 space::horizontal(),
-                text(format!("已选 {} 项", self.sources.len()))
+                text(format!("已选 {} 项", self.form.sources.len()))
                     .size(12)
                     .style(secondary),
                 pill("清空", Msg::Clear)
@@ -187,12 +264,7 @@ impl Panel {
             .spacing(6)
             .align_y(Center),
             output,
-            row![
-                container(note).width(Fill),
-                action("检查并继续", Msg::Review)
-            ]
-            .align_y(Center)
-            .spacing(8)
+            self.footer(),
         ]
         .spacing(10)
         .height(Fill)
