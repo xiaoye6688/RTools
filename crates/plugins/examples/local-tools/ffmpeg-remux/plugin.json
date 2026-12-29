@@ -1,0 +1,10 @@
+{
+  "id": "ffmpeg-remux",
+  "name": "视频转封装",
+  "description": "用此插件目录中的 FFmpeg 将第一个 MP4 或 MOV 转为 MKV，复制第一条视频及可选的第一条音频，保留原文件。",
+  "type": "node",
+  "entry": "index.mjs",
+  "commands": ["转为 MKV", "视频转封装"],
+  "permissions": ["native", "files.read", "files.path"],
+  "fileTypes": ["mp4", "mov"]
+}

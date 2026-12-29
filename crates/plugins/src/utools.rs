@@ -5,6 +5,7 @@ mod script;
 pub use import::{Import, preview};
 pub(crate) use script::check_script;
 
+use rtools_i18n::{tr, trf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -53,10 +54,10 @@ fn commands(value: &Value) -> Result<Vec<String>, String> {
         .as_array()
         .map_or(std::slice::from_ref(value), Vec::as_slice);
     for item in items.iter().filter(|v| v.is_string()) {
-        let name = label(item, 80).ok_or("uTools 文本指令必须为 1 至 80 个可见字符")?;
+        let name = label(item, 80).ok_or_else(|| tr("uTools 文本指令必须为 1 至 80 个可见字符"))?;
         if !names.iter().any(|s| s == name) {
             if names.len() >= 32 {
-                return Err("单个 uTools 功能最多支持 32 条不同的文本指令".into());
+                return Err(tr("单个 uTools 功能最多支持 32 条不同的文本指令").into());
             }
             names.push(name.to_owned());
         }
@@ -76,11 +77,11 @@ fn features(items: &[Value]) -> Result<Vec<Feature>, String> {
             continue;
         }
         if selected.len() >= 160 {
-            return Err("单个 uTools 插件最多支持 160 个文本功能".into());
+            return Err(tr("单个 uTools 插件最多支持 160 个文本功能").into());
         }
-        let code = label(&item["code"], 128).ok_or("uTools 功能缺少有效的 code")?;
+        let code = label(&item["code"], 128).ok_or_else(|| tr("uTools 功能缺少有效的 code"))?;
         if !codes.insert(code) {
-            return Err("uTools 插件的功能 code 重复".into());
+            return Err(tr("uTools 插件的功能 code 重复").into());
         }
         let explain = label(&item["explain"], 512)
             .or_else(|| label(&item["description"], 512))
@@ -92,7 +93,7 @@ fn features(items: &[Value]) -> Result<Vec<Feature>, String> {
         });
     }
     if selected.is_empty() {
-        return Err("没有适用于本机的 uTools 文本指令，暂不支持仅靠匹配规则触发的插件".into());
+        return Err(tr("没有适用于本机的 uTools 文本指令，暂不支持仅靠匹配规则触发的插件").into());
     }
     Ok(selected)
 }
@@ -112,28 +113,28 @@ fn stable_id(name: &str, features: &[Feature]) -> String {
 /// 只解析 JSON。调用者在读取脚本前还要用 package::check_entry 逐级检查文件。
 pub(crate) fn parse(_dir: &Path, raw: &str) -> Result<Manifest, String> {
     let data: Value = serde_json::from_str(raw.trim_start_matches('\u{feff}'))
-        .map_err(|e| format!("plugin.json 格式错误：{e}"))?;
+        .map_err(|e| trf!("plugin.json 格式错误：{}", e))?;
     if data.get("entry").is_some() {
-        return Err("请使用 uTools 的 preload 入口，不能同时声明 entry".into());
+        return Err(tr("请使用 uTools 的 preload 入口，不能同时声明 entry").into());
     }
     if !matches_platform(data.get("platform")) {
-        return Err("此 uTools 插件不支持当前系统".into());
+        return Err(tr("此 uTools 插件不支持当前系统").into());
     }
     let path = data["preload"]
         .as_str()
-        .ok_or("仅支持带独立 preload 脚本的 uTools 插件")?;
+        .ok_or_else(|| tr("仅支持带独立 preload 脚本的 uTools 插件"))?;
     let entry = path.strip_prefix("./").unwrap_or(path);
     if entry.len() > 512
         || !entry.ends_with(".js")
         || entry.contains(['\\', ':', '\0'])
         || entry.split('/').any(|p| matches!(p, "" | "." | ".."))
     {
-        return Err("preload 必须是插件目录内的相对 .js 路径".into());
+        return Err(tr("preload 必须是插件目录内的相对 .js 路径").into());
     }
     let features = features(
         data["features"]
             .as_array()
-            .ok_or("缺少 uTools 功能清单 features")?,
+            .ok_or_else(|| tr("缺少 uTools 功能清单 features"))?,
     )?;
     let name = label(&data["name"], 128)
         .or_else(|| label(&data["pluginName"], 128))

@@ -11,9 +11,10 @@ use boa_engine::{
 };
 use chrono::{DateTime, Offset};
 use chrono_tz::Tz;
+use rtools_i18n::tr;
 
 fn invalid() -> JsNativeError {
-    JsNativeError::typ().with_message("无效的参数或编码")
+    JsNativeError::typ().with_message(tr("无效的参数或编码"))
 }
 
 fn encode(_: &JsValue, args: &[JsValue], cx: &mut Context) -> JsResult<JsValue> {

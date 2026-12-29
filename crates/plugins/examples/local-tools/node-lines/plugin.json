@@ -1,0 +1,8 @@
+{
+  "id": "node-lines",
+  "name": "清单去重",
+  "description": "用本机 Node.js 处理逗号或换行分隔的清单，保留首次出现的顺序。",
+  "type": "node",
+  "entry": "index.mjs",
+  "permissions": ["native"]
+}

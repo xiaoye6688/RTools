@@ -1,5 +1,6 @@
 use super::{Feature, check_script, parse};
 use crate::package::{MAX_MANIFEST, MAX_SCRIPT_BYTES, check_entry, check_file, read_file};
+use rtools_i18n::{tr, trf};
 use std::{
     fmt,
     fs::{self, File},
@@ -60,14 +61,14 @@ fn write(path: &Path, content: &str) -> Result<(), String> {
             file.write_all(content.as_bytes())?;
             file.sync_all()
         })
-        .map_err(|e| format!("无法写入插件文件：{e}"))
+        .map_err(|e| trf!("无法写入插件文件：{}", e))
 }
 
 fn absent(path: &Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("无法检查本地插件目录：{e}")),
-        Ok(_) => Err("同名插件目录已存在，已保留原文件".into()),
+        Err(e) => Err(trf!("无法检查本地插件目录：{}", e)),
+        Ok(_) => Err(tr("同名插件目录已存在，已保留原文件").into()),
     }
 }
 
@@ -77,9 +78,9 @@ impl Import {
         // 公开的预览字段仅用于显示，目标目录必须来自原始清单。
         let meta = parse(root, &self.files.manifest)?;
         if self.id != meta.id || self.name != meta.name || self.features != meta.features {
-            return Err("插件预览信息已变化，请重新选择".into());
+            return Err(tr("插件预览信息已变化，请重新选择").into());
         }
-        fs::create_dir_all(root).map_err(|e| format!("无法创建本地插件目录：{e}"))?;
+        fs::create_dir_all(root).map_err(|e| trf!("无法创建本地插件目录：{}", e))?;
         check_file(root, true)?;
         let physical_root = root.canonicalize().map_err(|e| e.to_string())?;
         let target = physical_root.join(&meta.id);
@@ -87,15 +88,20 @@ impl Import {
         // 暂存目录不在发现范围内。复制白名单内的两个文件，不迁移 HTML、依赖或托管标记。
         let stage = tempfile::Builder::new()
             .prefix(".rtools-import-")
-            .tempdir_in(physical_root.parent().ok_or("请使用独立插件目录")?)
-            .map_err(|e| format!("无法暂存本地插件：{e}"))?;
+            .tempdir_in(
+                physical_root
+                    .parent()
+                    .ok_or_else(|| tr("请使用独立插件目录"))?,
+            )
+            .map_err(|e| trf!("无法暂存本地插件：{}", e))?;
         let out = stage.path().join(&meta.entry);
-        fs::create_dir_all(out.parent().ok_or("preload 路径无效")?).map_err(|e| e.to_string())?;
+        fs::create_dir_all(out.parent().ok_or_else(|| tr("preload 路径无效"))?)
+            .map_err(|e| e.to_string())?;
         write(&out, &self.files.script)?;
         write(&stage.path().join("plugin.json"), &self.files.manifest)?;
         check_entry(stage.path(), &meta.entry)?;
         absent(&target)?;
-        fs::rename(stage.path(), &target).map_err(|e| format!("导入插件失败：{e}"))?;
+        fs::rename(stage.path(), &target).map_err(|e| trf!("导入插件失败：{}", e))?;
         let _ = stage.keep();
         // 返回与 discover(root) 一致的路径，避免 macOS /private 或 Windows 路径前缀差异。
         Ok(root.join(meta.id))

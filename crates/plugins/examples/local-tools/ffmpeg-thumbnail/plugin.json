@@ -1,0 +1,10 @@
+{
+  "id": "ffmpeg-thumbnail",
+  "name": "FFmpeg 缩略图",
+  "description": "用插件工具目录中的 FFmpeg 将第一张图片缩放到 320 × 320 像素内，在数据目录新建 PNG。",
+  "type": "node",
+  "entry": "index.mjs",
+  "commands": ["缩略图"],
+  "permissions": ["native", "files.read"],
+  "fileTypes": ["png", "jpg", "jpeg"]
+}

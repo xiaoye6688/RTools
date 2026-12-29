@@ -1,0 +1,8 @@
+{
+  "id": "rust-bytes",
+  "name": "输入包大小",
+  "description": "用本机 rustc 编译并运行单文件程序，计算宿主发送的 JSON 数据量。",
+  "type": "rust",
+  "entry": "main.rs",
+  "permissions": ["native"]
+}

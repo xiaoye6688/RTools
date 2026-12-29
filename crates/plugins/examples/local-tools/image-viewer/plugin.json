@@ -1,0 +1,11 @@
+{
+  "id": "image-viewer",
+  "name": "图片预览",
+  "description": "查看 PNG、JPEG 和本次截图的尺寸与文件大小。支持方向键切换，多张图片留在本机。",
+  "type": "webview",
+  "entry": "index.html",
+  "commands": ["看图", "图片预览"],
+  "permissions": ["files.read", "screenshot"],
+  "fileTypes": ["png", "jpg", "jpeg"],
+  "window": { "width": 840, "height": 620 }
+}

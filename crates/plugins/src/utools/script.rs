@@ -1,10 +1,12 @@
 //! 兼容性预检只给出明显依赖的提前提示。实际能力仍由独立进程和模块加载器限制。
 
+use rtools_i18n::tr;
+
 /// 识别常见 Node.js 调用和模块导入，不会加载或执行脚本。
 pub(crate) fn check_script(source: &str) -> Result<(), String> {
     let source = source.trim_start_matches('\u{feff}');
     if source.trim().is_empty() || source.contains('\0') {
-        return Err("preload 脚本为空或不是有效文本".into());
+        return Err(tr("preload 脚本为空或不是有效文本").into());
     }
     let mut tokens = Tokens(source.as_bytes()).peekable();
     let mut previous = None;
@@ -18,9 +20,10 @@ pub(crate) fn check_script(source: &str) -> Result<(), String> {
             _ => false,
         };
         if unsupported {
-            return Err(
-                "仅支持独立的 uTools preload 脚本，不支持 require、Node.js 或其他模块依赖".into(),
-            );
+            return Err(tr(
+                "仅支持独立的 uTools preload 脚本，不支持 require、Node.js 或其他模块依赖",
+            )
+            .into());
         }
         previous = Some(word);
     }

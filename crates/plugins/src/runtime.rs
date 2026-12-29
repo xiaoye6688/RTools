@@ -1,12 +1,16 @@
+mod adapters;
+
 use crate::{
-    Row, View,
+    Row, View, network,
     package::Bundle,
-    session::{Replay, Reply},
+    session::{Grant, Replay, Reply},
 };
 use boa_engine::context::time::FixedClock;
 use boa_engine::{
-    Context, Module, Source, builtins::promise::PromiseState, js_string, module::MapModuleLoader,
+    Context, JsString, Module, Source, builtins::promise::PromiseState, js_string,
+    module::MapModuleLoader, property::Attribute,
 };
+use rtools_i18n::{tr, trf};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{path::Path, rc::Rc};
@@ -25,6 +29,7 @@ struct Snapshot {
     qr: Option<String>,
     storage: Option<String>,
     random: Vec<String>,
+    pin_requested: bool,
 }
 
 #[derive(Default, Deserialize)]
@@ -43,7 +48,7 @@ fn parse(name: &str, source: &str, cx: &mut Context) -> Result<Module, String> {
         None,
         cx,
     )
-    .map_err(|e| format!("无法解析 {name}：{e}"))
+    .map_err(|e| trf!("无法解析 {}：{}", name, e))
 }
 
 // 初始化模块先于用户脚本执行，保证顶层的 dbStorage 读取也能重放。
@@ -55,7 +60,7 @@ fn utools_driver(
     loader: &MapModuleLoader,
     cx: &mut Context,
 ) -> Result<String, String> {
-    let adapter = parse("utools.js", include_str!("utools.mjs"), cx)?;
+    let adapter = adapters::utools(cx)?;
     loader.insert("rtools-utools", adapter);
     let state =
         serde_json::to_string(&(&replay.initial, &replay.random)).map_err(|e| e.to_string())?;
@@ -74,7 +79,7 @@ fn utools_driver(
     ))
 }
 
-fn snapshot(bundle: &Bundle, replay: &Replay) -> Result<Snapshot, String> {
+fn snapshot(bundle: &Bundle, replay: &Replay, grant: Option<&Grant>) -> Result<Snapshot, String> {
     // MapModuleLoader only knows about the modules explicitly provided below.
     // Neither static nor dynamic imports fall back to the host filesystem.
     let loader = Rc::new(MapModuleLoader::new());
@@ -88,8 +93,16 @@ fn snapshot(bundle: &Bundle, replay: &Replay) -> Result<Snapshot, String> {
     limits.set_recursion_limit(512);
     limits.set_stack_size_limit(128 * 1024);
     crate::data::install(&mut cx).map_err(|e| e.to_string())?;
+    // 两种 JS 入口都可以在模块加载时创建翻译表。只读语言不依赖文件或网络权限。
+    cx.register_global_property(
+        js_string!("__rtoolsLanguage"),
+        JsString::from(replay.language.as_str()),
+        Attribute::empty(),
+    )
+    .map_err(|_| tr("加载插件语言失败"))?;
     if bundle.features.is_empty() {
-        let sdk = parse("sdk.js", include_str!("compat.mjs"), &mut cx)?;
+        network::install(&mut cx, grant).map_err(|_| tr("加载插件输入失败"))?;
+        let sdk = adapters::compat(&mut cx)?;
         for name in ["@rtools/declarative-ui", "react"] {
             loader.insert(name, sdk.clone());
         }
@@ -124,13 +137,13 @@ fn snapshot(bundle: &Bundle, replay: &Replay) -> Result<Snapshot, String> {
     let evaluated = main.load_link_evaluate(&mut cx);
     cx.run_jobs().map_err(|e| e.to_string())?;
     match evaluated.state() {
-        PromiseState::Pending => return Err("插件仍在等待不受支持的异步操作".into()),
+        PromiseState::Pending => return Err(tr("插件仍在等待不受支持的异步操作").into()),
         PromiseState::Rejected(error) => {
             let reason = error
                 .to_string(&mut cx)
                 .map(|s| s.to_std_string_escaped())
                 .unwrap_or_else(|_| error.display().to_string());
-            return Err(format!("插件执行失败：{reason}"));
+            return Err(trf!("插件执行失败：{}", reason));
         }
         PromiseState::Fulfilled(_) => {}
     }
@@ -138,15 +151,18 @@ fn snapshot(bundle: &Bundle, replay: &Replay) -> Result<Snapshot, String> {
         .get_value(js_string!("default"), &mut cx)
         .map_err(|e| e.to_string())?
         .as_string()
-        .ok_or("插件未返回视图")?
+        .ok_or(tr("插件未返回视图"))?
         .to_std_string_escaped();
     if result.len() > 768 * 1024 {
-        return Err("插件返回内容过长".into());
+        return Err(tr("插件返回内容过长").into());
     }
-    serde_json::from_str(&result).map_err(|e| format!("插件视图无效：{e}"))
+    serde_json::from_str(&result).map_err(|e| trf!("插件视图无效：{}", e))
 }
 
-pub(super) fn run(bundle: Bundle, replay: &Replay) -> Result<Reply, String> {
+pub(super) fn run(bundle: Bundle, replay: &Replay, grant: Option<&Grant>) -> Result<Reply, String> {
+    if !bundle.features.is_empty() && grant.is_some() {
+        return Err(tr("uTools 文本插件不支持此类授权").into());
+    }
     let mut digest = Sha256::new()
         .chain_update(bundle.entry.as_bytes())
         .chain_update([u8::from(bundle.clipboard)]);
@@ -167,9 +183,10 @@ pub(super) fn run(bundle: Bundle, replay: &Replay) -> Result<Reply, String> {
             .as_ref()
             .is_some_and(|v| *v != script_version)
     {
-        return Err("插件文件已变化，请重新运行".into());
+        return Err(tr("插件文件已变化，请重新运行").into());
     }
-    let view = snapshot(&bundle, replay)?;
+    let (view, network) =
+        network::with_client(grant, &replay.network, || snapshot(&bundle, replay, grant))?;
     let mut rows = Vec::new();
     for item in view.rows.into_iter().take(MAX_ROWS) {
         let action = item.action.filter(|i| *i < MAX_ROWS).map(|i| i.to_string());
@@ -185,6 +202,7 @@ pub(super) fn run(bundle: Bundle, replay: &Replay) -> Result<Reply, String> {
         storage: view.storage,
         random: view.random,
         script_version,
+        network,
         view: View {
             title: if view.title.is_empty() {
                 bundle.name
@@ -200,6 +218,7 @@ pub(super) fn run(bundle: Bundle, replay: &Replay) -> Result<Reply, String> {
                 .filter(|_| bundle.clipboard && !replay.steps.is_empty()),
             image: view.qr.as_deref().and_then(crate::preview::rasterize),
             image_copy_allowed: bundle.clipboard,
+            pin_requested: view.pin_requested && bundle.features.is_empty(),
         },
     })
 }

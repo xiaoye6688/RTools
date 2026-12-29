@@ -1,7 +1,6 @@
-// Compatibility ABI evaluated by Boa in a short-lived worker. The only
-// native helpers are the bounded data conversions in data.rs.
+// Compatibility ABI evaluated by Boa in a short-lived worker.
 const noop = () => {};
-const unsupported = async () => { throw new Error("兼容模式不开放此系统功能"); };
+const unsupported = async () => { throw new Error(ui.unsupported); };
 const text = value => {
     if (typeof value === "string" || typeof value === "number") return String(value);
     if (value && typeof value === "object") return text(value.text ?? value.title ?? value.label);
@@ -41,7 +40,8 @@ export function createElement(type, props, ...children) {
 }
 export default { createElement, Fragment };
 
-export const getLocale = () => "zh-CN";
+export const getLanguage = () => __rtoolsLanguage;
+export const getLocale = getLanguage;
 export const useLocale = getLocale;
 export function createTranslator(messages, options = {}) {
     return (key, values = {}) => {
@@ -51,6 +51,15 @@ export function createTranslator(messages, options = {}) {
     };
 }
 let notice = "", copy = null, canCopy = false;
+let pinRequested = false;
+export function requestPin() { pinRequested = true; }
+const send = typeof __rtoolsRequest === "function" ? __rtoolsRequest : () => {
+    throw new Error(ui.networkDenied);
+};
+export const http = {
+    async get(url) { return send(url); },
+    async post(url, json) { return send(url, JSON.stringify(json)); }
+};
 export const getHostTransport = () => null;
 export const getDeclarativeBridge = () => null;
 let pendingPrompt = null, approvedPrompt = null;
@@ -71,7 +80,7 @@ export async function showToast(style, title, message) {
 export async function showHUD(message) { notice = text(message); }
 export const Clipboard = {
     async copy(value) {
-        if (!canCopy) throw new Error("兼容模式只允许用户主动复制文本");
+        if (!canCopy) throw new Error(ui.copyDenied);
         copy = text(value);
     },
     read: unsupported, readText: unsupported, paste: unsupported
@@ -104,7 +113,7 @@ globalThis.TextEncoder = class {
 };
 globalThis.TextDecoder = class {
     constructor(label = "utf-8", options = {}) {
-        if (!/^utf-?8$/i.test(label)) throw new Error("只支持 UTF-8");
+        if (!/^utf-?8$/i.test(label)) throw new Error(ui.utf8Only);
         this.fatal = options.fatal === true;
     }
     decode(value = new Uint8Array()) {
@@ -118,7 +127,7 @@ function randomBytes(size) {
     const previous = random[randomCursor];
     if (previous !== undefined) {
         const bytes = Uint8Array.from(atob(previous), c => c.charCodeAt(0));
-        if (bytes.length !== size) throw new Error("插件状态已变化，请重新运行");
+        if (bytes.length !== size) throw new Error(ui.stateChanged);
         randomCursor++;
         return bytes;
     }
@@ -130,7 +139,7 @@ function randomBytes(size) {
 }
 globalThis.crypto = {
     getRandomValues(array) {
-        if (!(array instanceof Uint8Array)) throw new Error("只支持 Uint8Array");
+        if (!(array instanceof Uint8Array)) throw new Error(ui.bytesOnly);
         array.set(randomBytes(array.length));
         return array;
     },
@@ -240,7 +249,7 @@ async function settle() {
         for (let step = 0; step < 16; step++) await Promise.resolve();
         if (!dirty && page === current()) break;
     }
-    if (!tree || !tree.props) throw new Error("此插件未返回受支持的声明式界面");
+    if (!tree || !tree.props) throw new Error(ui.unsupportedView);
     return tree;
 }
 function walk(node, visit, depth = 0) {
@@ -322,7 +331,7 @@ function project(tree) {
             fields[p.id] = p.value ?? p.defaultValue;
             const value = fields[p.id];
             if (type === "Checkbox") {
-                addRow(p.title || p.label, value ? "已选" : "未选", p.onChange && (() => p.onChange(!value)));
+                addRow(p.title || p.label, value ? ui.selected : ui.notSelected, p.onChange && (() => p.onChange(!value)));
             } else if (type === "Dropdown" && p.onChange) {
                 const index = children.findIndex(c => c.props.value === value);
                 const next = children[(index + 1) % children.length];
@@ -345,16 +354,16 @@ function project(tree) {
     const filter = props.searchBarAccessory;
     if (filter?.props?.onChange) {
         const choices = filter.children.map(({props: option}) => ({
-            title: option.title, subtitle: option.value === filter.props.value ? "已选" : "",
+            title: option.title, subtitle: option.value === filter.props.value ? ui.selected : "",
             handler: () => filter.props.onChange(option.value)
         }));
         const active = choices.find(choice => choice.subtitle);
-        addRow("筛选", active?.title || "", () => openMenu("筛选", choices));
+        addRow(ui.filter, active?.title || "", () => openMenu(ui.filter, choices));
     }
     if (secondary.length) {
-        addRow("更多操作", "", () => openMenu("更多操作", secondary));
+        addRow(ui.moreActions, "", () => openMenu(ui.moreActions, secondary));
     }
-    if (pages.length > 1) addRow("返回上一级", "", nav.pop);
+    if (pages.length > 1) addRow(ui.back, "", nav.pop);
     return {
         callbacks,
         view: {
@@ -365,15 +374,17 @@ function project(tree) {
     };
 }
 export async function renderPlugin(entry, query, history, allowed, initial, replayRandom) {
-    if (typeof entry !== "function") throw new Error("插件缺少默认导出的声明式组件");
+    if (typeof entry !== "function") throw new Error(ui.missingExport);
     for (const [key, value] of JSON.parse(initial)) storage.set(key, value);
     random = replayRandom;
-    nav.push(() => entry({ query, searchText: query, arguments: {} }));
+    const { files = [], screenshot = null } = __rtoolsInput ?? {};
+    nav.push(() => entry({ query, searchText: query, arguments: {}, language: getLanguage(), files, screenshot }));
     let projected = project(await search(await settle(), query));
     for (const [index, input] of history) {
         const callback = projected.callbacks[index];
-        if (!callback) throw new Error("操作已变更，请重新运行插件");
+        if (!callback) throw new Error(ui.actionChanged);
         copy = null;
+        pinRequested = false;
         notice = "";
         wroteStorage = false;
         pendingPrompt = null;
@@ -392,10 +403,10 @@ export async function renderPlugin(entry, query, history, allowed, initial, repl
             copy = null;
             projected = {
                 view: {
-                    title: "确认操作", text: prompt.message,
+                    title: ui.confirmAction, text: prompt.message,
                     rows: [
-                        { title: "取消", action: 0 },
-                        { title: prompt.label || "确认", action: 1 }
+                        { title: ui.cancel, action: 0 },
+                        { title: prompt.label || ui.confirm, action: 1 }
                     ]
                 },
                 callbacks: [noop, async () => {
@@ -405,9 +416,9 @@ export async function renderPlugin(entry, query, history, allowed, initial, repl
             };
         }
     }
-    if (copy !== null) notice = "已生成文本，请手动复制";
+    if (copy !== null) notice = ui.copyReady;
     return {
-        ...projected.view, notice, copy, random,
+        ...projected.view, notice, copy, random, pin_requested: pinRequested,
         storage: history.length && wroteStorage ? JSON.stringify(Array.from(storage)) : null
     };
 }

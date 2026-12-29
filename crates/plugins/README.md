@@ -5,7 +5,7 @@ RTools 标准版支持两种本地 JavaScript 插件。开发新插件可用 RTo
 | 你手上的文件 | 从哪里开始 |
 | --- | --- |
 | `plugin.json` 有 `preload` 和 `features` | 在「我的插件」选择「导入 uTools 插件」 |
-| `plugin.json` 有 `id`、`name` 和 `entry` | 在「我的插件」打开「JS 目录」，放入整个 RTools 插件文件夹后刷新 |
+| `plugin.json` 有 `id`、`name` 和 `entry` | 在「我的插件」打开「插件目录」，放入整个 RTools 插件文件夹后刷新 |
 | 只有 `.upx`、网页或安装程序 | 向作者索取解压后的源码，核对插件依赖后再决定能否导入 |
 
 **只运行来源可信、用途明确的插件。** 建议先用本仓库的示例，或核对作者提供的清单和脚本。预检可发现部分不支持的依赖，无法保证脚本安全或所有功能都能运行。独立进程有资源限制，未提供完整的系统沙箱或作者签名验证。
@@ -24,7 +24,7 @@ RTools 标准版支持两种本地 JavaScript 插件。开发新插件可用 RTo
 | `length 😸ab` | 显示「字符数 3」。示例按 Unicode 码点计数 |
 | `你好，世界` | 先选「统计长度」，再看到「字符数 5」 |
 
-导入使用插件名称和适用于本机的功能 `code` 集合生成本地标识。再次导入同一标识或遇到同名目录时会保留已有文件。可通过「JS 目录」核对安装副本，备份后再手动调整。本地导入不关联插件市场的版本和更新。
+导入使用插件名称和适用于本机的功能 `code` 集合生成本地标识。再次导入同一标识或遇到同名目录时会保留已有文件。可通过「插件目录」核对安装副本，备份后再手动调整。本地导入不关联插件市场的版本和更新。
 
 ### 指令如何传给脚本
 
@@ -60,9 +60,15 @@ const action = { code: "transform", type: "text", payload: "Hello 世界", from:
 
 RTools 只加载独立的纯 JavaScript 脚本。即使清单提供了 `main`，也不会加载 HTML。依赖 DOM、`require`、模块导入、Node.js、Electron、原生扩展或其他 uTools 系统接口的插件需要作者改写。可对照 uTools 的[清单说明](https://www.u-tools.cn/docs/development/plugin-json.html)、[事件文档](https://www.u-tools.cn/docs/api-reference/events.html)和[模板文档](https://www.u-tools.cn/docs/developer/information/window-exports.html)检查源码。上表列出了 RTools 实际实现的范围。
 
+## 开发本地扩展
+
+标准版支持[本地插件开发](../../docs/local-plugins.md)。声明式 JS 可按次申请 HTTPS、文件和截图，或申请固定。HTML/CSS/JS、Node.js、TypeScript 和 Rust 使用独立的入口类型。仅手动安装的本地插件可使用这些扩展能力，uTools 适配和市场插件仍沿用原权限。
+
+从 `@rtools/declarative-ui` 导入 `getLanguage` 并调用 `getLanguage()`，即可读取本次运行使用的 RTools 界面语言。默认导出函数也会收到 `language` 参数。无需声明额外权限。参见[获取当前语言](../../docs/local-plugins.md#获取当前语言)。
+
 ## 编写 RTools 声明式插件
 
-在「我的插件」底部打开「JS 目录」，新建 `my-counter` 文件夹。在其中创建 `plugin.json` 和 `index.js`。以下示例用一个列表项展示输入的码点数。
+在「我的插件」底部打开「插件目录」，新建 `my-counter` 文件夹。在其中创建 `plugin.json` 和 `index.js`。以下示例用一个列表项展示输入的码点数。
 
 **plugin.json**
 
@@ -102,7 +108,7 @@ export default function Counter({ query }) {
 - **复制**　uTools 脚本首次运行就调用 `copyText` 时，先点「准备复制」查看输出。选择列表项时生成的文本可直接预览。两种插件都必须由用户点「复制结果」才会写入剪贴板。插件无法读取剪贴板或直接粘贴。
 - **保存**　首次运行的写入不会自动落盘。uTools 插件如有待保存的更改，会出现「保存插件数据」操作。后续点击或应用编辑时，插件在该次操作中发起的写入也可保存。宿主检查数据大小和已有版本，若数据已被另一操作更新，请重新运行。
 - **数据位置**　宿主将数据以明文 JSON 保存到应用数据目录下的 `plugin-data`，按规范化安装路径和插件标识隔离。更换安装路径或标识会使用另一份数据。不会导入 uTools 的原有数据库，请勿存入密码、令牌等敏感信息。
-- **系统能力**　脚本无法通过插件接口联网、任意读写文件、调用系统对话框、截图或启动进程。额外声明权限不会开放这些能力。
+- **系统能力**　默认不提供网络、任意文件读写、截图或进程访问。手动安装的声明式 JS 可声明 HTTPS 来源和受限输入，授权后接收文件与框选截图的副本。授权与运行规则见[本地扩展说明](../../docs/local-plugins.md)。
 
 ## 限额与验证
 

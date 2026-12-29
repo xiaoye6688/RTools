@@ -1,5 +1,7 @@
 //! End-to-end worker tests use a custom harness, since the test executable is
 //! itself the worker. Only these local fixtures are executed by cargo test.
+#[path = "worker/authorized.rs"]
+mod authorized;
 #[path = "worker/utools.rs"]
 mod utools;
 use rtools_plugins::{discover, render_in, run_worker_if_requested, with_input};
@@ -38,6 +40,9 @@ fn plugin(root: &Path, name: &str, script: &str, permissions: &[&str]) -> PathBu
 fn main() {
     if run_worker_if_requested() {
         return;
+    }
+    if std::env::args().nth(1).as_deref() == Some("--verify-authorized") {
+        return authorized::verify();
     }
     let temp = tempfile::tempdir().unwrap();
     let plugins = temp.path().join("plugins");
@@ -99,6 +104,7 @@ fn main() {
     );
     check_runtime_boundaries(&plugins, &storage);
     utools::verify();
+    authorized::isolated(&storage);
     println!("ok isolated worker, storage, permissions, form edits, imports, confirmation, limits");
 }
 

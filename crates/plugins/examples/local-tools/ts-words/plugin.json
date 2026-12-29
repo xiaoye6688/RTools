@@ -1,0 +1,8 @@
+{
+  "id": "ts-words",
+  "name": "英文词频",
+  "description": "用本机 Node.js 运行 TypeScript，按出现次数列出前十个英文单词。",
+  "type": "typescript",
+  "entry": "index.mts",
+  "permissions": ["native"]
+}

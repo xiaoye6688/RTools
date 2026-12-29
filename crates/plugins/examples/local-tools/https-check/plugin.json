@@ -1,0 +1,9 @@
+{
+  "id": "https-check",
+  "name": "HTTPS 请求示例",
+  "description": "点击按钮后请求 example.com 首页，显示返回文本长度。不会附带输入或文件。",
+  "type": "js",
+  "entry": "index.js",
+  "permissions": ["network"],
+  "origins": ["https://example.com"]
+}

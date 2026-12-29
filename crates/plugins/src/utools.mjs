@@ -23,7 +23,7 @@ export function initializeUtools(initial, replayRandom) {
     for (const [key, value] of JSON.parse(initial)) data.set(key, value);
     const next = Math.random;
     Math.random = () => {
-        if (random.length >= 256) throw new Error("插件随机数调用次数超限");
+        if (random.length >= 256) throw new Error(ui.randomLimit);
         const value = replayRandom[random.length] ?? String(next());
         random.push(value);
         return Number(value);
@@ -33,7 +33,7 @@ export function initializeUtools(initial, replayRandom) {
 // 值按 JSON 复制，避免修改读出的对象时隐式修改插件存储。
 function clone(value) {
     const encoded = JSON.stringify(value);
-    if (encoded === undefined) throw new Error("插件数据必须可转换为 JSON");
+    if (encoded === undefined) throw new Error(ui.invalidData);
     return JSON.parse(encoded);
 }
 
@@ -61,8 +61,10 @@ globalThis.exports = {};
 globalThis.console = { debug: noop, log: noop, info: noop, warn: noop, error: noop };
 globalThis.utools = {
     dbStorage,
+    // RTools 扩展，跟随本次运行使用的界面语言。
+    getLanguage: () => __rtoolsLanguage,
     onPluginEnter(callback) {
-        if (typeof callback !== "function") throw new Error("插件进入事件缺少回调函数");
+        if (typeof callback !== "function") throw new Error(ui.missingCallback);
         handlers.push(callback);
     },
     showNotification(message) {
@@ -94,18 +96,18 @@ function matchCommand(features, query) {
 }
 
 function setList(list) {
-    if (!Array.isArray(list)) throw new Error("插件列表必须是数组");
+    if (!Array.isArray(list)) throw new Error(ui.invalidList);
     items = list.slice(0, MAX_ROWS);
 }
 
 async function invoke(fn, receiver, ...args) {
-    if (typeof fn !== "function") throw new Error("插件缺少相应的文本处理函数");
+    if (typeof fn !== "function") throw new Error(ui.missingHandler);
     try {
         const result = await fn.call(receiver, ...args);
         if (Array.isArray(result)) setList(result);
         if (typeof result === "string") text = result;
     } catch (error) {
-        throw new Error("插件执行出错或使用了不支持的接口：" + (error?.message ?? error));
+        throw new Error(ui.unsupported.replace(/\{0?\}/, () => String(error?.message ?? error)));
     }
 }
 
@@ -118,22 +120,22 @@ async function enter(feature, word, command = feature.cmds[0]) {
     const templates = window.exports;
     if (!templates || !Object.prototype.hasOwnProperty.call(templates, feature.code)) {
         if (handlers.length) return;
-        throw new Error("没有找到对应的 window.exports 功能或 onPluginEnter 回调");
+        throw new Error(ui.missingFeature);
     }
     const { mode, args } = templates[feature.code] ?? {};
     if (mode !== "list" && mode !== "none") {
-        throw new Error("仅支持 uTools 的 none 和 list 文本模板");
+        throw new Error(ui.invalidTemplate);
     }
     if (mode === "none") {
         await invoke(args?.enter, args, action);
         return;
     }
-    if (!args?.enter && !args?.search) throw new Error("列表模板缺少 enter 或 search 回调");
+    if (!args?.enter && !args?.search) throw new Error(ui.missingListHandler);
     if (args.select) select = item => invoke(args.select, args, action, item, setList);
     if (args.enter) await invoke(args.enter, args, action, setList);
     if (args.search) {
         search = {
-            label: args.placeholder || "搜索列表",
+            label: args.placeholder || ui.search,
             value: word,
             async update(value) {
                 this.value = value;
@@ -145,11 +147,11 @@ async function enter(feature, word, command = feature.cmds[0]) {
 }
 
 async function start(features, query) {
-    if (!features.length) throw new Error("插件没有可用的文本指令");
+    if (!features.length) throw new Error(ui.noCommands);
     const match = matchCommand(features, query);
     if (match) return enter(match.feature, match.word, match.command);
     if (features.length === 1) return enter(features[0], query);
-    title = "选择插件功能";
+    title = ui.chooseFeature;
     items = features.map(feature => ({
         title: feature.cmds[0] || feature.code, description: feature.explain, feature
     }));
@@ -164,7 +166,7 @@ function clip(value, limit) {
 
 function saveData() {
     dirty = true;
-    notice = "已保存插件数据";
+    notice = ui.saved;
 }
 
 function project() {
@@ -180,15 +182,15 @@ function project() {
     }
     const reserve = Number(pendingCopy) + Number(pendingSave) + Number(!!search);
     for (const item of items.slice(0, MAX_ROWS - reserve)) {
-        const label = item?.title ?? (typeof item === "string" ? item : "未命名项目");
+        const label = item?.title ?? (typeof item === "string" ? item : ui.untitled);
         const choose = select;
         add(label, item?.description, choose && (() => choose(item)));
     }
     if (pendingCopy) {
         const value = proposed;
-        add("准备复制", value, () => { proposed = value; });
+        add(ui.copy, value, () => { proposed = value; });
     }
-    if (pendingSave) add("保存插件数据", "保存到此插件的本地存储", saveData);
+    if (pendingSave) add(ui.save, ui.saveHint, saveData);
     if (search) add(search.label, "", value => search.update(value), search.value);
     return { rows, callbacks };
 }
@@ -202,7 +204,7 @@ export async function renderUtools(features, query, history, allowed, initial, r
     for (const [index, input] of history) {
         const callback = frame.callbacks[index];
         if (!callback || frame.rows[index].editable !== (input !== null)) {
-            throw new Error("插件操作已变化，请重新运行");
+            throw new Error(ui.actionChanged);
         }
         // 保存只提交当前数据，不丢掉待复制的结果，也不代用户确认复制。
         if (callback !== saveData) {
@@ -217,10 +219,10 @@ export async function renderUtools(features, query, history, allowed, initial, r
         frame = project();
     }
     const copy = history.length && allowed && !pendingCopy ? proposed : null;
-    if (copy !== null) notice = "已生成文本，请手动复制";
-    if (proposed !== null && !allowed) notice = "此插件未获复制权限";
+    if (copy !== null) notice = ui.copyReady;
+    if (proposed !== null && !allowed) notice = ui.copyDenied;
     if (!text && copy === null && !frame.rows.length) {
-        text = notice || "插件未返回文本或列表";
+        text = notice || ui.noResult;
         notice = "";
     }
     return {

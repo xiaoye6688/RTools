@@ -1,4 +1,5 @@
-use super::{Plugin, utools};
+use super::{Plugin, extension::Extension, utools};
+use rtools_i18n::{tr, trf};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fs;
@@ -15,6 +16,7 @@ struct Manifest {
     name: String,
     #[serde(default)]
     description: String,
+    #[serde(alias = "main")]
     entry: String,
     #[serde(default)]
     permissions: Vec<String>,
@@ -23,6 +25,8 @@ struct Manifest {
     targets: Option<serde_json::Value>,
     #[serde(skip)]
     features: Vec<utools::Feature>,
+    #[serde(skip)]
+    extension: Extension,
 }
 
 pub(crate) struct Bundle {
@@ -35,20 +39,19 @@ pub(crate) struct Bundle {
 }
 
 pub(super) fn check_file(path: &Path, directory: bool) -> Result<(), String> {
-    let metadata =
-        fs::symlink_metadata(path).map_err(|e| format!("无法读取插件目录或文件：{e}"))?;
+    let metadata = fs::symlink_metadata(path).map_err(|e| trf!("无法读取插件目录或文件：{}", e))?;
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         if metadata.file_attributes() & 0x400 != 0 {
-            return Err("插件不能引用重解析点".into());
+            return Err(tr("插件不能引用重解析点").into());
         }
     }
     if metadata.is_symlink()
         || (directory && !metadata.is_dir())
         || (!directory && !metadata.is_file())
     {
-        return Err("不支持链接或特殊文件".into());
+        return Err(tr("不支持链接或特殊文件").into());
     }
     Ok(())
 }
@@ -58,9 +61,9 @@ pub(super) fn read_file(path: &Path, limit: usize) -> Result<String, String> {
     let mut content = String::new();
     fs::File::open(path)
         .and_then(|f| f.take(limit as u64 + 1).read_to_string(&mut content))
-        .map_err(|e| format!("插件文件读取失败：{e}"))?;
+        .map_err(|e| trf!("插件文件读取失败：{}", e))?;
     if content.len() > limit {
-        return Err("插件文件超出大小限制".into());
+        return Err(tr("插件文件超出大小限制").into());
     }
     Ok(content)
 }
@@ -80,7 +83,7 @@ fn inspect(dir: &Path) -> Result<(Manifest, PathBuf), String> {
     check_file(dir, true)?;
     let text = read_file(&dir.join("plugin.json"), MAX_MANIFEST)?;
     let raw: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
-        .map_err(|e| format!("plugin.json 格式错误：{e}"))?;
+        .map_err(|e| trf!("plugin.json 格式错误：{}", e))?;
     if raw.get("preload").is_some() {
         let parsed = utools::parse(dir, &text)?;
         let entry = check_entry(dir, &parsed.entry)?;
@@ -93,31 +96,38 @@ fn inspect(dir: &Path) -> Result<(Manifest, PathBuf), String> {
             native_components: vec![],
             targets: None,
             features: parsed.features,
+            extension: Extension::default(),
         };
         return Ok((manifest, entry));
     }
-    let manifest: Manifest =
-        serde_json::from_value(raw).map_err(|e| format!("RTools 清单格式错误：{e}"))?;
+    let mut manifest: Manifest =
+        serde_json::from_value(raw.clone()).map_err(|e| trf!("RTools 清单格式错误：{}", e))?;
     if !valid_id(&manifest.id) || manifest.name.trim().is_empty() || manifest.name.len() > 512 {
-        return Err("插件名称或标识无效".into());
+        return Err(tr("插件名称或标识无效").into());
     }
     if !manifest.native_components.is_empty() {
-        return Err("JS 兼容模式不加载原生插件组件".into());
+        return Err(tr("JS 兼容模式不加载原生插件组件").into());
     }
     if manifest.targets.is_some() {
-        return Err("不支持指定其他运行环境的插件".into());
+        return Err(tr("不支持指定其他运行环境的插件").into());
     }
-    let entry = check_entry(dir, &manifest.entry)?;
+    manifest.extension = Extension::parse(raw, &manifest.entry, &manifest.permissions)?;
+    let entry = check_local_entry(dir, &manifest.entry)?;
     Ok((manifest, entry))
 }
 
 pub(super) fn check_entry(dir: &Path, entry: &str) -> Result<PathBuf, String> {
+    if !entry.ends_with(".js") {
+        return Err(tr("插件入口必须是 .js 文件").into());
+    }
+    check_local_entry(dir, entry)
+}
+
+pub(crate) fn check_local_entry(dir: &Path, entry: &str) -> Result<PathBuf, String> {
+    check_file(dir, true)?;
     let entry = entry.strip_prefix("./").unwrap_or(entry);
-    if entry.len() > 512
-        || !entry.ends_with(".js")
-        || entry.split('/').any(|p| !valid_id(p) || p.ends_with('.'))
-    {
-        return Err("插件入口必须是插件目录中的相对 .js 路径".into());
+    if entry.len() > 512 || entry.split('/').any(|p| !valid_id(p)) {
+        return Err(tr("插件入口必须是插件目录中的相对路径").into());
     }
     let mut entry_dir = dir.to_path_buf();
     let mut parts = entry.split('/').peekable();
@@ -130,6 +140,10 @@ pub(super) fn check_entry(dir: &Path, entry: &str) -> Result<PathBuf, String> {
 
 pub(super) fn identity(dir: &Path) -> Result<String, String> {
     inspect(dir).map(|(manifest, _)| manifest.id)
+}
+
+pub(super) fn profile(dir: &Path) -> Result<(String, Extension), String> {
+    inspect(dir).map(|(manifest, _)| (manifest.id, manifest.extension))
 }
 
 pub(crate) fn discover(root: &Path) -> Vec<Plugin> {
@@ -146,6 +160,7 @@ pub(crate) fn discover(root: &Path) -> Vec<Plugin> {
             let (manifest, _) = inspect(&dir).ok()?;
             Some(Plugin {
                 commands: manifest.features.into_iter().flat_map(|f| f.cmds).collect(),
+                extension: manifest.extension,
                 id: manifest.id,
                 name: manifest.name,
                 dir,
@@ -161,6 +176,9 @@ pub(crate) fn discover(root: &Path) -> Vec<Plugin> {
 // including for dynamic import(). Do not follow directory junctions or links.
 pub(crate) fn load(dir: &Path) -> Result<Bundle, String> {
     let (manifest, entry) = inspect(dir)?;
+    if manifest.extension.kind != super::extension::Kind::Js {
+        return Err(tr("请使用插件对应的本地运行方式").into());
+    }
     if !manifest.features.is_empty() {
         // 仅提供预加载脚本。插件目录里的 HTML、其它模块和依赖不会交给引擎。
         let script = read_file(&entry, MAX_SCRIPT_BYTES)?;
@@ -174,7 +192,7 @@ pub(crate) fn load(dir: &Path) -> Result<Bundle, String> {
             features: manifest.features,
         });
     }
-    let root = entry.parent().ok_or("插件路径无效")?;
+    let root = entry.parent().ok_or_else(|| tr("插件路径无效"))?;
     let mut modules = BTreeMap::new();
     let mut stack = vec![(root.to_owned(), 0)];
     let mut budget = MAX_SCRIPT_BYTES;
@@ -184,25 +202,28 @@ pub(crate) fn load(dir: &Path) -> Result<Bundle, String> {
         for item in items {
             scanned += 1;
             if scanned > 512 {
-                return Err("插件目录条目过多".into());
+                return Err(tr("插件目录条目过多").into());
             }
             let item = item.map_err(|e| e.to_string())?;
+            if item.file_name().eq_ignore_ascii_case(".rtools") {
+                continue;
+            }
             let path = item.path();
             if item.file_type().map_err(|e| e.to_string())?.is_dir() {
                 check_file(&path, true)?;
                 if depth >= 5 {
-                    return Err("插件目录嵌套过深".into());
+                    return Err(tr("插件目录嵌套过深").into());
                 }
                 stack.push((path, depth + 1));
             } else if path.extension().is_some_and(|ext| ext == "js") {
                 if modules.len() >= MAX_MODULES {
-                    return Err("插件脚本数量过多".into());
+                    return Err(tr("插件脚本数量过多").into());
                 }
                 let name = path
                     .strip_prefix(root)
                     .ok()
                     .and_then(Path::to_str)
-                    .ok_or("插件脚本路径无效")?
+                    .ok_or_else(|| tr("插件脚本路径无效"))?
                     .replace('\\', "/");
                 let script = read_file(&path, budget)?;
                 budget -= script.len();
@@ -216,7 +237,7 @@ pub(crate) fn load(dir: &Path) -> Result<Bundle, String> {
         entry: entry
             .file_name()
             .and_then(|s| s.to_str())
-            .ok_or("缺少入口文件")?
+            .ok_or_else(|| tr("缺少入口文件"))?
             .into(),
         modules,
         features: Vec::new(),
