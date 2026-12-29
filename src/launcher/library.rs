@@ -162,13 +162,16 @@ impl Library {
         let input = query.trim();
         self.commands.get(target).is_some_and(|cmds| {
             cmds.iter().any(|cmd| {
-                input
-                    .get(..cmd.len())
-                    .is_some_and(|head| head.eq_ignore_ascii_case(cmd))
-                    && input[cmd.len()..]
-                        .chars()
-                        .next()
-                        .is_none_or(char::is_whitespace)
+                // 大小写变体的 UTF-8 字节数可能不同，按字符取出指令后再比较。
+                let end = input
+                    .char_indices()
+                    .nth(cmd.chars().count())
+                    .map_or(input.len(), |(offset, _)| offset);
+                let (head, tail) = input.split_at(end);
+                tail.chars().next().is_none_or(char::is_whitespace)
+                    && (head.eq_ignore_ascii_case(cmd)
+                        || ((!head.is_ascii() || !cmd.is_ascii())
+                            && head.to_lowercase() == cmd.to_lowercase()))
             })
         })
     }
@@ -263,14 +266,11 @@ impl Library {
             };
         }
         let mut result = Vec::new();
-        if let Some(action) = super::links::link(search).or_else(|| super::links::local(search)) {
-            return vec![action];
-        }
-        // Avoid unbounded normalization on pasted documents.
-        if search.len() > 1024 {
-            return result;
-        }
-        if search.len() <= 512
+        let action = super::links::link(search).or_else(|| super::links::local(search));
+        let direct = action.is_some();
+        if let Some(action) = action {
+            result.push(action);
+        } else if search.len() <= 512
             && (search.starts_with('=')
                 || search.contains(['+', '-', '*', '/', '^', '%', '(', '×', '÷']))
             && let Some(answer) = rtools_tools::calculate(search.trim_start_matches('=').trim())
@@ -280,7 +280,6 @@ impl Library {
                 target: format!("copy:{answer}"),
             });
         }
-        let query = SearchQuery::new(search);
         let mut seen = HashSet::new();
         // 命令参数只参与本次交互，固定项和最近记录仍只保存插件本身。
         for entry in &self.plugins {
@@ -289,6 +288,11 @@ impl Library {
                 result.push(entry.item.clone());
             }
         }
+        // 网址和路径仍优先展示，允许用户另选同名文本指令。长文本仅匹配指令前缀。
+        if direct || search.len() > 1024 {
+            return result;
+        }
+        let query = SearchQuery::new(search);
         let mut ranked = Vec::new();
         let mut push = |item: &Item, key: &SearchKey| {
             if !seen.insert(item.target.clone()) {

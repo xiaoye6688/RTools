@@ -91,7 +91,12 @@ fn text_commands_match_whole_aliases_without_storing_the_query() {
     ));
     lib.commands.insert(
         plugin.target.clone(),
-        vec!["文本转换".into(), "convert".into()],
+        vec![
+            "文本转换".into(),
+            "convert".into(),
+            "Écho".into(),
+            "K".into(),
+        ],
     );
     let state = State::default();
     for query in [
@@ -99,6 +104,9 @@ fn text_commands_match_whole_aliases_without_storing_the_query() {
         "convert Hello 世界",
         " 文本转换　ABC ",
         "文本转换",
+        "écho hello",
+        "k hello",
+        &format!("convert {}", "测试".repeat(500)),
     ] {
         let results = lib.results(&state, query, None);
         assert_eq!(results.first(), Some(&plugin));
@@ -116,4 +124,25 @@ fn text_commands_match_whole_aliases_without_storing_the_query() {
     ] {
         assert!(!lib.matches_command(&plugin.target, query));
     }
+}
+
+#[test]
+fn web_search_preserves_plugins_with_the_same_command() {
+    let mut lib = Library::default();
+    let plugin = Item {
+        name: "本地搜索".into(),
+        target: "plugin:utools-search".into(),
+    };
+    lib.plugins
+        .push(Entry::new(plugin.clone(), Shelf::Plugins, "gh g bd"));
+    lib.commands.insert(
+        plugin.target.clone(),
+        vec!["gh".into(), "g".into(), "bd".into()],
+    );
+    let state = State::default();
+    for input in ["gh hello", "g hello", "bd hello"] {
+        let web = crate::launcher::links::link(input).unwrap();
+        assert_eq!(lib.results(&state, input, None), [web, plugin.clone()]);
+    }
+    assert_eq!(lib.results(&state, "https://example.org", None).len(), 1);
 }
