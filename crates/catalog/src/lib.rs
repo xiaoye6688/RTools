@@ -21,14 +21,17 @@ impl App {
 }
 
 #[cfg(windows)]
-#[path = "win.rs"]
-mod platform;
+mod win;
+#[cfg(windows)]
+use win as platform;
 #[cfg(target_os = "macos")]
-#[path = "mac.rs"]
-mod platform;
+mod mac;
+#[cfg(target_os = "macos")]
+use mac as platform;
 #[cfg(not(any(windows, target_os = "macos")))]
-#[path = "other.rs"]
-mod platform;
+mod other;
+#[cfg(not(any(windows, target_os = "macos")))]
+use other as platform;
 
 /// 可启动程序，按名称排序。平台级系统工具另见 system_apps。
 pub fn scan_apps() -> Vec<App> {

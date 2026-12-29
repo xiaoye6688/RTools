@@ -1,0 +1,260 @@
+//! 启动和退出、系统事件订阅、应用扫描及图标工作线程。
+
+use super::library::{Entry, Library, Shelf};
+use super::{LOGO, Launcher, Msg, Page, Section, TITLE, WIDTH, home_height, smoke};
+use crate::{plugins, style};
+use iced::futures::channel::mpsc::unbounded;
+use iced::widget::image::Handle;
+use iced::{Size, Subscription, Task, Theme, event, keyboard, window};
+use rtools_clipboard::History;
+use rtools_desktop as desktop;
+use rtools_search::FileIndex;
+use rtools_store::State;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, mpsc};
+use std::time::Duration;
+
+pub(crate) fn run() -> iced::Result {
+    let state = rtools_store::load();
+    let smoke = smoke::Run::from_env();
+    // 自检使用独立数据目录，不接管正常实例的托盘、快捷键或单实例锁。
+    let events = if smoke.is_some() {
+        Ok(mpsc::channel().1)
+    } else {
+        match desktop::start("RTools", state.settings.double_alt) {
+            Err(e) if e == "already-running" => return Ok(()),
+            other => other,
+        }
+    };
+    let initial = Mutex::new(Some((state, events, smoke)));
+    let result = iced::daemon(
+        move || {
+            let (state, events, smoke) = initial
+                .lock()
+                .unwrap()
+                .take()
+                .expect("one launcher per process");
+            Launcher::new(state, events, smoke)
+        },
+        Launcher::update,
+        Launcher::view,
+    )
+    .title(|app: &Launcher, id| {
+        if id == app.window {
+            TITLE.to_owned()
+        } else {
+            "RTools".to_owned()
+        }
+    })
+    .default_font(style::FONT)
+    .theme(|app: &Launcher, _| app.theme())
+    .style(|_, theme: &Theme| iced::theme::Style {
+        // macOS 在原生图层裁剪圆角，先铺同色底，避免半透明边缘混入黑色。
+        background_color: if cfg!(target_os = "macos") {
+            style::palette(theme).bg
+        } else {
+            iced::Color::TRANSPARENT
+        },
+        text_color: style::palette(theme).fg,
+    })
+    .subscription(Launcher::subscription)
+    .run();
+    desktop::stop();
+    result
+}
+
+pub(super) fn app_icon() -> Option<window::Icon> {
+    image::load_from_memory(LOGO).ok().and_then(|image| {
+        let icon = image.into_rgba8();
+        let (w, h) = icon.dimensions();
+        window::icon::from_rgba(icon.into_raw(), w, h).ok()
+    })
+}
+
+pub(super) fn scan() -> Task<Msg> {
+    Task::perform(
+        async {
+            tokio::task::spawn_blocking(|| Entry::apps(rtools_catalog::scan_apps(), Shelf::Apps))
+                .await
+                .unwrap_or_default()
+        },
+        Msg::Apps,
+    )
+}
+
+pub(super) fn new_index() -> FileIndex {
+    FileIndex::start(rtools_search::default_roots())
+}
+
+pub(super) fn new_history() -> History {
+    History::new(rtools_store::data_dir().join("clipboard"))
+}
+
+// Long-lived STA workers keep the Shell initialized. A burst of scroll events
+// must not allocate an unbounded number of blocking COM threads.
+fn icon_workers() -> (mpsc::Sender<String>, Task<Msg>) {
+    let (requests, rx) = mpsc::channel::<String>();
+    let rx = std::sync::Arc::new(Mutex::new(rx));
+    let (output, completed) = unbounded();
+    for _ in 0..2 {
+        let queue = rx.clone();
+        let tx = output.clone();
+        std::thread::spawn(move || {
+            rtools_catalog::with_icon_session(|| {
+                loop {
+                    let request = queue.lock().unwrap().recv();
+                    let Ok(target) = request else { break };
+                    let handle = rtools_catalog::icon_png(&target, 48).map(Handle::from_bytes);
+                    if tx.unbounded_send(Msg::Icon(target, handle)).is_err() {
+                        break;
+                    }
+                }
+            })
+        });
+    }
+    (requests, Task::run(completed, std::convert::identity))
+}
+
+impl Launcher {
+    fn new(
+        mut state: State,
+        events: Result<mpsc::Receiver<desktop::Event>, String>,
+        smoke: Option<smoke::Run>,
+    ) -> (Self, Task<Msg>) {
+        let (native, notice) = match events {
+            Ok(receiver) => {
+                let (tx, rx) = unbounded();
+                std::thread::spawn(move || {
+                    for event in receiver {
+                        if tx.unbounded_send(event).is_err() {
+                            break;
+                        }
+                    }
+                });
+                (Task::run(rx, Msg::Native), None)
+            }
+            Err(e) => (Task::none(), Some(format!("托盘启动失败，{e}"))),
+        };
+        let plugin = plugins::Panel::default();
+        let mut library = Library::default();
+        library.update_plugins(plugin.entries());
+        let background = notice.is_none() && std::env::args().any(|arg| arg == "--background");
+        if smoke.is_some() {
+            smoke::prepare(&mut state);
+        }
+        state.settings.launch_at_login = rtools_utilities::auto_start_enabled();
+        let index = (state.settings.file_search && smoke.is_none()).then(new_index);
+        let history = state.settings.clipboard.then(new_history);
+        let (icon_queue, icons) = icon_workers();
+        let (window, open) = window::open(window::Settings {
+            size: Size::new(WIDTH as f32, home_height(state.pins.len()) as f32),
+            position: window::Position::Centered,
+            resizable: false,
+            decorations: false,
+            transparent: true,
+            visible: false,
+            level: window::Level::AlwaysOnTop,
+            exit_on_close_request: false,
+            icon: app_icon(),
+            ..Default::default()
+        });
+        let mut app = Self {
+            pictures: Default::default(),
+            productivity: Default::default(),
+            archives: Default::default(),
+            monitor: Default::default(),
+            snippets: Default::default(),
+            icon_queue,
+            state,
+            library,
+            plugin,
+            history,
+            index,
+            smoke,
+            background,
+            notice,
+            icons: HashMap::new(),
+            requested: HashSet::new(),
+            window,
+            main_window: None,
+            section: Section::Home,
+            visible: false,
+            focused: false,
+            page: Page::Home,
+            query: String::new(),
+            items: vec![],
+            selected: 0,
+            offset: 0,
+            revision: 0,
+            saving: 0,
+            dirty: false,
+            menu: None,
+            pin_editor: None,
+            pin_drag: None,
+            pin_hover: None,
+            awaiting_index: false,
+            apps_loading: true,
+            loading_files: false,
+            capturing: false,
+            notes: Default::default(),
+            clips: Default::default(),
+            tools: Default::default(),
+        };
+        let first = app.refresh();
+        (
+            app,
+            Task::batch([open.map(Msg::Ready), native, scan(), first, icons]),
+        )
+    }
+
+    fn theme(&self) -> Option<Theme> {
+        match self.state.settings.theme.as_str() {
+            "dark" => Some(Theme::Dark),
+            "light" => Some(Theme::Light),
+            _ => None,
+        }
+    }
+
+    fn subscription(&self) -> Subscription<Msg> {
+        // 只把相关事件交给对应窗口，避免在插件市场滚动时给搜索结果翻页。
+        let events = event::listen_with(|event, status, id| match event {
+            iced::Event::Mouse(iced::mouse::Event::WheelScrolled { .. })
+                if status == event::Status::Captured =>
+            {
+                None
+            }
+            iced::Event::Window(
+                window::Event::CloseRequested
+                | window::Event::Focused
+                | window::Event::Unfocused
+                | window::Event::FileDropped(_),
+            )
+            | iced::Event::Keyboard(keyboard::Event::KeyPressed { .. })
+            | iced::Event::Mouse(iced::mouse::Event::WheelScrolled { .. }) => {
+                Some(Msg::Window(id, event))
+            }
+            _ => None,
+        });
+        let events = if self.visible && self.page == Page::Tool("monitor") {
+            Subscription::batch([events, self.monitor.subscription().map(Msg::Monitor)])
+        } else {
+            events
+        };
+        let events = Subscription::batch([
+            events,
+            self.productivity.subscription().map(Msg::Productivity),
+        ]);
+        if self.history.is_some()
+            || (self.awaiting_index || self.index.as_ref().is_some_and(|i| i.is_scanning()))
+                && (self.visible
+                    || (self.main_window.is_some() && self.section == Section::Settings))
+        {
+            Subscription::batch([
+                events,
+                iced::time::every(Duration::from_millis(800)).map(|_| Msg::Tick),
+            ])
+        } else {
+            events
+        }
+    }
+}

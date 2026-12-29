@@ -1,5 +1,8 @@
 //! Offline image preview, conversion and recognition. The only write is an
 //! explicit export to a new file. Closing the tool drops the in-memory image.
+
+use crate::task::blocking;
+
 use crate::style::{self, BOLD, action, card, pill, secondary};
 use iced::{
     Center, Element, Fill, Task,
@@ -115,19 +118,6 @@ pub struct Panel {
     result: String,
     notice: String,
 }
-fn work<T: Send + 'static>(
-    job: impl FnOnce() -> Result<T, String> + Send + 'static,
-    next: impl Fn(Result<T, String>) -> Msg + Send + 'static,
-) -> Task<Msg> {
-    Task::perform(
-        async move {
-            tokio::task::spawn_blocking(job)
-                .await
-                .unwrap_or_else(|e| Err(e.to_string()))
-        },
-        next,
-    )
-}
 
 async fn recognize(source: Arc<Vec<u8>>) -> Result<String, String> {
     // 原生调用无法通过丢弃异步任务中止。超时后释放界面，避免反复提交造成模型堆积。
@@ -164,7 +154,7 @@ impl Panel {
         self.reset(self.ocr);
         let token = self.token;
         self.busy = true;
-        work(move || load(result?), move |r| Msg::Loaded(token, r))
+        blocking(move || load(result?), move |r| Msg::Loaded(token, r))
     }
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         let token = self.token;
@@ -189,7 +179,7 @@ impl Panel {
                         .into_owned()
                 }
                 self.busy = true;
-                return work(
+                return blocking(
                     move || load(read_file(&path)?),
                     move |r| Msg::Loaded(token, r),
                 );
@@ -214,7 +204,7 @@ impl Panel {
                     let output = PathBuf::from(self.out.trim().trim_matches('"'));
                     let max = self.max.parse().unwrap_or(0);
                     self.busy = true;
-                    return work(
+                    return blocking(
                         move || export(&img, &output, max),
                         move |r| Msg::Done(token, r),
                     );

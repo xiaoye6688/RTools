@@ -4,6 +4,8 @@
 
 ## 日常构建
 
+工作流先在版本检查任务中运行[结构检查](check_layout.py)，核对手写文件的 450 行上限和功能库的依赖方向。两个平台的 Clippy 同时检查函数的 120 行上限。规则和本地命令见[开发约定](../AGENTS.md)。
+
 推送到 `main` 或向它提交拉取请求时，Actions 会并行执行 Windows、macOS 的格式检查、Clippy、工作区测试、精简版主程序测试及四组标准版打包。标准版包含独立主窗口和在线插件市场。进入本次运行的 Artifacts 区域，按系统和架构下载测试包。每组都带有单独的 `.sha256` 文件，保留 14 天。普通推送和拉取请求不会发布版本。
 
 工作流在安装 Rust 工具链后恢复依赖缓存。测试使用 `target`，打包使用脚本指定的 `target/packed`，按任务、系统和编译目标隔离。仅 `main` 的推送任务成功后写入缓存。首次构建、工具链变更或缓存失效时仍需编译依赖。查看各任务的 `Cache Rust` 步骤可以确认是否命中缓存。
@@ -66,7 +68,8 @@ cargo run --locked -p rtools --example export_icons
 ## 校验
 
 ```bash
-# 在仓库根目录验证发布规则，使用 Python 3.11 或更高版本，无需 GitHub 令牌。
+# 在 Git 工作区根目录验证结构和发布规则。需要 Cargo 和 Python 3.11+，无需 GitHub 令牌。
+python3 -B packaging/check_layout.py
 python3 -B -m unittest discover -s packaging -p 'test_*.py'
 
 # 下载后在文件所在目录校验手中的 DMG，替换为实际版本和架构。

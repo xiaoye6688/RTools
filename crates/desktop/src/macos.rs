@@ -1,7 +1,11 @@
 //! AppKit 使用逻辑点，屏幕原点在左下角。托盘和事件监听都由应用主线程持有。
 
+mod option_key;
+mod window;
+use option_key::OptionMonitors;
+pub use window::{hide, resize, set_main_open, show};
+
 use super::Event;
-use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use global_hotkey::{
     GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
@@ -10,31 +14,25 @@ use global_hotkey::{
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::{Retained, autoreleasepool},
-    runtime::AnyObject,
     sel,
 };
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSColor, NSEvent, NSEventMask,
-    NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSMenu, NSMenuItem, NSScreen,
-    NSStatusBar, NSStatusBarButton, NSStatusItem, NSVariableStatusItemLength, NSWindow,
-    NSWindowCollectionBehavior,
+    NSApplication, NSApplicationActivationPolicy, NSEventMask, NSEventModifierFlags, NSEventType,
+    NSMenu, NSMenuItem, NSStatusBar, NSStatusBarButton, NSStatusItem, NSVariableStatusItemLength,
 };
-use objc2_core_graphics::CGPreflightListenEventAccess;
 use objc2_foundation::{
     NSAppleEventDescriptor, NSAppleEventManager, NSDistributedNotificationCenter, NSNotification,
-    NSNotificationSuspensionBehavior, NSObject, NSPoint, NSRect, NSSize, NSString, ns_string,
+    NSNotificationSuspensionBehavior, NSObject, NSPoint, NSString, ns_string,
 };
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     fs::{File, OpenOptions, TryLockError},
     os::unix::fs::OpenOptionsExt,
-    ptr::NonNull,
     sync::mpsc::{self, Receiver, Sender},
 };
 
 thread_local! {
     static DESKTOP: RefCell<Option<Desktop>> = const { RefCell::new(None) };
-    static TAPS: Cell<OptionTaps> = Cell::default();
 }
 
 // 保留预览版的单实例锁和唤醒通知，两版不能同时写入同一份用户数据。
@@ -176,7 +174,7 @@ fn register_shortcut() -> Result<GlobalHotKeyManager, String> {
     manager.register(hotkey).map_err(|e| e.to_string())?;
     GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
         if event.id() == hotkey.id() && event.state() == HotKeyState::Pressed {
-            TAPS.set(OptionTaps::default());
+            option_key::reset();
             // global-hotkey 只允许安装一次进程级回调，按下时再取当前实例，
             // 避免 stop 后仍持有旧通道，或再次初始化时把事件发给旧窗口。
             DESKTOP.with(|state| {
@@ -189,102 +187,6 @@ fn register_shortcut() -> Result<GlobalHotKeyManager, String> {
         }
     }));
     Ok(manager)
-}
-
-#[derive(Default, Clone, Copy)]
-struct OptionTaps {
-    pressed: Option<f64>,
-    released: Option<f64>,
-}
-
-impl OptionTaps {
-    fn tap(&mut self, down: bool, timestamp: f64) -> bool {
-        if down {
-            self.pressed = Some(timestamp);
-            return false;
-        }
-        let previous = self.released.take();
-        if self
-            .pressed
-            .take()
-            .is_none_or(|t| !(0.0..=0.35).contains(&(timestamp - t)))
-        {
-            return false;
-        }
-        if previous.is_some_and(|t| (0.0..=0.40).contains(&(timestamp - t))) {
-            return true;
-        }
-        self.released = Some(timestamp);
-        false
-    }
-}
-
-fn observe_option(event: &NSEvent, tx: &Sender<Event>) {
-    use NSEventModifierFlags as Flags;
-    // 只识别左右 Option 的按下和抬起。按了其他键、组合键或点鼠标都取消本次手势。
-    if event.r#type() != NSEventType::FlagsChanged
-        || !matches!(event.keyCode(), 58 | 61)
-        || event
-            .modifierFlags()
-            .intersects(Flags::Shift | Flags::Control | Flags::Command | Flags::Function)
-    {
-        TAPS.set(OptionTaps::default());
-        return;
-    }
-    let mut taps = TAPS.get();
-    if taps.tap(
-        event.modifierFlags().contains(Flags::Option),
-        event.timestamp(),
-    ) {
-        let _ = tx.send(Event::Toggle);
-    }
-    TAPS.set(taps);
-}
-
-#[derive(Default)]
-struct OptionMonitors(Vec<Retained<AnyObject>>);
-
-impl OptionMonitors {
-    fn install(tx: &Sender<Event>) -> Result<Self, String> {
-        // 仅预检，不主动申请输入监控权限；未授权时保留 Option+Space 和菜单栏。
-        if !objc2::available!(macos = 10.15) || !CGPreflightListenEventAccess() {
-            return Err("双击 Option 需要输入监控权限，可使用 Option+空格或菜单栏打开".into());
-        }
-        let mask = NSEventMask::FlagsChanged
-            | NSEventMask::KeyDown
-            | NSEventMask::LeftMouseDown
-            | NSEventMask::RightMouseDown
-            | NSEventMask::OtherMouseDown;
-        let mut monitors = Self::default();
-        let external_tx = tx.clone();
-        let external = RcBlock::new(move |ptr: NonNull<NSEvent>| {
-            // SAFETY: AppKit 在回调期间保证事件对象有效，不保存该引用。
-            observe_option(unsafe { ptr.as_ref() }, &external_tx);
-        });
-        let global = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &external)
-            .ok_or("无法监听其他应用中的 Option 手势")?;
-        monitors.0.push(global);
-        let local_tx = tx.clone();
-        let local = RcBlock::new(move |ptr: NonNull<NSEvent>| {
-            // SAFETY: 同上，原事件原样交还 AppKit，避免吞掉系统或输入法事件。
-            observe_option(unsafe { ptr.as_ref() }, &local_tx);
-            ptr.as_ptr()
-        });
-        // SAFETY: 本地监听回调只返回传入的事件指针。
-        let local = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &local) }
-            .ok_or("无法监听本窗口中的 Option 手势")?;
-        monitors.0.push(local);
-        Ok(monitors)
-    }
-}
-
-impl Drop for OptionMonitors {
-    fn drop(&mut self) {
-        for monitor in self.0.drain(..) {
-            // SAFETY: 每个 token 均来自上面对应的 add*Monitor 调用，并且只移除一次。
-            unsafe { NSEvent::removeMonitor(&monitor) }
-        }
-    }
 }
 
 struct Desktop {
@@ -379,7 +281,7 @@ pub fn set_double_alt(enabled: bool) -> Result<(), String> {
             }
             desktop.monitors = None;
         }
-        TAPS.set(OptionTaps::default());
+        option_key::reset();
         Ok(())
     })
 }
@@ -387,163 +289,5 @@ pub fn set_double_alt(enabled: bool) -> Result<(), String> {
 /// 在主线程释放菜单栏、手势监听、热键和实例锁。
 pub fn stop() {
     autoreleasepool(|_| drop(DESKTOP.take()));
-    TAPS.set(OptionTaps::default());
-}
-
-fn screen_at_mouse(mtm: MainThreadMarker) -> Option<Retained<NSScreen>> {
-    let p = NSEvent::mouseLocation();
-    NSScreen::screens(mtm)
-        .iter()
-        .find(|screen| {
-            let f = screen.frame();
-            (f.origin.x..f.origin.x + f.size.width).contains(&p.x)
-                && (f.origin.y..f.origin.y + f.size.height).contains(&p.y)
-        })
-        .or_else(|| NSScreen::mainScreen(mtm))
-}
-
-fn with_launcher(
-    title: &str,
-    use_window: impl FnOnce(MainThreadMarker, &NSApplication, &NSWindow),
-) {
-    let Some(mtm) = MainThreadMarker::new() else {
-        return;
-    };
-    let app = NSApplication::sharedApplication(mtm);
-    let title = NSString::from_str(title);
-    if let Some(window) = app.windows().iter().find(|w| w.title() == title) {
-        use_window(mtm, &app, &window);
-    }
-}
-
-fn frame(work: NSRect, old: Option<NSRect>, width: u32, height: u32) -> NSRect {
-    // visibleFrame 已扣除菜单栏和 Dock，多个屏幕的坐标可以为负。尺寸均为点，不重复乘缩放。
-    let w = f64::from(width.max(1)).min(work.size.width);
-    let h = f64::from(height.max(1)).min(work.size.height);
-    let (center, top) = match old {
-        Some(r) => (r.origin.x + r.size.width / 2.0, r.origin.y + r.size.height),
-        None => (
-            work.origin.x + work.size.width / 2.0,
-            work.origin.y + work.size.height * 0.75,
-        ),
-    };
-    let x = (center - w / 2.0)
-        .round()
-        .clamp(work.origin.x, work.origin.x + (work.size.width - w));
-    let y = (top - h)
-        .round()
-        .clamp(work.origin.y, work.origin.y + (work.size.height - h));
-    NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
-}
-
-/// 主窗口在 Dock 和应用切换器中可见，关闭后恢复菜单栏模式。
-pub fn set_main_open(open: bool) {
-    let Some(mtm) = MainThreadMarker::new() else {
-        return;
-    };
-    let app = NSApplication::sharedApplication(mtm);
-    if open {
-        if app.activationPolicy() != NSApplicationActivationPolicy::Regular {
-            app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
-        }
-        activate(&app);
-    } else {
-        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-    }
-}
-
-fn activate(app: &NSApplication) {
-    if app.isHidden() {
-        app.unhideWithoutActivation();
-    }
-    if objc2::available!(macos = 14.0) {
-        app.activate();
-    } else {
-        #[allow(deprecated)]
-        app.activateIgnoringOtherApps(true);
-    }
-}
-
-pub fn show(title: &str, width: u32, height: u32) {
-    with_launcher(title, |mtm, app, window| {
-        if window.isMiniaturized() {
-            window.deminiaturize(None);
-        }
-        window.setLevel(NSFloatingWindowLevel);
-        window.setCollectionBehavior(
-            NSWindowCollectionBehavior::CanJoinAllSpaces
-                | NSWindowCollectionBehavior::FullScreenAuxiliary
-                | NSWindowCollectionBehavior::Transient,
-        );
-        if let Some(screen) = screen_at_mouse(mtm) {
-            window.setFrame_display(frame(screen.visibleFrame(), None, width, height), true);
-        }
-        // softbuffer 在 macOS 上会忽略像素的透明通道。让系统按内容图层的
-        // 圆角裁剪它的所有子图层，窗口高度变化后仍随边界自动更新。
-        window.setOpaque(false);
-        window.setBackgroundColor(Some(&NSColor::clearColor()));
-        if let Some(view) = window.contentView() {
-            view.setWantsLayer(true);
-            if let Some(layer) = view.layer() {
-                layer.setCornerRadius(f64::from(super::LAUNCHER_RADIUS));
-                layer.setMasksToBounds(true);
-            }
-        }
-        window.invalidateShadow();
-        activate(app);
-        window.makeKeyAndOrderFront(None);
-    });
-}
-
-pub fn resize(title: &str, width: u32, height: u32) {
-    with_launcher(title, |mtm, _, window| {
-        if let Some(screen) = window.screen().or_else(|| screen_at_mouse(mtm)) {
-            let old = window.frame();
-            let next = frame(screen.visibleFrame(), Some(old), width, height);
-            if old != next {
-                window.setFrame_display(next, true);
-                window.invalidateShadow();
-            }
-        }
-    });
-}
-
-pub fn hide(title: &str) {
-    with_launcher(title, |_, app, window| {
-        let was_key = window.isKeyWindow();
-        window.orderOut(None);
-        if was_key
-            && app.isActive()
-            && app.activationPolicy() == NSApplicationActivationPolicy::Accessory
-        {
-            app.hide(None);
-        }
-    });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn anchored_to_screen_and_existing_top() {
-        let work = NSRect::new(NSPoint::new(-1440., 40.), NSSize::new(1440., 880.));
-        let first = frame(work, None, 760, 350);
-        assert_eq!(first.origin, NSPoint::new(-1100., 350.));
-        let expanded = frame(work, Some(first), 760, 520);
-        assert_eq!(expanded.origin, NSPoint::new(-1100., 180.));
-        assert_eq!(frame(work, Some(expanded), 1600, 1024), work);
-    }
-
-    #[test]
-    fn requires_two_short_complete_taps() {
-        let mut tap = OptionTaps::default();
-        assert!(!tap.tap(true, 1.0));
-        assert!(!tap.tap(false, 1.1));
-        assert!(!tap.tap(true, 1.2));
-        assert!(tap.tap(false, 1.3));
-        assert!(!tap.tap(false, 1.4));
-        assert!(!tap.tap(true, 1.5));
-        assert!(!tap.tap(false, 2.1));
-    }
+    option_key::reset();
 }

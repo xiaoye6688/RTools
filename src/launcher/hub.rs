@@ -1,10 +1,18 @@
 //! 主窗口与快捷搜索共享数据，各自处理焦点、导航和关闭事件。
-use super::*;
+
+use super::library::tool_item;
+use super::{LOGO, Launcher, Msg, context_menu, pointer, startup};
+#[cfg(feature = "legacy-js")]
+use crate::plugins;
+use crate::style;
+use crate::style::{BOLD, glyph, key, line, palette, pill, secondary};
+use iced::keyboard::Key;
+use iced::widget::image::Handle;
 use iced::{
     Center, Fill,
     widget::{Space, button, column, container, image, row, scrollable, text},
 };
-use style::{BOLD, glyph, key, line, palette, pill, secondary};
+use iced::{Element, Size, Task, window};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Section {
@@ -84,7 +92,7 @@ impl Launcher {
     pub(super) fn present_main(&mut self) -> Task<Msg> {
         self.menu = None;
         #[cfg(target_os = "macos")]
-        desktop::set_main_open(true);
+        rtools_desktop::set_main_open(true);
         if self.visible {
             self.hide();
         }
@@ -96,7 +104,7 @@ impl Launcher {
             min_size: Some(Size::new(900., 540.)),
             position: window::Position::Centered,
             exit_on_close_request: false,
-            icon: app_icon(),
+            icon: startup::app_icon(),
             ..Default::default()
         });
         self.main_window = Some(id);
@@ -109,7 +117,7 @@ impl Launcher {
             return Task::none();
         };
         #[cfg(target_os = "macos")]
-        desktop::set_main_open(false);
+        rtools_desktop::set_main_open(false);
         window::close(id)
     }
 
@@ -125,7 +133,7 @@ impl Launcher {
         Task::batch([show, content])
     }
 
-    pub(super) fn main_view(&self) -> Element<'_, Msg> {
+    fn sidebar(&self) -> Element<'_, Msg> {
         let nav = |section: Section, icon: &str| {
             let active = self.section == section;
             button(
@@ -160,11 +168,7 @@ impl Launcher {
             })
             .on_press(Msg::Section(section))
         };
-        let logo = image(Handle::from_bytes(
-            &include_bytes!("../assets/rtools.png")[..],
-        ))
-        .width(38)
-        .height(38);
+        let logo = image(Handle::from_bytes(LOGO)).width(38).height(38);
         let mut links = column![nav(Section::Home, "grid")].spacing(6);
         #[cfg(feature = "legacy-js")]
         {
@@ -173,7 +177,7 @@ impl Launcher {
         links = links
             .push(nav(Section::Plugins, "box"))
             .push(nav(Section::Settings, "settings"));
-        let sidebar = container(
+        container(
             column![
                 container(
                     row![logo, text("RTools").font(BOLD).size(18)]
@@ -196,8 +200,11 @@ impl Launcher {
         .width(204)
         .height(Fill)
         .padding([22, 14])
-        .style(|theme| container::Style::default().background(palette(theme).field));
+        .style(|theme| container::Style::default().background(palette(theme).field))
+        .into()
+    }
 
+    pub(super) fn main_view(&self) -> Element<'_, Msg> {
         let shortcut = if cfg!(target_os = "macos") {
             "⌥ 空格"
         } else if self.state.settings.double_alt {
@@ -247,7 +254,7 @@ impl Launcher {
             .height(Fill)
             .style(|theme| container::Style::default().background(palette(theme).border));
         container(row![
-            sidebar,
+            self.sidebar(),
             divider,
             container(content.push(body).height(Fill))
                 .width(Fill)

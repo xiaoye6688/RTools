@@ -95,17 +95,21 @@ fn main() {
             .unwrap_err()
             .contains("插件文件已变化")
     );
+    check_runtime_boundaries(&plugins, &storage);
+    println!("ok isolated worker, storage, permissions, form edits, imports, confirmation, limits");
+}
 
-    // No Node, browser, native module or filesystem fallback.
+// No Node, browser, native module or filesystem fallback.
+fn check_runtime_boundaries(plugins: &Path, storage: &Path) {
     let denied = plugin(
-        &plugins,
+        plugins,
         "denied",
         "import 'node:fs'; export default function Main() {}",
         &["fs"],
     );
-    assert!(render_in(&storage, &denied, "", None).is_err());
+    assert!(render_in(storage, &denied, "", None).is_err());
     let restricted = plugin(
-        &plugins,
+        plugins,
         "restricted",
         r#"
         import { Detail } from "@ztools/declarative-ui";
@@ -119,11 +123,11 @@ fn main() {
         &["network", "fs"],
     );
     assert_eq!(
-        render_in(&storage, &restricted, "", None).unwrap().text,
+        render_in(storage, &restricted, "", None).unwrap().text,
         "undefined,undefined,undefined,undefined,undefined,true"
     );
     let menu = plugin(
-        &plugins,
+        plugins,
         "menu",
         r#"
         import { Action, ActionPanel, List, Clipboard, confirmAlert } from "@ztools/declarative-ui";
@@ -138,7 +142,7 @@ fn main() {
     "#,
         &["clipboard"],
     );
-    let run_menu = |token| render_in(&storage, &menu, "", token).unwrap();
+    let run_menu = |token| render_in(storage, &menu, "", token).unwrap();
     let home = run_menu(None);
     let menu_view = run_menu(home.rows[1].action.as_deref());
     let confirmation = run_menu(menu_view.rows[0].action.as_deref());
@@ -156,11 +160,10 @@ fn main() {
         Some("ok")
     );
     let recursion = plugin(
-        &plugins,
+        plugins,
         "recursion",
         "export default function f() { return 1 + f(); }",
         &[],
     );
-    assert!(render_in(&storage, &recursion, "", None).is_err());
-    println!("ok isolated worker, storage, permissions, form edits, imports, confirmation, limits");
+    assert!(render_in(storage, &recursion, "", None).is_err());
 }

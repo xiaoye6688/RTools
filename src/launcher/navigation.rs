@@ -1,0 +1,254 @@
+//! 搜索结果、窗口可见性、页面切换与打开目标。
+
+use super::library::{COLUMNS, HOME_CAPACITY, LIST, MAX_PINS, PAGE, Shelf, is_external, is_plugin};
+use super::{
+    GRID_HEIGHT, Launcher, Msg, PANEL_HEIGHT, Page, ROW_GAP, SEARCH, Section, TILE_HEIGHT, TITLE,
+    WIDTH, after, home_height, links, pin_editor,
+};
+use crate::task::blocking;
+use iced::Task;
+use iced::widget::operation;
+use rtools_desktop as desktop;
+use rtools_search::FileIndex;
+use rtools_store::Item;
+
+impl Launcher {
+    pub(super) fn searching(&self) -> bool {
+        !self.query.trim().is_empty()
+    }
+
+    pub(super) fn is_launcher(&self) -> bool {
+        !matches!(self.page, Page::Tool(_))
+    }
+
+    pub(super) fn window_size(&self) -> (u32, u32) {
+        if self.pin_editor.is_some() {
+            return pin_editor::size(self.visible_items().len());
+        }
+        let height = match self.page {
+            Page::Tool(_) => PANEL_HEIGHT,
+            _ if self.searching() => 472,
+            Page::Home => home_height(self.state.pins.len()),
+            Page::Shelf(Shelf::Pinned) => {
+                let rows = self.visible_items().len().div_ceil(COLUMNS).max(1);
+                GRID_HEIGHT - (PAGE / COLUMNS - rows) as u32 * (TILE_HEIGHT + ROW_GAP)
+            }
+            Page::Shelf(_) => GRID_HEIGHT,
+        };
+        (WIDTH, height)
+    }
+
+    pub(super) fn focus(&self) -> Task<Msg> {
+        if self.visible && self.is_launcher() && self.pin_editor.is_none() {
+            operation::focus(SEARCH)
+        } else {
+            Task::none()
+        }
+    }
+
+    pub(super) fn show(&mut self) -> Task<Msg> {
+        if self.capturing {
+            return Task::none();
+        }
+        self.visible = true;
+        let (width, height) = self.window_size();
+        desktop::show(TITLE, width, height);
+        self.focus()
+    }
+
+    pub(super) fn hide(&mut self) {
+        self.menu = None;
+        self.pin_drag = None;
+        self.pin_hover = None;
+        self.awaiting_index = false;
+        self.pictures.reset(false);
+        self.flush();
+        self.tools.close();
+        self.visible = false;
+        self.focused = false;
+        desktop::hide(TITLE);
+        self.page = Page::Home;
+        self.pin_editor = None;
+        self.query.clear();
+        self.revision += 1;
+        self.loading_files = false;
+        self.selected = 0;
+        self.offset = 0;
+        self.library.update_plugins(self.plugin.entries());
+        self.items = self.library.results(&self.state, "", None);
+    }
+
+    pub(super) fn flush(&mut self) {
+        if self.dirty {
+            match rtools_store::save(&self.state) {
+                Ok(()) => self.dirty = false,
+                Err(e) => self.notice = Some(format!("无法保存，{e}")),
+            }
+        }
+    }
+
+    pub(super) fn persist(&mut self) {
+        self.dirty = true;
+        self.flush();
+    }
+
+    pub(super) fn refresh(&mut self) -> Task<Msg> {
+        let section = match self.page {
+            Page::Shelf(s) => Some(s),
+            _ => None,
+        };
+        self.items = if let Some(editor) = &self.pin_editor {
+            self.library.shelf(&editor.draft, Shelf::Pinned)
+        } else {
+            self.library.results(&self.state, &self.query, section)
+        };
+        self.selected = self.selected.min(self.items.len().saturating_sub(1));
+        self.offset = self.selected / self.capacity() * self.capacity();
+        self.revision += 1;
+        let query = self.query.trim();
+        self.loading_files =
+            self.is_launcher() && self.index.is_some() && query.len() >= 2 && query.len() <= 512;
+        self.awaiting_index =
+            self.loading_files && self.index.as_ref().is_some_and(FileIndex::is_scanning);
+        let lookup = if self.loading_files {
+            after(130, Msg::Fetch(self.revision))
+        } else {
+            Task::none()
+        };
+        Task::batch([lookup, self.load_icons()])
+    }
+
+    pub(super) fn capacity(&self) -> usize {
+        if self.searching() {
+            LIST
+        } else if self.pin_editor.is_some() || self.page == Page::Shelf(Shelf::Pinned) {
+            MAX_PINS
+        } else if self.page == Page::Home {
+            HOME_CAPACITY
+        } else {
+            PAGE
+        }
+    }
+
+    pub(super) fn visible_items(&self) -> &[Item] {
+        let start = self.offset.min(self.items.len());
+        &self.items[start..(start + self.capacity()).min(self.items.len())]
+    }
+
+    pub(super) fn load_icons(&mut self) -> Task<Msg> {
+        if !self.is_launcher() {
+            return Task::none();
+        }
+        // Visible entries only. Keep disk and shell calls off the event loop.
+        let targets: Vec<_> = self
+            .visible_items()
+            .iter()
+            .filter(|i| is_external(&i.target) && !i.target.starts_with(links::PREFIX))
+            .map(|i| i.target.clone())
+            .collect();
+        if self.requested.len() > 480 {
+            self.requested.retain(|s| targets.contains(s));
+            self.icons.retain(|s, _| targets.contains(s));
+        }
+        for target in targets {
+            if self.requested.insert(target.clone()) {
+                let _ = self.icon_queue.send(target);
+            }
+        }
+        Task::none()
+    }
+
+    pub(super) fn navigate(&mut self, page: Page) -> Task<Msg> {
+        self.menu = None;
+        self.pin_hover = None;
+        self.pin_drag = None;
+        self.pictures.reset(false);
+        self.flush();
+        self.tools.close();
+        self.page = page;
+        self.selected = 0;
+        self.offset = 0;
+        self.pin_editor = None;
+        self.query.clear();
+        if self.visible {
+            self.notice = None;
+        }
+        self.library.update_plugins(self.plugin.entries());
+        Task::batch([self.refresh(), self.focus()])
+    }
+
+    pub(super) fn open_tool(&mut self, id: &'static str, target: Option<&str>) -> Task<Msg> {
+        self.menu = None;
+        match id {
+            "settings" => return self.open_section(Section::Settings, None),
+            "plugins" => return self.open_section(Section::Plugins, target),
+            _ => {}
+        }
+        self.pin_drag = None;
+        self.pin_hover = None;
+        self.awaiting_index = false;
+        self.pictures.reset(id == "ocr");
+        self.page = Page::Tool(id);
+        self.pin_editor = None;
+        self.notice = None;
+        self.revision += 1;
+        let work = match id {
+            "memo" | "todo" => self.notes.open(id, &self.state).map(Msg::Organizer),
+            "ocr" | "image" => Task::none(),
+            "calendar" | "focus" => self.productivity.open(id).map(Msg::Productivity),
+            "clipboard" => self.clips.open().map(Msg::History),
+            "archive" => self.archives.open().map(Msg::Archives),
+            "snippets" | "emoji" => self.snippets.open(id).map(Msg::Snippets),
+            "monitor" => self.monitor.open().map(Msg::Monitor),
+            _ => self
+                .tools
+                .open(
+                    id,
+                    if id == "calculator" && rtools_tools::calculate(&self.query).is_some() {
+                        &self.query
+                    } else {
+                        ""
+                    },
+                )
+                .map(Msg::Toolkit),
+        };
+        self.query.clear();
+        work
+    }
+
+    pub(super) fn launch(&mut self, item: Item) -> Task<Msg> {
+        if let Some(value) = item.target.strip_prefix("copy:") {
+            match rtools_clipboard::copy_text(value) {
+                Ok(()) => self.hide(),
+                Err(e) => self.notice = Some(e),
+            }
+            return Task::none();
+        }
+        if let Some(id) = item.target.strip_prefix("tool:") {
+            if let Some(t) = rtools_builtin::get(id) {
+                self.state.record(item);
+                let action = self.open_tool(t.id, None);
+                self.persist();
+                return action;
+            }
+            self.notice = Some("此工具暂不可用".into());
+            return Task::none();
+        }
+        if is_plugin(&item.target) {
+            self.state.record(item.clone());
+            let action = self.open_tool("plugins", Some(&item.target));
+            self.persist();
+            return action;
+        }
+        self.notice = None;
+        self.hide();
+        let target = item.target.clone();
+        blocking(
+            move || match target.strip_prefix(links::PREFIX) {
+                Some(link) => links::open(link),
+                None => rtools_catalog::open(&target),
+            },
+            move |result| Msg::Started(item, result),
+        )
+    }
+}

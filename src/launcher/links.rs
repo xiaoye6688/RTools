@@ -78,7 +78,7 @@ pub fn local(input: &str) -> Option<Item> {
     {
         return None;
     }
-    crate::library::file_item(path)
+    super::library::file_item(path)
 }
 
 #[cfg(test)]

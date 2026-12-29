@@ -43,6 +43,8 @@ jobs:
           fi
           version=$(python3 packaging/release.py "${args[@]}")
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Check file lengths and workspace dependencies
+        run: python3 -B packaging/check_layout.py
       - run: python3 -B -m unittest discover -s packaging -p 'test_*.py'
       - name: Find tested packages for this exact commit
         id: previous
@@ -75,8 +77,8 @@ jobs:
           cache-bin: false
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all -- --check
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo clippy --locked -p rtools --all-targets --no-default-features -- -D warnings
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings -D clippy::too_many_lines
+      - run: cargo clippy --locked -p rtools --all-targets --no-default-features -- -D warnings -D clippy::too_many_lines
       - run: cargo test --locked --workspace
       - run: cargo test --locked -p rtools --no-default-features
 

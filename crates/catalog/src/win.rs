@@ -22,11 +22,8 @@ use windows::{
     core::{GUID, HSTRING, PWSTR, w},
 };
 
-#[path = "win_catalog.rs"]
 mod catalog;
-#[path = "win_icons.rs"]
 mod icons;
-#[path = "win_system.rs"]
 mod system;
 
 pub use catalog::scan_apps;

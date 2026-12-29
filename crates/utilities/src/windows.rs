@@ -17,7 +17,6 @@ use windows_sys::Win32::{
 
 use super::{gib, logical_cores};
 
-#[path = "screen.rs"]
 mod screen;
 pub(super) use screen::{capture, pick_color};
 

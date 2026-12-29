@@ -95,6 +95,8 @@ OCR 使用本机语言模型。图片输入上限为 32 MiB 和 3200 万像素�
 
 ## 构建与验证
 
+开发前可先看[架构与模块索引](docs/architecture.md)和[开发约定](AGENTS.md)。本地与 CI 都检查手写文件上限、Rust 函数长度及功能库依赖方向。
+
 使用支持 Rust 2024 的稳定工具链。Windows 需要 MSVC 构建工具和 Windows SDK，安装包另需 PowerShell 7 和 NSIS 3。macOS 需要 Xcode Command Line Tools。详见[自动构建、统一发布和 Mac 打包](packaging/README.md)与 [Windows 打包步骤](packaging/windows/README.md)。
 
 ```powershell
@@ -103,11 +105,13 @@ cargo build --locked --release -p rtools
 cargo build --locked --release -p rtools --no-default-features
 
 # 工作区覆盖各个库。再单独运行精简版主程序测试。
+python3 -B packaging/check_layout.py
+python3 -B -m unittest discover -s packaging -p 'test_*.py'
 cargo test --locked --workspace
 cargo test --locked -p rtools --no-default-features
 cargo fmt --all -- --check
-cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo clippy --locked -p rtools --all-targets --no-default-features -- -D warnings
+cargo clippy --locked --workspace --all-targets -- -D warnings -D clippy::too_many_lines
+cargo clippy --locked -p rtools --all-targets --no-default-features -- -D warnings -D clippy::too_many_lines
 ```
 
 ### 运行隔离测试

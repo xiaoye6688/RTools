@@ -1,0 +1,177 @@
+//! 应用状态与消息。各工具持有自己的面板，窗口协调和消息分发由此处负责。
+
+mod actions;
+mod context_menu;
+mod hub;
+mod library;
+mod links;
+mod navigation;
+mod pin_editor;
+mod pointer;
+mod smoke;
+mod startup;
+mod views;
+
+use crate::{
+    archives, history, monitor, organizer, pictures, plugins, productivity, snippets, toolkit,
+};
+use hub::Section;
+use iced::{
+    Task,
+    keyboard::{self, Key},
+    widget::image::Handle,
+    window,
+};
+use library::{COLUMNS, Entry, Library, Shelf};
+use rtools_clipboard::History;
+use rtools_desktop as desktop;
+use rtools_search::FileIndex;
+use rtools_store::{Item, State};
+pub(crate) use startup::run;
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    sync::mpsc,
+    time::Duration,
+};
+
+const LOGO: &[u8] = include_bytes!("../assets/rtools.png");
+const TITLE: &str = "RTools · 快捷搜索";
+const SEARCH: &str = "launcher-search";
+const WIDTH: u32 = 760;
+const TILE_HEIGHT: u32 = 79;
+const ROW_GAP: u32 = 9;
+const GRID_HEIGHT: u32 = 426;
+const PANEL_HEIGHT: u32 = 522;
+
+fn home_height(pins: usize) -> u32 {
+    // 空组只保留添加入口，行间距只算在实际存在的两行之间。
+    match pins {
+        0 => GRID_HEIGHT - TILE_HEIGHT,
+        1..=COLUMNS => GRID_HEIGHT,
+        _ => GRID_HEIGHT + (TILE_HEIGHT + ROW_GAP),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page {
+    Home,
+    Shelf(Shelf),
+    Tool(&'static str),
+}
+
+#[derive(Clone, Copy, Debug)]
+enum OptionKey {
+    Alt,
+    AutoStart,
+    Files,
+    Clipboard,
+    Appearance(&'static str),
+    Reindex,
+}
+
+#[derive(Clone, Debug)]
+enum Msg {
+    Ready(window::Id),
+    Window(window::Id, iced::Event),
+    Section(Section),
+    QuickTool(&'static str),
+    QuickSearch,
+    Focus(bool),
+    Hide,
+    Back,
+    Quit,
+    Drag,
+    Native(desktop::Event),
+    Key(Key, keyboard::Modifiers),
+    Apps(Vec<Entry>),
+    Icon(String, Option<Handle>),
+    Query(String),
+    Fetch(u64),
+    Files(u64, Vec<PathBuf>),
+    Drop(PathBuf),
+    Browse(Shelf),
+    Turn(i32),
+    Launch(Item),
+    MenuAt(context_menu::Target, iced::Point),
+    MenuHover(context_menu::Action),
+    MenuPick(context_menu::Action),
+    CloseMenu,
+    Submit,
+    Started(Item, Result<(), String>),
+    Pin(Item),
+    GrabPin(usize),
+    HoverPin(usize, bool),
+    DropPin(Option<usize>),
+    Shift(usize, i32),
+    Forget(Item),
+    Reveal(Item),
+    Dismiss,
+    EditPins,
+    FinishPins(bool),
+    Change(OptionKey),
+    Save(u64),
+    Tick,
+    Organizer(organizer::Msg),
+    Plugins(plugins::Msg),
+    Toolkit(toolkit::Msg),
+    History(history::Msg),
+    Archives(archives::Msg),
+    Monitor(monitor::Msg),
+    Snippets(snippets::Msg),
+    Productivity(productivity::Msg),
+    Pictures(pictures::Msg),
+    Captured(Result<Vec<u8>, String>),
+    Picked(Result<String, String>),
+    Smoke(smoke::Step),
+}
+
+struct Launcher {
+    pictures: pictures::Panel,
+    productivity: productivity::Panel,
+    archives: archives::Panel,
+    monitor: monitor::Panel,
+    snippets: snippets::Panel,
+    state: State,
+    library: Library,
+    apps_loading: bool,
+    icons: HashMap<String, Handle>,
+    requested: HashSet<String>,
+    icon_queue: mpsc::Sender<String>,
+    page: Page,
+    query: String,
+    items: Vec<Item>,
+    selected: usize,
+    offset: usize,
+    revision: u64,
+    saving: u64,
+    dirty: bool,
+    index: Option<FileIndex>,
+    menu: Option<context_menu::Menu>,
+    pin_editor: Option<pin_editor::Editor>,
+    pin_drag: Option<(usize, bool)>,
+    pin_hover: Option<usize>,
+    awaiting_index: bool,
+    notice: Option<String>,
+    loading_files: bool,
+    window: window::Id,
+    main_window: Option<window::Id>,
+    section: Section,
+    visible: bool,
+    focused: bool,
+    background: bool,
+    capturing: bool,
+    history: Option<History>,
+    clips: history::Panel,
+    notes: organizer::Panel,
+    plugin: plugins::Panel,
+    tools: toolkit::Panel,
+    smoke: Option<smoke::Run>,
+}
+
+fn after(ms: u64, msg: Msg) -> Task<Msg> {
+    Task::perform(
+        async move { tokio::time::sleep(Duration::from_millis(ms)).await },
+        move |_| msg.clone(),
+    )
+}

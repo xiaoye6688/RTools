@@ -10,14 +10,17 @@
 //! [set_auto_start]。已被其他可执行文件占用的同名配置会被保留。
 
 #[cfg(target_os = "windows")]
-#[path = "windows.rs"]
-mod platform;
+mod windows;
+#[cfg(target_os = "windows")]
+use windows as platform;
 #[cfg(target_os = "macos")]
-#[path = "macos.rs"]
-mod platform;
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as platform;
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-#[path = "unsupported.rs"]
-mod platform;
+mod unsupported;
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+use unsupported as platform;
 
 pub use platform::{auto_start_enabled, set_auto_start, system_info};
 

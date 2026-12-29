@@ -1,11 +1,16 @@
 //! 固定项整理只修改草稿，避免拖动、取消或窗口失焦时写入半成品。
-use super::*;
+
+use super::library::{COLUMNS, MAX_PINS, Shelf};
+use super::views::shorten;
+use super::{Launcher, Msg, Page, context_menu, pointer};
+use crate::style::{self, ACCENT, BOLD, action, glyph, line, palette, pill, secondary, soft};
+use iced::keyboard::{Key, key::Named};
 use iced::{
     Center, Color, Fill,
     widget::{Column, button, column, container, mouse_area, row, text},
 };
-use style::{ACCENT, BOLD, action, glyph, line, palette, pill, secondary, soft};
-use views::shorten;
+use iced::{Element, Task, Theme, keyboard};
+use rtools_store::{Item, State};
 
 const COLS: usize = 3;
 const CARD_WIDTH: u32 = 162;
@@ -27,6 +32,8 @@ pub(super) fn size(count: usize) -> (u32, u32) {
 
 #[test]
 fn pin_windows_only_grow_at_row_boundaries() {
+    use super::{ROW_GAP, TILE_HEIGHT, WIDTH, home_height};
+
     assert!(home_height(0) < home_height(1));
     assert_eq!(home_height(1), home_height(9));
     assert_eq!(home_height(10) - home_height(9), TILE_HEIGHT + ROW_GAP);
