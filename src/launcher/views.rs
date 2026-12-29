@@ -93,6 +93,9 @@ impl Launcher {
                 .clip(true),
         )
         .on_release(Msg::DropPin(None));
+        if self.page == Page::Tool("monitor") {
+            return self.monitor.layer(launcher.into(), Msg::Monitor);
+        }
         context_menu::Menu::layer(self.menu_for(id), launcher.into())
     }
 

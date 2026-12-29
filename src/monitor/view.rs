@@ -1,7 +1,7 @@
 use super::{Msg, Panel, ROW_HEIGHT, SEARCH, Sort, TABLE, memory_label, percent, row_range};
-use crate::style::{self, BOLD, card, glyph, line, secondary, soft};
+use crate::style::{self, BOLD, card, glyph, line, pointer, scroll, secondary, soft};
 use iced::widget::{
-    Space, button, column, container, progress_bar, row, scrollable, text, text_input, toggler,
+    Space, button, column, container, progress_bar, row, text, text_input, toggler,
 };
 use iced::{Border, Center, Element, Fill, Right, Theme};
 
@@ -60,33 +60,39 @@ impl Panel {
                 .size(13)
                 .align_x(Right)
                 .width(104);
-            list = list.push(
-                row![
-                    name,
-                    text(entry.pid.to_string())
-                        .width(88)
-                        .size(13)
-                        .align_x(Right)
-                        .style(secondary),
-                    cpu,
-                    text(memory_label(entry.memory))
-                        .size(13)
-                        .align_x(Right)
-                        .width(120)
-                ]
-                .width(Fill)
-                .height(ROW_HEIGHT)
-                .padding([0, 8])
-                .align_y(Center),
-            );
+            let row = row![
+                name,
+                text(entry.pid.to_string())
+                    .width(88)
+                    .size(13)
+                    .align_x(Right)
+                    .style(secondary),
+                cpu,
+                text(memory_label(entry.memory))
+                    .size(13)
+                    .align_x(Right)
+                    .width(120)
+            ]
+            .width(Fill)
+            .height(ROW_HEIGHT)
+            .padding([0, 8])
+            .align_y(Center);
+            let selected = self.selected(entry);
+            let item = container(row).style(move |theme: &Theme| container::Style {
+                background: selected.then(|| style::palette(theme).selected.into()),
+                border: Border::default().rounded(6.),
+                ..Default::default()
+            });
+            list = list.push(pointer::right_click(
+                item,
+                pointer::Space::Scrolled,
+                move |point| Msg::MenuAt(entry.pid, entry.started, point),
+            ));
         }
         list = list.push(Space::new().height((n - end) as f32 * ROW_HEIGHT));
-        scrollable(list)
-            .id(TABLE)
-            .width(Fill)
-            .height(Fill)
-            .on_scroll(|view| Msg::FirstRow((view.absolute_offset().y / ROW_HEIGHT) as usize))
-            .into()
+        scroll::table(TABLE, list, |view| {
+            Msg::FirstRow((view.absolute_offset().y / ROW_HEIGHT) as usize)
+        })
     }
 
     pub fn view(&self) -> Element<'_, Msg> {
@@ -122,6 +128,7 @@ impl Panel {
                     .padding([4, 6])
                     .on_input(Msg::Search),
             ]
+            .push(style::clear_search(&self.query, Msg::Search(String::new())))
             .spacing(3)
             .align_y(Center),
         )
@@ -150,9 +157,16 @@ impl Panel {
             self.sort_button("PID", Sort::Pid, 88.into()),
             self.sort_button("CPU", Sort::Cpu, 104.into()),
             self.sort_button("内存", Sort::Memory, 120.into()),
-        ];
-        let status: Element<'_, Msg> = if let Some(error) = &self.error {
+        ]
+        .padding(scroll::TABLE_INSET);
+        let status: Element<'_, Msg> = if self.ending.is_some() {
+            text("正在发送结束请求…").size(12).style(secondary).into()
+        } else if let Some(Err(reason)) = &self.outcome {
+            text(reason).size(12).style(text::danger).into()
+        } else if let Some(error) = &self.error {
             text(error).size(12).color(style::ACCENT).into()
+        } else if let Some(Ok(message)) = &self.outcome {
+            text(message).size(12).style(secondary).into()
         } else if ready {
             text(format!("{} 更新", data.time))
                 .size(12)
@@ -179,6 +193,13 @@ impl Panel {
             line(),
             row![
                 text(count).size(12).style(secondary),
+                text(if self.filtered.is_empty() {
+                    ""
+                } else {
+                    "   ·   右键管理进程"
+                })
+                .size(12)
+                .style(secondary),
                 Space::new().width(Fill),
                 status
             ]

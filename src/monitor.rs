@@ -1,5 +1,8 @@
-//! Read-only process monitor. The host subscribes only while this tool is visible.
+//! Process monitor with explicit confirmation for ending one process. The host subscribes only while this tool is visible.
 
+mod end;
+mod fixture;
+mod popup;
 mod view;
 
 use crate::task::blocking;
@@ -20,17 +23,19 @@ struct Entry {
     name: String,
     key: String,
     pid: u32,
+    started: u64,
     cpu: f32,
     memory: u64,
 }
 
 impl Entry {
-    fn new(name: String, pid: u32, cpu: f32, memory: u64) -> Self {
+    fn new(name: String, pid: u32, started: u64, cpu: f32, memory: u64) -> Self {
         let key = name.to_lowercase();
         Self {
             name,
             key,
             pid,
+            started,
             cpu,
             memory,
         }
@@ -74,6 +79,13 @@ fn memory_label(bytes: u64) -> String {
     }
 }
 
+fn process_name(process: &sysinfo::Process) -> String {
+    process
+        .name()
+        .to_string_lossy()
+        .replace(['\r', '\n', '\t'], " ")
+}
+
 /// Measure one short interval entirely on a blocking worker. No system object
 /// (including any handles opened by sysinfo) survives between refreshes.
 fn sample() -> Result<Arc<Sample>, String> {
@@ -96,13 +108,10 @@ fn sample() -> Result<Arc<Sample>, String> {
         if cfg!(windows) && pid == 0 {
             continue;
         }
-        let name = process
-            .name()
-            .to_string_lossy()
-            .replace(['\r', '\n', '\t'], " ");
         processes.push(Entry::new(
-            name,
+            process_name(process),
             pid,
+            process.start_time(),
             percent(process.cpu_usage() / cores),
             process.memory(),
         ));
@@ -148,6 +157,11 @@ pub enum Msg {
     Refresh,
     Tick,
     Sampled(u64, Result<Arc<Sample>, String>),
+    MenuAt(u32, u64, iced::Point),
+    AskEnd,
+    ConfirmEnd(u64),
+    Dismiss,
+    Ended(u64, Result<(), String>),
 }
 
 pub struct Panel {
@@ -161,6 +175,9 @@ pub struct Panel {
     ticket: u64,
     busy: bool,
     error: Option<String>,
+    prompt: Option<end::Prompt>,
+    ending: Option<u32>,
+    outcome: Option<Result<String, String>>,
 }
 
 impl Default for Panel {
@@ -176,12 +193,18 @@ impl Default for Panel {
             ticket: 0,
             busy: false,
             error: None,
+            prompt: None,
+            ending: None,
+            outcome: None,
         }
     }
 }
 
 impl Panel {
     pub fn open(&mut self) -> Task<Msg> {
+        self.prompt = None;
+        self.ending = None;
+        self.outcome = None;
         self.query.clear();
         self.data = Arc::default();
         self.filtered.clear();
@@ -190,7 +213,7 @@ impl Panel {
     }
 
     pub fn subscription(&self) -> Subscription<Msg> {
-        if self.automatic {
+        if self.automatic && self.prompt.is_none() && self.ending.is_none() {
             iced::time::every(PERIOD).map(|_| Msg::Tick)
         } else {
             Subscription::none()
@@ -228,6 +251,7 @@ impl Panel {
     }
 
     fn reset_view(&mut self) -> Task<Msg> {
+        self.outcome = None;
         self.first = 0;
         self.rebuild();
         operation::snap_to(TABLE, scrollable::RelativeOffset::START)
@@ -235,6 +259,12 @@ impl Panel {
 
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::Ended(ticket, result) => return self.ended(ticket, result),
+            Msg::ConfirmEnd(ticket) => return self.confirm_end(ticket),
+            Msg::AskEnd => self.ask_end(),
+            Msg::Dismiss => self.prompt = None,
+            _ if self.prompt.is_some() || self.ending.is_some() => {}
+            Msg::MenuAt(pid, started, point) => self.show_menu(pid, started, point),
             Msg::Search(s) => {
                 self.query = s;
                 return self.reset_view();
@@ -250,7 +280,10 @@ impl Panel {
             }
             Msg::FirstRow(first) => self.first = first.min(self.filtered.len().saturating_sub(1)),
             Msg::Automatic(enabled) => self.automatic = enabled,
-            Msg::Refresh if !self.busy => return self.refresh(),
+            Msg::Refresh if !self.busy => {
+                self.outcome = None;
+                return self.refresh();
+            }
             Msg::Tick if self.automatic && !self.busy => return self.refresh(),
             Msg::Sampled(ticket, result) if ticket == self.ticket => {
                 self.busy = false;

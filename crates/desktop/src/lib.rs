@@ -22,6 +22,9 @@ pub enum PanelTrigger {
     RightHold,
 }
 
+mod process;
+pub use process::end_process;
+
 mod selection;
 pub use selection::{Selection, read_selection};
 

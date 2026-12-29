@@ -5,7 +5,7 @@ mod search;
 use super::library::{COLUMNS, Shelf, tool_item};
 use super::startup::{new_history, new_index, scan};
 use super::{Launcher, Msg, OptionKey, Page, Section, TITLE, after, library, smoke};
-use crate::{history, pictures, toolkit};
+use crate::{history, monitor, pictures, toolkit};
 use iced::keyboard::{Key, key::Named};
 use iced::{Task, keyboard, window};
 use rtools_desktop as desktop;
@@ -124,6 +124,7 @@ impl Launcher {
             }
             Msg::Captured(result) => self.captured(result),
             Msg::Toolkit(msg) => self.tools.update(msg).map(Msg::Toolkit),
+            Msg::Monitor(monitor::Msg::ConfirmEnd(_)) if self.smoke.is_some() => Task::none(),
             Msg::Monitor(msg) if self.page == Page::Tool("monitor") => {
                 self.monitor.update(msg).map(Msg::Monitor)
             }
@@ -219,6 +220,12 @@ impl Launcher {
         }
         if self.pin_editor.is_some() {
             return self.pin_key(key, mods);
+        }
+        if self.page == Page::Tool("monitor") && self.monitor.popup_open() {
+            if key == Key::Named(Named::Escape) {
+                return self.handle(Msg::Monitor(monitor::Msg::Dismiss));
+            }
+            return Task::none();
         }
         if key == Key::Named(Named::Escape) {
             if self.page == Page::Home {
