@@ -3136,6 +3136,7 @@ dependencies = [
  "rtools-search",
  "rtools-store",
  "rtools-tools",
+ "rtools-translate",
  "rtools-utilities",
  "rtools-wasm",
  "serde",
@@ -3276,6 +3277,17 @@ dependencies = [
  "sha2",
  "similar",
  "uuid",
+]
+
+[[package]]
+name = "rtools-translate"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "ureq",
+ "url",
 ]
 
 [[package]]

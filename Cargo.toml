@@ -34,6 +34,7 @@ rtools-ocr = { path = "crates/ocr" }
 rtools-search = { path = "crates/search" }
 rtools-store = { path = "crates/store" }
 rtools-tools = { path = "crates/tools" }
+rtools-translate = { path = "crates/translate" }
 rtools-utilities = { path = "crates/utilities" }
 rtools-wasm = { path = "crates/wasm" }
 rtools-builtin = { path = "crates/builtin" }
