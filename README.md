@@ -129,7 +129,7 @@ cargo clippy --locked -p rtools --all-targets --no-default-features -- -D warnin
 
 退出正在运行的 Rust 版后，在仓库根目录执行。手动验证程序只使用构建目录中的模拟固定项。自动渲染检查只捕获自身的主窗口和搜索浮窗，不抓取桌面。应用搜索仍会枚举本机已安装程序，截图不要上传到公共仓库。
 
-每次自检使用全新的数据目录。以下参数可以追加在 `--smoke-test` 后面。
+每次自检使用全新的数据目录。默认自检会生成 `tools.png` 和 `tools-dark.png`，方便核对浅色和深色主题下的全部内置工具图标。以下参数可以追加在 `--smoke-test` 后面。
 
 - `--smoke-market` 在标准版加载随附目录、安装「标签去重」并打开卸载确认页。全程离线，不执行该插件。
 - `--smoke-utools` 在标准版模拟拖入并确认导入随附的「文本小助手」，通过快捷搜索打开并运行，检查结果和明暗主题。
@@ -154,4 +154,6 @@ Get-Content (Join-Path $env:RTOOLS_DATA_DIR 'smoke.txt')
 
 ## 来源与授权
 
-RTools 是用 Rust 重新实现的桌面启动器，在 `main` 分支独立维护。项目源自 [ZToolsTeam/ZTools](https://github.com/ZToolsTeam/ZTools)，沿用了原项目的部分内置工具图标。RTools 使用独立的应用图标与名称。代码采用 [GNU GPL v3.0](LICENSE) 许可证。
+RTools 是用 Rust 重新实现的桌面启动器，在 `main` 分支独立维护。项目源自 [ZToolsTeam/ZTools](https://github.com/ZToolsTeam/ZTools)，使用独立的应用图标与名称。代码采用 [GNU GPL v3.0](LICENSE) 许可证。
+
+内置工具图标使用 [Phosphor Icons](https://github.com/phosphor-icons/core) 的 Bold 字形（`@phosphor-icons/core` 2.1.1），搭配 RTools 的彩色底板。图标以 SVG 随应用内置，遵循 [MIT 许可](assets/tools/PHOSPHOR-LICENSE.txt)。

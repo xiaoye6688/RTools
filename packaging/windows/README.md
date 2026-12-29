@@ -49,10 +49,11 @@ $compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
 
 默认输出到 `target\packed\dist`，可用 `-OutputDirectory` 指定其他目录。文件名包含根清单中的版本号和程序 PE 文件头里的架构，例如 `RTools-0.1.0-windows-x64.zip` 和 `RTools-0.1.0-windows-x64-setup.exe`。
 
-ZIP 中只包含以下五个文件。脚本会逐项解压计算 SHA-256，与各自的源文件比对，通过后才替换上次生成的同名 ZIP。
+ZIP 中包含以下文件。脚本会逐项解压计算 SHA-256，与各自的源文件比对，通过后才替换上次生成的同名 ZIP。
 
 - `rtools.exe`
 - `LICENSE`
+- `PHOSPHOR-LICENSE.txt`
 - `README.md`
 - `examples/ascii-uppercase/plugin.json`
 - `examples/ascii-uppercase/plugin.wasm`

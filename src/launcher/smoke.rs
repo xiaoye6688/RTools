@@ -53,6 +53,8 @@ const PAGES: &[&str] = &[
     "edit-menu",
     "home-short",
     "home-empty",
+    "tools",
+    "tools-dark",
     "calculator",
     "memo",
     "todo",
@@ -269,6 +271,11 @@ impl Launcher {
             }
             Some("home-short") => self.show_home_with_pins(5),
             Some("home-empty") => self.show_home_with_pins(0),
+            Some("tools") => self.navigate(Page::Shelf(Shelf::Tools)),
+            Some("tools-dark") => {
+                self.state.settings.theme = "dark".into();
+                Task::none()
+            }
             Some("calculator") => {
                 prepare(&mut self.state);
                 self.persist();

@@ -1,11 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Phosphor Icons: clock-bold (MIT, see PHOSPHOR-LICENSE.txt) -->
   <defs>
-    <linearGradient id="timeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#10b981"/>
-      <stop offset="100%" stop-color="#047857"/>
+    <linearGradient id="bg" x2="1" y2="1">
+      <stop stop-color="#10b887"/>
+      <stop offset="1" stop-color="#02795b"/>
     </linearGradient>
   </defs>
-  <rect width="100" height="100" rx="22" fill="url(#timeGrad)"/>
-  <circle cx="50" cy="50" r="28" fill="none" stroke="#ffffff" stroke-width="6"/>
-  <polyline points="50,32 50,50 64,58" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="256" height="256" rx="60" fill="url(#bg)"/>
+  <g fill="#fff" transform="translate(30.72 30.72) scale(0.76)">
+    <path d="M128,20A108,108,0,1,0,236,128,108.12,108.12,0,0,0,128,20Zm0,192a84,84,0,1,1,84-84A84.09,84.09,0,0,1,128,212Zm68-84a12,12,0,0,1-12,12H128a12,12,0,0,1-12-12V72a12,12,0,0,1,24,0v44h44A12,12,0,0,1,196,128Z"/>
+  </g>
 </svg>

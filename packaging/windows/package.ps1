@@ -66,6 +66,7 @@ function Get-WindowsArchitecture([string] $Path) {
 $files = [ordered]@{
     'rtools.exe' = $binary
     'LICENSE' = "$root\LICENSE"
+    'PHOSPHOR-LICENSE.txt' = "$root\assets\tools\PHOSPHOR-LICENSE.txt"
     'README.md' = "$root\README.md"
     'examples/ascii-uppercase/plugin.json' = "$example\plugin.json"
     'examples/ascii-uppercase/plugin.wasm' = "$example\plugin.wasm"

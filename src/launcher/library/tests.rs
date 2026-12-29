@@ -1,4 +1,34 @@
 use super::*;
+
+#[test]
+fn builtin_icons_render_in_the_panel_and_workspace() {
+    use resvg::{
+        tiny_skia::{Pixmap, Transform},
+        usvg::{Options, Tree},
+    };
+
+    for tool in rtools_builtin::TOOLS {
+        let svg = Tree::from_data(tool.icon, &Options::default()).expect(tool.id);
+        for size in [19, 36] {
+            let mut frame = Pixmap::new(size, size).unwrap();
+            let scale = size as f32 / svg.size().width();
+            resvg::render(
+                &svg,
+                Transform::from_scale(scale, scale),
+                &mut frame.as_mut(),
+            );
+            // 缺失字形时彩色底板仍能渲染。小尺寸抗锯齿会让白色笔画混入底色。
+            let (pixels, _) = frame.data().as_chunks::<4>();
+            assert!(
+                pixels.iter().any(|p| p.iter().all(|&c| c >= 230)),
+                "{} @ {size}",
+                tool.id
+            );
+            assert!(pixels.iter().any(|p| p[3] == 0), "{} @ {size}", tool.id);
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn localized_app_keeps_filename_and_pinyin_search_and_refreshes_saved_labels() {

@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><rect x="2" y="2" width="96" height="96" rx="23" fill="#3883EA"/><g fill="none" stroke="white" stroke-width="5"><rect x="29" y="24" width="43" height="56" rx="6"/><path d="M39 46h23M39 56h23M39 66h15"/></g><rect x="39" y="17" width="23" height="14" rx="4" fill="white"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Phosphor Icons: clipboard-text-bold (MIT, see PHOSPHOR-LICENSE.txt) -->
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1">
+      <stop stop-color="#439bff"/>
+      <stop offset="1" stop-color="#2558d5"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="60" fill="url(#bg)"/>
+  <g fill="#fff" transform="translate(32 32) scale(0.75)">
+    <path d="M172,164a12,12,0,0,1-12,12H96a12,12,0,0,1,0-24h64A12,12,0,0,1,172,164Zm-12-52H96a12,12,0,0,0,0,24h64a12,12,0,0,0,0-24Zm60-64V216a20,20,0,0,1-20,20H56a20,20,0,0,1-20-20V48A20,20,0,0,1,56,28H90.53a51.88,51.88,0,0,1,74.94,0H200A20,20,0,0,1,220,48ZM100.29,60h55.42a28,28,0,0,0-55.42,0ZM196,52H178.59A52.13,52.13,0,0,1,180,64v8a12,12,0,0,1-12,12H88A12,12,0,0,1,76,72V64a52.13,52.13,0,0,1,1.41-12H60V212H196Z"/>
+  </g>
+</svg>

@@ -55,7 +55,7 @@ plutil -lint "$contents/Info.plist"
 # 保留编译器生成的程序，发布流程不执行签名或公证。
 cmp "target/packed/$target/release/rtools" "$exe"
 resources="$contents/Resources"
-cp LICENSE README.md "$resources/"
+cp LICENSE assets/tools/PHOSPHOR-LICENSE.txt README.md "$resources/"
 mkdir -p "$resources/examples/ascii-uppercase"
 cp crates/wasm/examples/ascii-uppercase/plugin.{json,wasm} "$resources/examples/ascii-uppercase/"
 
