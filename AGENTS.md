@@ -29,6 +29,7 @@
 | 独立面板 | `src/<功能>.rs`，子模块放 `src/<功能>/`，参考 `organizer`、`productivity` |
 | 主题与共享控件、共享阻塞任务 | `src/style.rs`、`src/task.rs`，单个面板专用代码留在面板内 |
 | 插件管理界面、仅 WASM 的精简界面 | `src/plugins/`、`src/native_plugins/`，运行时和市场协议各归对应 crate |
+| 插件运行与市场发布 | uTools 本地适配放 `crates/plugins/src/utools*`，市场客户端放 `crates/market/`，投稿放 `marketplace/plugins/<id>/`，审核和打包放 `packaging/marketplace/` |
 | 平台调用、持久化、搜索引擎等能力 | 优先复用 `crates/<能力>/src/`，见[功能库索引](docs/architecture.md#功能库) |
 | 安装包、版本与发布校验 | `packaging/<平台>/`、`packaging/`。CI 编排在 `.github/workflows/` |
 

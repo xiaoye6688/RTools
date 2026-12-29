@@ -12,7 +12,7 @@
 | [字数统计](plugins/text-stats/) | Hello 世界 | 全部字符 8，非空白字符 7，汉字 2，英文单词 1 |
 | [英文转大写](plugins/ascii-uppercase/) | Hello 世界 | HELLO 世界 |
 
-可参考 [JS 兼容层使用说明](../crates/plugins/README.md)和 [WASM 文本接口及示例源文件](../crates/wasm/README.md)。本市场不支持 Electron 网页插件、Node.js 模块或原生组件。
+可参考 [RTools 声明式 JS 指南](../crates/plugins/README.md)和 [WASM 文本接口及示例源文件](../crates/wasm/README.md)。uTools 文本插件目前仅支持本地导入。想向市场投稿，请先按 RTools 清单和 `@rtools/declarative-ui` 接口改写，或使用 WASM 文本接口。本市场不支持 Electron 网页插件、Node.js 模块或原生组件。
 
 ## 投稿步骤
 
@@ -66,6 +66,6 @@ python3 -B packaging/marketplace --root target/review approve tag-dedupe --featu
 python3 -B packaging/marketplace --root target/review build --previous target/market-v1 --output target/market-v2
 ```
 
-- 拒绝新投稿或更新时，使用 `reject <id> --reason "公开原因" --previous <旧站点>`。拒绝更新时上一版继续在售。要移除已在售版本，使用 `withdraw <id> --reason "公开原因" --previous <旧站点>`。下架不删除用户安装的副本。ID 以短横线开头时请把选项写在 ID 前，并用 `--` 分隔 ID。
+- 拒绝新投稿或更新时，使用 `reject <id> --reason "公开原因" --previous <旧站点>`。拒绝更新时上一版继续上架。要移除已上架版本，使用 `withdraw <id> --reason "公开原因" --previous <旧站点>`。下架不删除用户安装的副本。ID 以短横线开头时请把选项写在 ID 前，并用 `--` 分隔 ID。
 - 首次发布后必须把上一版完整站点作为 `--previous` 输入。新站点的 `catalog.json` 仅包含在售插件，按审批时间倒序排列。`history.json` 保存每个 ID 最新的已发布版本和摘要，包括已下架记录，用于阻止降级、同版换包和运行时替换。单独保留练习副本中的 `approved/` 即可继续维护本地审核状态。
 - 如果更新仍在审核、被拒绝或候选目录被移除，生成器校验并沿用原先在售的包。缺少旧包、旧包损坏或摘要不一致时停止发布，保留原站点。

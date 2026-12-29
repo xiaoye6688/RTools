@@ -1,62 +1,126 @@
-# RTools 的 ZTools V2 声明式插件兼容层
+# RTools JavaScript 插件指南
 
-主程序和插件进程均由 Rust 编译。只有用户运行旧插件时，独立子进程才会通过 Boa 解释插件的 JavaScript 和内嵌的 `src/compat.mjs` 适配代码。无需安装 Node.js、Electron 或浏览器。原生工具和 WASM 插件走各自的执行路径。
+RTools 标准版支持两种本地 JavaScript 插件。开发新插件可用 RTools 的声明式组件。已有 uTools 插件如果只依赖一个独立脚本和文本指令，可以尝试导入。两种方式都由 Boa 在独立子进程中运行，无需另外安装 Node.js。精简版只支持 [WASM 文本插件](../wasm/README.md)。
 
-## 使用方法
+| 你手上的文件 | 从哪里开始 |
+| --- | --- |
+| `plugin.json` 有 `preload` 和 `features` | 在「我的插件」选择「导入 uTools 插件」 |
+| `plugin.json` 有 `id`、`name` 和 `entry` | 在「我的插件」打开「JS 目录」，放入整个 RTools 插件文件夹后刷新 |
+| 只有 `.upx`、网页或安装程序 | 向作者索取解压后的源码，核对插件依赖后再决定能否导入 |
 
-1. 将**可信**插件放到应用数据目录下的 `plugins` 子目录，例如 `plugins/calculator/plugin.json` 与 `plugins/calculator/dist/index.js`。
-2. 在插件中心刷新并选择插件。发现过程只读取清单与文件元数据。输入查询，点击运行或按回车后才会执行脚本。
-3. 点击结果执行首个动作，其他项目动作收在「更多操作」。表单可以逐项编辑文本、切换选项、提交和返回。复制文本或二维码需要在主界面手动确认。
+**只运行来源可信、用途明确的插件。** 建议先用本仓库的示例，或核对作者提供的清单和脚本。预检可发现部分不支持的依赖，无法保证脚本安全或所有功能都能运行。独立进程有资源限制，未提供完整的系统沙箱或作者签名验证。
 
-宿主在 GUI、单实例锁和系统钩子初始化前调用 `run_worker_if_requested()`。`render` 是阻塞操作，应在后台任务中运行。首次传入 `None`，后续在同一目录和原始查询下回传 `Row.action`。对 `editable` 行，先用 `with_input` 将新值写入操作令牌。令牌仅在当前进程有效。
+## 导入 uTools 文本插件
 
-## 兼容范围和限制
+1. 准备好插件文件夹。可以直接使用仓库里的[文本小助手](examples/utools-text/)，其中有 [plugin.json](examples/utools-text/plugin.json) 和 [preload.js](examples/utools-text/preload.js)。
+2. 在「我的插件」或「插件市场」点击「导入 uTools 插件」，选择文件夹里的 `plugin.json`。也可以将整个文件夹或清单拖到这两个页面。导入本地文件无需联网。
+3. 在「清单预览」核对名称、标识和文本功能，点击「确认导入」。RTools 只复制预览时读取的清单和入口脚本。原目录里的网页、依赖和其他资源不会一起安装，后续修改原目录也不会同步到安装副本。
+4. 在「我的插件」打开「文本小助手」。输入下表中的内容，点击「运行」或按回车。也可以在快捷搜索中输入命令、空格和文本，选择插件后到运行页确认输入，再执行。
 
-- `plugin.json` 的 `entry` 指向相对的 `.js` 路径，默认导出声明式组件。支持入口目录下的 ES 模块、`@ztools/declarative-ui`、部分 React 风格元素构造、状态与副作用、导航、列表、详情、表单和动作面板。`targets` 如存在，须包含当前平台与架构适用的 `electron` 目标，用于匹配原始包格式。
-- 主界面显示文字、交互行、表单和二维码。图标、Markdown、快捷键、自定义视图及完整 React 生命周期不保证与原版一致。只识别原版二维码插件的黑白方格格式，在 Rust 子进程中重新生成灰度 PNG。不会加载网页、外部图片或任意 SVG。
-- 仅声明 `clipboard` 的插件可提出复制建议。脚本不能读取剪贴板、直接粘贴、联网、访问任意文件、调用系统对话框、截图或启动其他进程。额外权限声明不会开放这些能力。依赖这些功能的按钮可能显示兼容性提示或无法使用。不加载 Node 模块、原生组件和 Electron API。
-- 每次交互在新的子进程重放当前操作序列。宿主保留最近 12 个界面状态，每条序列最多 16 步。为保持显示与复制一致，会话时钟固定在首次运行时，刷新时间需要重新运行。不支持后台常驻、持续计时和实时轮询。
-- `LocalStorage` 由宿主在 `plugin-data` 下管理，按规范化安装目录和插件 ID 的摘要隔离。同目录同 ID 更新可读回原数据，更换目录会使用新的存储。仅用户动作触发的写入可以提交。宿主校验容量和数据版本，再原子替换。数据为本地明文 JSON，请勿存放敏感凭据。
-- 独立进程和资源限制有助于隔离故障。这里没有完整的系统安全沙箱或代码签名校验，请只安装和运行自己信任的插件。
+| 运行页输入 | 可以看到或操作的内容 |
+| --- | --- |
+| `convert Hello 世界` | 首项是 `HELLO 世界`。选中第二项可预览 `hello 世界`，再点「复制结果」写入剪贴板 |
+| `文本转换 foo BAR` | 在列表末尾点击「编辑」，修改搜索词后点「应用」，列表会按新值刷新 |
+| `length 😸ab` | 显示「字符数 3」。示例按 Unicode 码点计数 |
+| `你好，世界` | 先选「统计长度」，再看到「字符数 5」 |
 
-## 限额
+导入使用插件名称和适用于本机的功能 `code` 集合生成本地标识。再次导入同一标识或遇到同名目录时会保留已有文件。可通过「JS 目录」核对安装副本，备份后再手动调整。本地导入不关联插件市场的版本和更新。
+
+### 指令如何传给脚本
+
+清单中的 `preload` 必须是插件目录内的相对 `.js` 路径，不能同时写 `entry`。每个可用的 `features` 项需有唯一的 `code`，`cmds` 可以是字符串或字符串数组。RTools 根据清单和功能各自的 `platform` 过滤，忽略文件、图片、窗口、正则等对象形式的指令。至少保留一条本机可用的文本指令才能导入。
+
+运行页从输入开头匹配完整指令，忽略大小写，优先匹配最长的指令。指令和正文之间要有空白。未命中时，单功能插件直接收到输入，多功能插件先显示功能列表。空输入或只输入命令时，`action.payload` 使用命令名。列表的 `searchWord` 则可以为空。
+
+如果指令与内置网页搜索前缀重名，例如 `gh hello`，快捷搜索会同时列出网页搜索和本地插件。网页搜索排在前面，要在本机处理文本请先选中插件。
+
+例如运行 `convert Hello 世界` 时，示例的 `transform` 功能收到以下参数。
+
+```js
+// RTools 构造的文本事件。payload 已去掉命令前缀。
+const action = { code: "transform", type: "text", payload: "Hello 世界", from: "main" };
+```
+
+### 支持的 uTools 接口
+
+可以在脚本顶层注册 `utools.onPluginEnter(callback)`，也可以在 `window.exports[code]` 中定义模板。两者同时存在时，先调用进入事件，再执行对应模板。支持同步回调和能在当前任务内完成的 Promise。
+
+| 接口 | 在 RTools 中的行为 |
+| --- | --- |
+| `utools.onPluginEnter(callback)` | 调用 `callback(action)`，可按 `action.code` 分发功能 |
+| `mode: "none"` | 调用 `args.enter(action)`，可返回文本或调用通知接口 |
+| `mode: "list"` | `args.enter(action, setList)` 提供初始列表。至少实现 `enter`、`search` 中的一项 |
+| `args.search(action, searchWord, setList)` | 有输入正文时搜索。只有搜索回调时也接受空词。用户编辑并应用后再次调用，`args.placeholder` 用作编辑行标题 |
+| `args.select(action, itemData, setList)` | 点击结果后收到原列表项，包括自定义字段。可用 `setList` 更新结果 |
+| `setList(items)` | 传入数组，用 `title` 和 `description` 展示每一行，忽略外部图标 |
+| `utools.showNotification(message)` | 在运行页显示文本，不发送系统通知 |
+| `utools.copyText(value)` | 生成待复制文本，仍需用户确认 |
+| `utools.dbStorage` | 提供同步的 `getItem`、`setItem`、`removeItem` 和 `clear`。不存在的键返回 `null`，值按 JSON 复制 |
+| `utools.hideMainWindow()`、`utools.outPlugin()` | 返回 `false`，保留当前窗口供用户核对结果 |
+
+RTools 只加载独立的纯 JavaScript 脚本。即使清单提供了 `main`，也不会加载 HTML。依赖 DOM、`require`、模块导入、Node.js、Electron、原生扩展或其他 uTools 系统接口的插件需要作者改写。可对照 uTools 的[清单说明](https://www.u-tools.cn/docs/development/plugin-json.html)、[事件文档](https://www.u-tools.cn/docs/api-reference/events.html)和[模板文档](https://www.u-tools.cn/docs/developer/information/window-exports.html)检查源码。上表列出了 RTools 实际实现的范围。
+
+## 编写 RTools 声明式插件
+
+在「我的插件」底部打开「JS 目录」，新建 `my-counter` 文件夹。在其中创建 `plugin.json` 和 `index.js`。以下示例用一个列表项展示输入的码点数。
+
+**plugin.json**
+
+```json
+{
+  "id": "my-counter",
+  "name": "我的计数器",
+  "description": "统计输入文本的 Unicode 码点数",
+  "entry": "index.js",
+  "permissions": []
+}
+```
+
+**index.js**
+
+```js
+import { List } from "@rtools/declarative-ui";
+
+export default function Counter({ query }) {
+    // Array.from 按码点遍历，😸 计为一个码点。
+    return List({ navigationTitle: "我的计数器" }, [
+        List.Item({ title: "字符数", subtitle: String(Array.from(query).length) })
+    ]);
+}
+```
+
+返回「我的插件」点击「刷新」，打开「我的计数器」，输入 `Hello 世界` 并运行，应显示 `8`。更多可运行示例见[字数统计](../../marketplace/plugins/text-stats/)和[标签去重](../../marketplace/plugins/tag-dedupe/)。向市场投稿另见[开发者指南](../../marketplace/README.md)。
+
+- `id` 使用英文字母、数字、下划线、连字符或点，最长 128 字节。不要以点开头或结尾，不要包含连续的点。入口路径各段也遵循此规则，使用 `/` 分隔，不支持链接、绝对路径或上级目录。不要声明 `targets` 或原生组件。
+- 入口默认导出函数，接收 `{ query, searchText, arguments }`。前两者均为本次输入，`arguments` 为空对象。可以导入入口目录及其子目录中的本地 JS 模块。
+- 从 `@rtools/declarative-ui` 导入 `List`、`Detail`、`Form`、`ActionPanel` 和 `Action` 等组件。点击列表项执行首个动作，可从「更多操作」选择其余动作。支持文本、表单编辑、选项、导航和部分状态钩子，无法渲染任意网页、完整 React 视图或外部图片。
+- 需要复制文本时在 `permissions` 中声明 `"clipboard"`，并在动作面板中使用 `Action.CopyToClipboard`。需要保存数据时，在用户动作中调用异步的 `LocalStorage.setItem` 等接口。可参考[表单与存储测试](tests/worker.rs)。
+
+## 运行、复制与存储的边界
+
+- **运行时机**　发现插件、预览、导入和打开运行页均不执行脚本。用户点击运行或按回车后，宿主才会把输入交给插件。每次操作在新进程中重放本次交互，时钟固定在首次运行时，不适合后台常驻、实时轮询或持续计时。
+- **复制**　uTools 脚本首次运行就调用 `copyText` 时，先点「准备复制」查看输出。选择列表项时生成的文本可直接预览。两种插件都必须由用户点「复制结果」才会写入剪贴板。插件无法读取剪贴板或直接粘贴。
+- **保存**　首次运行的写入不会自动落盘。uTools 插件如有待保存的更改，会出现「保存插件数据」操作。后续点击或应用编辑时，插件在该次操作中发起的写入也可保存。宿主检查数据大小和已有版本，若数据已被另一操作更新，请重新运行。
+- **数据位置**　宿主将数据以明文 JSON 保存到应用数据目录下的 `plugin-data`，按规范化安装路径和插件标识隔离。更换安装路径或标识会使用另一份数据。不会导入 uTools 的原有数据库，请勿存入密码、令牌等敏感信息。
+- **系统能力**　脚本无法通过插件接口联网、任意读写文件、调用系统对话框、截图或启动进程。额外声明权限不会开放这些能力。
+
+## 限额与验证
 
 | 项目 | 上限 |
 | --- | --- |
-| 清单 | 128 KiB |
-| 入口目录 | 合计 2 MiB、64 个脚本、512 个目录条目、5 层子目录 |
-| 查询与单个编辑字段 | 96 KiB 与 32 KiB |
-| 每个插件的持久存储 | 128 KiB，256 个键，每个键 256 字节 |
-| 返回数据 | 160 行、进程响应 1 MiB，PNG 最多 128 KiB、每边 1024 像素 |
+| 清单、脚本总量 | 128 KiB、2 MiB |
+| RTools 入口目录 | 64 个脚本、512 个目录条目、5 层子目录 |
+| uTools 文本功能 | 160 个功能，每个功能 32 条不同指令，每条指令 80 个字符 |
+| 查询、单个编辑字段 | 96 KiB、32 KiB |
+| 每个插件的存储 | 128 KiB、256 个键，每个键 256 字节 |
+| 交互 | 保留最近 12 个界面状态，每次运行最多 16 步，每页最多 160 行 |
+| 返回数据 | 视图 JSON 768 KiB，进程响应 1 MiB |
 | 运行时间 | 子进程 CPU 时间 6 秒，主进程等待 8 秒 |
-| Windows 子进程 | Job Object 限 384 MiB 和单一进程。Unix 仅设置 CPU 时间限制 |
+| Windows 子进程 | Job Object 限 384 MiB、单一进程 |
 
-## 验证
+在仓库根目录运行以下命令。[uTools 集成测试](tests/worker/utools.rs)使用仓库内的示例和临时存储，验证导入、指令分发、列表编辑、手动复制建议和数据持久化，不接触个人插件目录。
 
-在工作区根目录运行。常规测试只使用本地测试夹具。两个示例需要显式传入可信的插件目录，每次均使用独立的临时存储。
-
-```powershell
-# 权限、交互、存储及异常处理
-cargo test -p rtools-plugins -j 2
-cargo clippy -p rtools-plugins --all-targets --no-deps -j 2 -- -D warnings
-
-# 对可信目录中九个原版插件执行带断言的端到端回归
-cargo run -p rtools-plugins --example verify_bundled -j 2 -- G:\ZTools\frontend\public\bundled-plugins
-
-# 查看单个插件的逐步输出。0 表示首行，0=abc 表示编辑首行字段
-cargo run -p rtools-plugins --example check_plugins -j 2 -- G:\ZTools\frontend\public\bundled-plugins file-compare '' 0 '0=abc' '1=abcd' 2
+```sh
+# 执行清单、导入和独立工作进程的测试
+cargo test --locked -p rtools-plugins
 ```
-
-在 Windows 上使用原仓库的九个插件目录实测，以下断言全部通过。验证覆盖插件进程、界面数据和动作，未实际改写系统剪贴板，未在 Mac 上运行。
-
-| 原版插件 | 已验证的操作 |
-| --- | --- |
-| calculator | 输入 `1+2`，选中结果后返回复制文本 `3` |
-| timestamp | 识别并返回秒级时间戳 `1700000000` |
-| color-picker | 输入 `#00ff00`，得到 `#00FF00` |
-| crypto-tool | 输入 `ZTools`，选择 Base64 编码，得到 `WlRvb2xz` |
-| json-format | 打开格式化详情，返回两空格缩进的 JSON |
-| qr-code | 输入 `ZTools`，得到 232 × 232 PNG 和手动复制许可 |
-| file-compare | 打开表单，填写两段不同文本，取得包含二者的差异报告 |
-| memo | 新建便签，输入多行正文，保存后重新打开读回标题 |
-| todo | 快速新增待办，重新打开读回唯一记录 |

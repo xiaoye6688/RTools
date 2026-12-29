@@ -48,11 +48,17 @@ src/
 | [utilities](../crates/utilities/src/lib.rs) | 截图、取色、系统信息与自启 |
 | [clipboard](../crates/clipboard/src/lib.rs) | 剪贴板数据、格式转换与历史管理 |
 | [ocr](../crates/ocr/src/lib.rs) | 图片解码限制与平台文字识别 |
-| [market](../crates/market/src/lib.rs) | 在线目录、兼容性检查和安装 |
-| [plugins](../crates/plugins/src/lib.rs) | 兼容 JS 插件的发现、执行与存储 |
+| [market](../crates/market/src/lib.rs) | 独立目录、随附示例、安装校验、升级与中断恢复 |
+| [plugins](../crates/plugins/src/lib.rs) | RTools 声明式 JS 与 uTools 文本插件的发现、预检、执行及存储 |
 | [wasm](../crates/wasm/src/lib.rs) | WASM 插件的校验、资源限制与执行 |
 
 根包组合这些能力。功能库之间现有的直接依赖为 `rtools-plugins → rtools-store → rtools-catalog`。标准版启用 `legacy-js`，精简版关闭此特性并使用 `native_plugins`。平台分支放在功能库内部，面板通过共同入口调用。
+
+### 插件的三条路径
+
+- **本地导入**　[importing.rs](../src/plugins/importing.rs) 接收文件选择或拖放。插件库的 [utools](../crates/plugins/src/utools.rs) 解析清单，预览后仅安装用户确认的脚本快照。快捷搜索在 [library.rs](../src/launcher/library.rs) 匹配文本命令。用户确认运行后，子进程执行 [uTools 适配器](../crates/plugins/src/utools.mjs)。
+- **市场安装和更新**　[插件面板](../src/plugins/)中的 `catalog.rs` 发现本地插件，`management.rs` 处理安装、启停和卸载，`upgrades.rs` 调度手动及自动更新。[市场库](../crates/market/src/)的 `registry.rs` 校验目录，`distribution.rs` 区分在线来源与随附快照，`archive.rs` 校验包，`managed/` 负责落盘和恢复。
+- **投稿与审核**　[投稿源码](../marketplace/plugins/)交给[打包工具](../packaging/marketplace/)做静态预检，审核工作流按具体提交发布到独立的 `marketplace` 分支。修改投稿不会自动更新桌面端的 [seed](../crates/market/seed/) 或线上目录。发布权限与初次启用见[审核指南](marketplace-review.md)。
 
 ## 从需求定位到代码
 
