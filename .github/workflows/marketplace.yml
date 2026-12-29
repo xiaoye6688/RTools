@@ -1,0 +1,115 @@
+name: RTools Plugin Marketplace
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'marketplace/**'
+      - 'packaging/marketplace/**'
+      - 'packaging/test_marketplace*.py'
+      - '.github/workflows/marketplace.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'marketplace/**'
+      - 'packaging/marketplace/**'
+      - '.github/workflows/marketplace.yml'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: '审核操作。bootstrap 仅首次批准仓库内的三个示例'
+        type: choice
+        required: true
+        options: [rebuild, approve, reject, withdraw, bootstrap]
+      commit:
+        description: '已人工核对的 main 提交，完整 40 位 SHA'
+        required: true
+        type: string
+      plugin:
+        description: '单个插件 ID，bootstrap 和 rebuild 留空'
+        type: string
+      featured:
+        description: '批准时设为推荐'
+        type: boolean
+        default: false
+      reason:
+        description: '拒绝或下架的公开原因，不含敏感信息'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate plugin submissions
+    if: github.event_name != 'workflow_dispatch' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          persist-credentials: false
+      # PR 只向基线审核器提供候选文件。禁用仓库脚本、依赖安装和投稿程序执行。
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: verifier
+          persist-credentials: false
+      - name: Validate against published versions
+        run: |
+          tools=source
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then tools=verifier; fi
+          python3 -IB "$tools/packaging/marketplace/github.py" check
+
+  publish:
+    name: Apply reviewed marketplace changes
+    needs: validate
+    if: >-
+      !cancelled() && github.repository == 'xiaoye6688/RTools' && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && needs.validate.result == 'success') ||
+       (github.event_name == 'workflow_dispatch' && github.run_attempt == 1 &&
+        github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
+    concurrency:
+      group: rtools-marketplace-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          persist-credentials: false
+      - name: Bind review to main and stage the static site
+        env:
+          REVIEW_ACTION: ${{ inputs.action }}
+          REVIEW_COMMIT: ${{ inputs.commit }}
+          REVIEW_PLUGIN: ${{ inputs.plugin }}
+          REVIEW_FEATURED: ${{ inputs.featured }}
+          REVIEW_REASON: ${{ inputs.reason }}
+        run: python3 -IB source/packaging/marketplace/github.py stage
+      - name: Publish only the marketplace branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd site
+          if [[ ! -f catalog.json ]]; then exit 0; fi
+          git add -f -- approved catalog.json history.json
+          for dir in packages reviews; do
+            if [[ -d "$dir" ]]; then git add -f -- "$dir"; fi
+          done
+          if git diff --cached --quiet; then
+            echo "目录没有变化"
+            exit 0
+          fi
+          remote=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          [[ "$remote" == "$GITHUB_SHA" ]] || { echo "main 已变化，请重新核对审核提交"; exit 1; }
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "marketplace: $GITHUB_SHA (run $GITHUB_RUN_ID)"
+          # 只允许快进。并行写入会导致推送失败，禁止强制覆盖。
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            -c push.followTags=false push origin HEAD:refs/heads/marketplace
