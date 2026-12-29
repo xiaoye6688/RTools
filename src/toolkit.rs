@@ -1,8 +1,12 @@
 //! Native workbench for the built-in conversion, comparison and screen tools.
 
+mod codec;
 mod files;
+mod modes;
+mod reader;
 mod update;
 mod view;
+mod wifi;
 
 use crate::task::blocking;
 use files::read_file;
@@ -52,6 +56,7 @@ impl Input {
 pub struct Output {
     text: String,
     swatch: Option<Color>,
+    parts: Vec<(String, String)>,
     // Keep original PNG bytes for the clipboard. Only the preview may be downscaled.
     image: Option<(picture::Handle, Arc<Vec<u8>>)>,
 }
@@ -59,8 +64,13 @@ pub struct Output {
 impl Output {
     fn generate(id: &str, input: &str, extra: &str, mode: usize) -> Result<Self, String> {
         if id == "system-info" {
+            let text = rtools_utilities::system_info();
             return Ok(Self {
-                text: rtools_utilities::system_info(),
+                parts: text
+                    .lines()
+                    .map(|value| (String::new(), value.to_owned()))
+                    .collect(),
+                text,
                 ..Self::default()
             });
         }
@@ -68,7 +78,24 @@ impl Output {
             // Asking for the textual QR summary would encode the payload a second time.
             return Self::png(qr_png_for(input, extra, mode)?, false);
         }
+        if id == "timestamp" && matches!(mode, 0 | 5) {
+            let summary = rtools_tools::timestamp_summary(input, extra, mode == 5)?;
+            return Ok(Self {
+                text: summary.text,
+                parts: summary.fields,
+                ..Self::default()
+            });
+        }
         let text = run(id, input, extra, mode)?;
+        let parts = if id == "color-picker" && mode == 0 {
+            rtools_tools::modes(id)[1..=5]
+                .iter()
+                .zip(text.lines())
+                .map(|(name, value)| ((*name).to_owned(), value.to_owned()))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let swatch = if id == "color-picker" {
             color_rgba(input).map(|[r, g, b, a]| Color::from_rgba8(r, g, b, f32::from(a) / 255.0))
         } else {
@@ -77,6 +104,7 @@ impl Output {
         Ok(Self {
             text,
             swatch,
+            parts,
             image: None,
         })
     }
@@ -114,6 +142,8 @@ pub struct Panel {
     mode: usize,
     inputs: [Input; 2],
     extra: String,
+    wifi: wifi::State,
+    reader: Option<reader::Reader>,
     output: Output,
     preview: Content,
     revision: u64,
@@ -127,11 +157,26 @@ pub struct Panel {
 #[derive(Clone)]
 pub enum Msg {
     PickColor,
+    ScreenshotTo(&'static str),
+    OpenMonitor,
+    ClearSide(usize),
+    SwapColors,
+    CopyPart(usize),
+    ReadQr,
+    QrPath(String),
+    LoadQr,
+    QrRead(u64, Result<String, String>),
+    RevealQr,
+    GenerateQr,
     Capture(bool),
     Mode(usize),
     Edit(usize, Action),
     Select(Action),
     Extra(String),
+    NetworkName(String),
+    ReadNetwork,
+    ReadPassword,
+    WifiReady(u64, Result<String, String>),
     Paste(usize),
     Loaded(usize, u64, Option<String>, Result<String, String>),
     Swap,
@@ -139,6 +184,7 @@ pub enum Msg {
     Keypad(&'static str),
     Example(&'static str),
     Reuse,
+    Reverse,
     Tab(bool),
     Run,
     Timer(u64),
@@ -174,6 +220,9 @@ impl Panel {
     pub fn open(&mut self, id: &str, query: &str) -> Task<Msg> {
         self.close();
         self.id = id.to_owned();
+        if id == "crypto-tool" {
+            self.mode = codec::BASE64_ENCODE;
+        }
         match id {
             "screenshot" => Task::none(),
             "system-info" => self.compute(false),
@@ -205,6 +254,9 @@ impl Panel {
     }
 
     pub fn captured(&mut self, result: Result<Vec<u8>, String>) -> Task<Msg> {
+        if self.id == "qr-code" && self.reader.is_some() {
+            return self.capture_qr(result);
+        }
         if self.id != "screenshot" {
             return Task::none();
         }
@@ -226,6 +278,9 @@ impl Panel {
     }
 
     pub fn dropped(&mut self, path: PathBuf) -> Task<Msg> {
+        if self.id == "qr-code" {
+            return self.drop_qr(path);
+        }
         let index = match self.id.as_str() {
             "file-compare" => self
                 .inputs
@@ -253,6 +308,7 @@ impl Panel {
 
     fn invalidate(&mut self) {
         self.revision += 1;
+        self.wifi.pending = None;
         self.output = Output::default();
         self.preview = Content::new();
         self.feedback = None;
@@ -275,6 +331,9 @@ impl Panel {
     }
 
     fn compute(&mut self, automatic: bool) -> Task<Msg> {
+        if self.reader.is_some() {
+            return Task::none();
+        }
         if self.inputs.iter().any(|field| field.pending.is_some()) {
             return Task::none();
         }
@@ -289,7 +348,9 @@ impl Panel {
             let use_empty = self.id == "timestamp"
                 || self.uuid_mode()
                 || (self.id == "file-compare" && !extra.is_empty());
-            if input.is_empty() && !use_empty {
+            if (input.is_empty() && !use_empty)
+                || (self.id == "qr-code" && self.mode == 1 && extra.is_empty())
+            {
                 return Task::none();
             }
             if self.id == "calculator"

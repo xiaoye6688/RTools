@@ -69,7 +69,7 @@ impl Launcher {
         }
         if matches!(
             self.page,
-            Page::Tool("file-compare" | "json-format" | "crypto-tool")
+            Page::Tool("file-compare" | "json-format" | "crypto-tool" | "qr-code")
         ) {
             return self.tools.dropped(path).map(Msg::Toolkit);
         }

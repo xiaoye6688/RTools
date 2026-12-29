@@ -1,4 +1,9 @@
+mod codec;
 mod fields;
+mod modes;
+mod reader;
+mod summary;
+mod wifi;
 
 use super::{Msg, Panel};
 use crate::style;
@@ -10,6 +15,9 @@ use rtools_tools::modes;
 
 impl Panel {
     pub fn view(&self) -> Element<'_, Msg> {
+        if let Some(reader) = &self.reader {
+            return self.reader_view(reader);
+        }
         let body = match self.id.as_str() {
             "screenshot" => column![
                 row![
@@ -24,17 +32,19 @@ impl Panel {
                 .spacing(8)
                 .align_y(Alignment::Center),
                 self.image_view("选择截图方式后，启动器会暂时隐藏"),
+                self.screenshot_actions(),
             ],
             "system-info" => column![
                 row![
                     heading("设备信息"),
                     space().width(Fill),
-                    action("刷新", Msg::Run),
+                    action("进程与资源", Msg::OpenMonitor),
+                    action("刷新", Msg::Run).on_press_maybe((!self.busy).then_some(Msg::Run)),
                     self.copy_button(),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center),
-                self.output_text(),
+                self.summary_or_text(),
             ],
             "file-compare" => column![
                 self.toolbar(),
@@ -46,6 +56,12 @@ impl Panel {
                 row![self.input(0), self.output()].spacing(12).height(133),
                 row![self.keypad(), self.examples()]
                     .spacing(12)
+                    .height(Fill),
+            ],
+            "qr-code" if self.wifi_mode() => column![
+                self.toolbar(),
+                row![self.wifi_fields(), self.output()]
+                    .spacing(18)
                     .height(Fill),
             ],
             _ => column![
@@ -60,6 +76,7 @@ impl Panel {
                 row![
                     text_input("输入 PNG 文件的完整保存路径", path)
                         .id("tool-save")
+                        .style(style::field)
                         .padding([6, 8])
                         .size(14)
                         .on_input(Msg::Path)
@@ -81,36 +98,10 @@ impl Panel {
     }
 
     fn toolbar(&self) -> Element<'_, Msg> {
-        let options = modes(&self.id);
-        let mut bar = row![
-            pick_list(options, options.get(self.mode).copied(), move |selected| {
-                Msg::Mode(options.iter().position(|s| *s == selected).unwrap_or(0))
-            })
-            .padding([6, 10])
-            .text_size(14)
-            .width(160)
-            .style(|theme: &Theme, status| {
-                let p = style::palette(theme);
-                let border = match status {
-                    pick_list::Status::Active => p.border,
-                    pick_list::Status::Hovered => p.muted,
-                    pick_list::Status::Opened { .. } => style::ACCENT,
-                };
-                pick_list::Style {
-                    text_color: p.fg,
-                    placeholder_color: p.muted,
-                    handle_color: p.subtle,
-                    background: p.field.into(),
-                    border: style::border(border, 8.0),
-                }
-            }),
-        ]
-        .align_y(Alignment::Center)
-        .spacing(8);
+        let mut bar = self.mode_controls().align_y(Alignment::Center).spacing(8);
         let argument = match (self.id.as_str(), self.mode) {
             ("timestamp", 0 | 5) => Some(("目标时区，如 Asia/Shanghai（可选）", false)),
             ("color-picker", 6) => Some(("背景色，默认 #FFFFFF", false)),
-            ("qr-code", 1) => Some(("Wi-Fi 密码", true)),
             ("crypto-tool", 12 | 13) => Some(("HMAC 密钥", true)),
             _ => None,
         };
@@ -118,6 +109,7 @@ impl Panel {
             bar = bar.push(
                 text_input(placeholder, &self.extra)
                     .secure(secret)
+                    .style(style::field)
                     .on_input(Msg::Extra)
                     .on_submit(Msg::Run)
                     .padding([6, 9])
@@ -132,6 +124,12 @@ impl Panel {
             bar = bar.push(action("交换两侧", Msg::Swap).on_press_maybe(idle.then_some(Msg::Swap)));
         }
         if self.id == "color-picker" {
+            if self.mode == 6 {
+                bar = bar.push(
+                    action("交换", Msg::SwapColors)
+                        .on_press_maybe(self.output.swatch.is_some().then_some(Msg::SwapColors)),
+                );
+            }
             bar = bar.push(action("屏幕取色", Msg::PickColor));
         }
         let command = match self.id.as_str() {
@@ -139,21 +137,45 @@ impl Panel {
             "calculator" => "计算",
             "qr-code" => "生成",
             "file-compare" => "对比",
-            "crypto-tool" if self.uuid_mode() => "生成",
-            "json-format" | "crypto-tool" => "运行",
+            "crypto-tool" => self.codec_group().command(),
+            "json-format" if self.mode >= 7 => "生成",
+            "json-format" if self.mode == 6 => "提取路径",
+            "json-format" => modes("json-format")[self.mode],
             "timestamp" if self.inputs[0].content.is_empty() => "刷新",
             _ => "转换",
         };
-        bar.push(action("清空", Msg::Clear))
-            .push(
-                action(command, Msg::Run)
-                    .on_press_maybe(
-                        (!self.busy && self.inputs.iter().all(|i| i.pending.is_none()))
-                            .then_some(Msg::Run),
-                    )
-                    .style(style::primary),
-            )
-            .into()
+        bar.push(action(
+            if self.id == "file-compare" {
+                "全部清空"
+            } else {
+                "清空"
+            },
+            Msg::Clear,
+        ))
+        .push(
+            action(command, Msg::Run)
+                .on_press_maybe(
+                    (!self.busy
+                        && !self.wifi_pending()
+                        && self.inputs.iter().all(|i| i.pending.is_none()))
+                    .then_some(Msg::Run),
+                )
+                .style(style::primary),
+        )
+        .into()
+    }
+
+    fn screenshot_actions(&self) -> Element<'static, Msg> {
+        if self.output.image.is_none() || self.save_path.is_some() || self.saving {
+            return space().height(0).into();
+        }
+        row![
+            action("提取文字", Msg::ScreenshotTo("ocr")),
+            action("识别二维码", Msg::ScreenshotTo("qr-code")),
+            action("转换图片", Msg::ScreenshotTo("image")),
+        ]
+        .spacing(8)
+        .into()
     }
 
     fn keypad(&self) -> Element<'static, Msg> {
@@ -234,6 +256,35 @@ impl Panel {
         }
         list.into()
     }
+}
+
+fn mode_picker<T: Clone + PartialEq + ToString + 'static>(
+    options: impl std::borrow::Borrow<[T]> + 'static,
+    selected: Option<T>,
+    on_select: impl Fn(T) -> Msg + 'static,
+    placeholder: &'static str,
+) -> Element<'static, Msg> {
+    pick_list(options, selected, on_select)
+        .placeholder(placeholder)
+        .padding([6, 10])
+        .text_size(14)
+        .width(160)
+        .style(|theme: &Theme, status| {
+            let p = style::palette(theme);
+            let border = match status {
+                pick_list::Status::Active => p.border,
+                pick_list::Status::Hovered => p.muted,
+                pick_list::Status::Opened { .. } => style::ACCENT,
+            };
+            pick_list::Style {
+                text_color: p.fg,
+                placeholder_color: p.muted,
+                handle_color: p.subtle,
+                background: p.field.into(),
+                border: style::border(border, 8.0),
+            }
+        })
+        .into()
 }
 
 fn action(label: &'static str, msg: Msg) -> button::Button<'static, Msg> {

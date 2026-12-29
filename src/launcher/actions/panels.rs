@@ -59,6 +59,39 @@ impl Launcher {
         task
     }
 
+    pub(super) fn route_screenshot(&mut self, target: &'static str) -> Task<Msg> {
+        if self.page != Page::Tool("screenshot") || !matches!(target, "ocr" | "image" | "qr-code") {
+            return Task::none();
+        }
+        let item = crate::launcher::library::tool_item(target);
+        if target == "qr-code" {
+            let Some(task) = self.tools.read_screenshot() else {
+                return Task::none();
+            };
+            self.page = Page::Tool(target);
+            self.state.record(item);
+            self.persist();
+            return task.map(Msg::Toolkit);
+        }
+        let Some(bytes) = self.tools.screenshot_bytes() else {
+            return Task::none();
+        };
+        let open = self.launch(item);
+        let load = self
+            .pictures
+            .captured(Ok(std::sync::Arc::unwrap_or_clone(bytes)))
+            .map(Msg::Pictures);
+        Task::batch([open, load])
+    }
+
+    pub(super) fn back_from_tool(&mut self) -> Task<Msg> {
+        if self.page == Page::Tool("qr-code") && self.tools.restore_screenshot() {
+            self.page = Page::Tool("screenshot");
+            return Task::none();
+        }
+        self.navigate(Page::Home)
+    }
+
     pub(super) fn pick_color(&mut self) -> Task<Msg> {
         self.capture_after_hide(rtools_utilities::pick_color, Msg::Picked)
     }

@@ -224,6 +224,7 @@ impl Launcher {
         self.pin_editor = None;
         self.notice = None;
         self.revision += 1;
+        self.query.clear();
         let work = match id {
             "memo" | "todo" => self.notes.open(id, &self.state).map(Msg::Organizer),
             "ocr" | "image" => Task::none(),
@@ -232,9 +233,10 @@ impl Launcher {
             "archive" => self.archives.open().map(Msg::Archives),
             "snippets" | "emoji" => self.snippets.open(id).map(Msg::Snippets),
             "monitor" => self.monitor.open().map(Msg::Monitor),
-            _ => self.tools.open(id, &input).map(Msg::Toolkit),
+            _ => return self.tools.open(id, &input).map(Msg::Toolkit),
         };
-        self.query.clear();
+        // 专用面板不会经过 tools.open，也要丢弃上一个工具中的图片、密码和未完成请求。
+        self.tools.close();
         work
     }
 

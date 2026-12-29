@@ -49,7 +49,7 @@ impl Launcher {
                 self.hide();
                 Task::none()
             }
-            Msg::Back => self.navigate(Page::Home),
+            Msg::Back => self.back_from_tool(),
             Msg::Key(key, mods) if self.visible => self.key(key, mods),
             Msg::Key(_, _) => Task::none(),
             Msg::Apps(apps) => self.apps_loaded(apps),
@@ -118,6 +118,10 @@ impl Launcher {
             Msg::Toolkit(toolkit::Msg::PickColor) => self.pick_color(),
             Msg::Pictures(pictures::Msg::Capture) => self.capture(true),
             Msg::Pictures(msg) => self.update_picture(msg),
+            Msg::Toolkit(toolkit::Msg::ScreenshotTo(target)) => self.route_screenshot(target),
+            Msg::Toolkit(toolkit::Msg::OpenMonitor) if self.page == Page::Tool("system-info") => {
+                self.launch(tool_item("monitor"))
+            }
             Msg::Toolkit(toolkit::Msg::Capture(region)) => self.capture(region),
             Msg::Picked(result) => {
                 self.capturing = false;
@@ -185,7 +189,9 @@ impl Launcher {
     fn focus_changed(&mut self, focused: bool) -> Task<Msg> {
         let lost = self.visible && self.focused && !focused;
         self.focused = self.visible && focused;
-        if lost && self.smoke.is_none() && !self.capturing {
+        // 授权定位或钥匙串时，系统对话框会暂时拿走键盘焦点。
+        let authorizing = self.page == Page::Tool("qr-code") && self.tools.wifi_pending();
+        if lost && self.smoke.is_none() && !self.capturing && !authorizing {
             self.hide()
         } else if focused {
             return self.focus();
@@ -233,7 +239,7 @@ impl Launcher {
                 self.hide();
                 return Task::none();
             }
-            return self.navigate(Page::Home);
+            return self.back_from_tool();
         }
         if command && key.as_ref() == Key::Character(",") {
             self.flush();

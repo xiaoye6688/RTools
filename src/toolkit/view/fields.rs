@@ -17,8 +17,16 @@ impl Panel {
         let (label, placeholder) = match (self.id.as_str(), index) {
             ("file-compare", 0) => ("原始文本", "粘贴原始文本或拖入文件"),
             ("file-compare", _) => ("修改后", "粘贴修改后文本或拖入文件"),
-            ("qr-code", _) if self.mode != 0 => ("网络名称", "输入 Wi-Fi 名称（SSID）"),
-            ("crypto-tool", _) if self.uuid_mode() => ("生成数量", "输入 1 到 1000，默认为 1"),
+            ("crypto-tool", _) => self.codec_input(),
+            ("json-format", _) if self.mode == 3 => ("原文", "输入要转义的文本"),
+            ("json-format", _) if self.mode == 4 => {
+                ("转义文本", r#"输入要还原的文本，如 "第一行\n第二行""#)
+            }
+            ("json-format", _) => ("JSON", hint(&self.id)),
+            ("timestamp", _) => self.time_input(),
+            ("color-picker", _) if self.mode == 6 => ("前景色", hint(&self.id)),
+            ("color-picker", _) => ("颜色值", hint(&self.id)),
+            ("qr-code", _) => ("文本 / 网址", "输入或粘贴内容，自动生成二维码"),
             ("calculator", _) if self.mode >= 2 => {
                 ("数字", "如 12345.67 或 一万二千三百四十五点六七")
             }
@@ -26,24 +34,37 @@ impl Panel {
             _ => ("输入", hint(&self.id)),
         };
         let mut header = row![heading(label)].spacing(8).align_y(Alignment::Center);
-        if self.id == "json-format" && field.vacant() {
-            header = header.push(action(
-                "填入示例",
-                Msg::Example(r#"{"name":"RTools","enabled":true,"tools":["计算器","时间戳"]}"#),
-            ));
+        if field.vacant()
+            && let Some(example) = self.example()
+        {
+            header = header.push(action("填入示例", Msg::Example(example)));
         }
         if let Some(name) = field.name.as_deref() {
-            let mut short = name.chars().take(13).collect::<String>();
+            let mut short = name
+                .chars()
+                .take(if self.id == "file-compare" { 8 } else { 13 })
+                .collect::<String>();
             if short.len() < name.len() {
                 short.push('…');
             }
-            header = header.push(text(short).size(12).style(style::secondary));
+            let label = text(short).size(12).style(style::secondary);
+            header = header.push(iced::widget::tooltip(
+                label,
+                container(
+                    text(name.to_owned())
+                        .size(13)
+                        .wrapping(text::Wrapping::WordOrGlyph),
+                )
+                .max_width(340)
+                .padding(8)
+                .style(style::popup),
+                iced::widget::tooltip::Position::Bottom,
+            ));
         }
         let single_line = matches!(
             self.id.as_str(),
             "calculator" | "color-picker" | "timestamp"
-        ) || self.uuid_mode()
-            || (self.id == "qr-code" && self.mode != 0);
+        ) || self.uuid_mode();
         let editor = iced::widget::text_editor(&field.content)
             .id(INPUT_IDS[index])
             .placeholder(placeholder)
@@ -66,52 +87,56 @@ impl Panel {
                 Binding::from_key_press(key)
             })
             .style(editor_style);
-        column![
-            header
-                .push(space().width(Fill))
-                .push(action("粘贴", Msg::Paste(index))),
-            editor,
-        ]
-        .width(Fill)
-        .height(Fill)
-        .spacing(5)
-        .into()
+        header = header.push(space().width(Fill));
+        if self.id == "file-compare" && !field.vacant() {
+            header = header.push(action("清空", Msg::ClearSide(index)));
+        }
+        column![header.push(action("粘贴", Msg::Paste(index))), editor,]
+            .width(Fill)
+            .height(Fill)
+            .spacing(5)
+            .into()
     }
 
     pub(super) fn output(&self) -> Element<'_, Msg> {
         let label = match self.id.as_str() {
             "file-compare" => "差异",
             "qr-code" => "预览",
+            "crypto-tool" => self.codec_output(),
+            "timestamp" if matches!(self.mode, 1 | 2) => "本地日期",
+            "timestamp" if self.mode == 3 => "秒",
+            "timestamp" if self.mode == 4 => "毫秒",
+            "timestamp" if self.mode == 5 => "世界时钟",
+            "json-format" if self.mode == 3 => "转义结果",
+            "json-format" if self.mode == 4 => "原文",
+            "color-picker" if self.mode == 6 => "对比度",
             _ => "结果",
         };
         let mut header = row![heading(label), space().width(Fill)]
             .align_y(Alignment::Center)
             .spacing(6);
-        let reusable = matches!(
-            (self.id.as_str(), self.mode),
-            ("json-format", 0 | 1 | 3..=5) | ("crypto-tool", 4..=11)
-        );
-        if reusable && !self.output.text.is_empty() {
-            header = header.push(action("用作输入", Msg::Reuse));
+        if !self.output.text.is_empty() {
+            if self.reverse_mode().is_some() {
+                header = header.push(action(self.reverse_label(), Msg::Reverse));
+            }
+            if let Some(label) = self.reuse_label() {
+                header = header.push(action(label, Msg::Reuse));
+            }
         }
         let mut result = column![header.push(self.copy_button())]
             .width(Fill)
             .height(Fill)
             .spacing(5);
         if let Some(color) = self.output.swatch {
-            result = result.push(
-                container(space())
-                    .width(Fill)
-                    .height(58)
-                    .style(move |theme| {
-                        container::Style::default()
-                            .background(color)
-                            .border(style::border(style::palette(theme).border, 8.0))
-                    }),
-            );
+            result = result.push(self.color_sample(color));
         }
         if self.id == "qr-code" {
-            result = result.push(self.image_view("输入后自动生成二维码"));
+            let empty = match self.mode {
+                1 => "填写网络名称和密码后自动生成",
+                2 => "填写网络名称后自动生成",
+                _ => "输入后自动生成二维码",
+            };
+            result = result.push(self.image_view(empty));
             if self.output.image.is_some() {
                 result = result.push(
                     text(self.output.text.as_str())
@@ -120,7 +145,7 @@ impl Panel {
                 );
             }
         } else {
-            result = result.push(self.output_text());
+            result = result.push(self.summary_or_text());
         }
         result.into()
     }
@@ -181,15 +206,13 @@ impl Panel {
     }
 
     pub(super) fn copy_button(&self) -> Element<'_, Msg> {
-        let image = matches!(self.id.as_str(), "qr-code" | "screenshot");
-        let ready = if image {
-            self.output.image.is_some()
-        } else {
-            !self.output.text.is_empty()
-        };
+        let image = matches!(self.id.as_str(), "qr-code" | "screenshot") && self.reader.is_none();
+        let ready = self.copy_ready();
         let copy = action(
             if image {
                 "复制图片"
+            } else if !self.output.parts.is_empty() {
+                "复制全部"
             } else {
                 "复制结果"
             },
@@ -222,10 +245,14 @@ impl Panel {
         } else {
             match self.id.as_str() {
                 "file-compare" => "拖入两个文本文件即可比较。差异中 − 表示删除，+ 表示新增",
-                "crypto-tool" if self.uuid_mode() => "每次点击生成都会得到一组新的 UUID",
-                "json-format" | "crypto-tool" => "支持拖入 UTF-8 文本文件，最大 1 MiB",
-                "timestamp" => "留空使用当前时间，点击刷新更新结果",
+                "crypto-tool" => self.codec_hint(),
+                "json-format" => "支持拖入 UTF-8 文本文件，最大 1 MiB",
+                "timestamp" if self.mode == 3 => "秒级时间戳不保留毫秒。需要更高精度时请选择毫秒",
+                "timestamp" => "留空使用当前时间。未指定时区的日期按本地时间转换",
                 "color-picker" => "可直接输入颜色值，或在屏幕上选取颜色",
+                "qr-code" if self.reader.is_some() => {
+                    "在本机识别单个二维码，结果不会自动打开或执行"
+                }
                 "qr-code" if self.mode == 1 => "二维码包含 Wi-Fi 密码，请仅分享给可信的人",
                 "qr-code" => "二维码在本机生成，可直接复制图片",
                 "screenshot" => "区域截图时拖动选择范围，按 Esc 取消",

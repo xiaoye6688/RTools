@@ -75,6 +75,14 @@ impl Launcher {
                     "monitor" => self.monitor.view().map(Msg::Monitor),
                     "memo" | "todo" => self.notes.view(&self.state).map(Msg::Organizer),
                     "clipboard" => self.clips.view(self.history.as_ref()).map(Msg::History),
+                    // 系统授权期间窗口可能失焦，等用户返回后再展示含密码的二维码。
+                    "qr-code"
+                        if !self.focused && self.smoke.is_none() && self.tools.private_qr() =>
+                    {
+                        container(hint("返回此窗口查看 Wi-Fi 二维码"))
+                            .center(Fill)
+                            .into()
+                    }
                     _ => self.tools.view().map(Msg::Toolkit),
                 };
                 let mut page = column![self.header(id), line()];

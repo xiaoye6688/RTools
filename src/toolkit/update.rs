@@ -1,4 +1,4 @@
-use super::{INPUT_IDS, MAX_INPUT, Msg, Output, PREVIEW_LIMIT, Panel, files::save_png};
+use super::{INPUT_IDS, MAX_INPUT, Msg, Output, PREVIEW_LIMIT, Panel, files::save_png, wifi::Read};
 use crate::task::blocking;
 use iced::{
     Task,
@@ -16,16 +16,28 @@ use std::{
 impl Panel {
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
-            Msg::Mode(mode) => {
-                if self.mode != mode {
-                    self.mode = mode;
-                    self.extra.clear();
-                    return self.compute(true);
-                }
+            Msg::Mode(mode) => return self.change_mode(mode),
+            Msg::ClearSide(index) => return self.clear_side(index),
+            Msg::SwapColors => return self.swap_colors(),
+            Msg::ReadQr
+            | Msg::QrPath(_)
+            | Msg::LoadQr
+            | Msg::QrRead(..)
+            | Msg::RevealQr
+            | Msg::GenerateQr => return self.update_reader(msg),
+            Msg::CopyPart(index) => return self.copy_part(index),
+            Msg::NetworkName(name) if self.wifi_mode() => {
+                self.network_changed();
+                self.inputs[0].replace(&name, None);
+                return self.schedule();
             }
+            Msg::ReadNetwork => return self.read_wifi(Read::Network),
+            Msg::ReadPassword => return self.read_wifi(Read::Password),
+            Msg::WifiReady(ticket, result) => return self.wifi_ready(ticket, result),
             Msg::Edit(index, action) => return self.edit_input(index, action),
             Msg::Select(action) if !action.is_edit() => self.preview.perform(action),
             Msg::Extra(value) => {
+                self.wifi.system_password = false;
                 self.extra = value;
                 return self.schedule();
             }
@@ -45,7 +57,9 @@ impl Panel {
                 self.next_drop = 1 - self.next_drop;
                 return self.compute(true);
             }
+            Msg::Clear if self.reader.is_some() => return self.update_reader(msg),
             Msg::Clear => {
+                self.wifi = Default::default();
                 self.inputs = Default::default();
                 self.next_drop = 0;
                 self.extra.clear();
@@ -63,20 +77,18 @@ impl Panel {
                 self.inputs[0].replace(value, None);
                 return Task::batch([operation::focus(INPUT_IDS[0]), self.compute(true)]);
             }
-            Msg::Reuse => {
-                if self.output.text.len() > MAX_INPUT {
-                    self.feedback = Some(Err("结果超过 1 MiB，请直接复制".into()));
-                } else {
-                    self.inputs[0].replace(&self.output.text, None);
-                    return Task::batch([operation::focus(INPUT_IDS[0]), self.compute(true)]);
+            Msg::Reuse if self.reuse_label().is_some() => return self.reuse_output(None),
+            Msg::Reverse => {
+                if let Some(mode) = self.reverse_mode() {
+                    return self.reuse_output(Some(mode));
                 }
             }
             Msg::Tab(true) => return operation::focus_previous(),
             Msg::Tab(false) => return operation::focus_next(),
-            Msg::Run if !self.busy => return self.compute(false),
+            Msg::Run if !self.busy && !self.wifi_pending() => return self.compute(false),
             Msg::Timer(ticket) if ticket == self.revision => return self.compute(true),
             Msg::Ready(ticket, result) if ticket == self.revision => self.apply_output(result),
-            Msg::Copy => {
+            Msg::Copy if self.copy_ready() => {
                 let ticket = self.revision;
                 let value = self.output.clone();
                 return blocking(
@@ -111,6 +123,25 @@ impl Panel {
         Task::none()
     }
 
+    fn reuse_output(&mut self, reverse_mode: Option<usize>) -> Task<Msg> {
+        if self.output.text.is_empty() || self.busy {
+            return Task::none();
+        }
+        if self.output.text.len() > MAX_INPUT {
+            self.feedback = Some(Err("结果超过 1 MiB，请直接复制".into()));
+            return Task::none();
+        }
+        if let Some(mode) = reverse_mode {
+            self.mode = mode;
+        }
+        // 反向转换使用完整结果，即使编辑器仅展示了前 64 KiB。
+        self.inputs[0].replace(&self.output.text, None);
+        Task::batch([
+            operation::focus(INPUT_IDS[0]),
+            self.compute(reverse_mode.is_none()),
+        ])
+    }
+
     fn edit_input(&mut self, index: usize, action: Action) -> Task<Msg> {
         if matches!(&action, Action::Edit(Edit::Paste(value)) if !self.inputs[index].can_paste(value))
         {
@@ -123,6 +154,9 @@ impl Panel {
         if edited {
             field.pending = None;
             field.name = None;
+            if self.wifi_mode() {
+                self.network_changed();
+            }
             return self.schedule();
         }
         Task::none()
@@ -145,6 +179,9 @@ impl Panel {
                         .content
                         .perform(Action::Edit(Edit::Paste(Arc::new(value))));
                     field.name = None;
+                }
+                if self.wifi_mode() {
+                    self.network_changed();
                 }
                 // Preserve a failed companion import instead of comparing against stale text.
                 if self.feedback.as_ref().is_some_and(Result::is_err) {

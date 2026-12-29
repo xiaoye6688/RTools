@@ -1,3 +1,6 @@
+mod conversions;
+mod reader;
+
 use super::files::{read_text, save_png};
 use iced::widget::text_editor::Edit;
 use std::time::{SystemTime, UNIX_EPOCH};
