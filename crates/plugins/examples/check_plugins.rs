@@ -25,11 +25,8 @@ fn main() -> ExitCode {
         }
         tested += 1;
         let input = query.as_deref().unwrap_or(match plugin.id.as_str() {
-            "calculator" => "1+2",
-            "timestamp" => "1700000000",
-            "json-format" => r#"{"name":"ztools","test":true}"#,
-            "color-picker" => "#00FF00",
-            "memo" | "todo" | "qr-code" => "ZTools",
+            "text-stats" => "Hello 世界",
+            "tag-dedupe" => "苹果，香蕉，苹果",
             _ => "",
         });
         let mut action = None;

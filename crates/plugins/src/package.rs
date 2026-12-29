@@ -10,13 +10,6 @@ const MAX_SCRIPT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_MODULES: usize = 64;
 
 #[derive(Deserialize)]
-struct Target {
-    platform: String,
-    runtime: String,
-    arch: Option<String>,
-}
-
-#[derive(Deserialize)]
 struct Manifest {
     id: String,
     name: String,
@@ -27,7 +20,7 @@ struct Manifest {
     permissions: Vec<String>,
     #[serde(rename = "nativeComponents", default)]
     native_components: Vec<serde_json::Value>,
-    targets: Option<Vec<Target>>,
+    targets: Option<serde_json::Value>,
 }
 
 pub(crate) struct Bundle {
@@ -57,7 +50,7 @@ pub(super) fn check_file(path: &Path, directory: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn read_file(path: &Path, limit: usize) -> Result<String, String> {
+pub(super) fn read_file(path: &Path, limit: usize) -> Result<String, String> {
     check_file(path, false)?;
     let mut content = String::new();
     fs::File::open(path)
@@ -80,19 +73,6 @@ fn valid_id(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
 }
 
-fn compatible(target: &Target) -> bool {
-    let arch = match std::env::consts::ARCH {
-        "x86_64" => "x64",
-        "aarch64" => "arm64",
-        "x86" => "ia32",
-        arch => arch,
-    };
-    let target_arch = target.arch.as_deref().unwrap_or("any");
-    target.runtime == "electron"
-        && target.platform == std::env::consts::OS
-        && (target_arch == "any" || target_arch == arch)
-}
-
 fn inspect(dir: &Path) -> Result<(Manifest, PathBuf), String> {
     check_file(dir, true)?;
     let text = read_file(&dir.join("plugin.json"), MAX_MANIFEST)?;
@@ -104,14 +84,15 @@ fn inspect(dir: &Path) -> Result<(Manifest, PathBuf), String> {
     if !manifest.native_components.is_empty() {
         return Err("JS 兼容模式不加载原生插件组件".into());
     }
-    if manifest
-        .targets
-        .as_ref()
-        .is_some_and(|targets| !targets.iter().any(compatible))
-    {
-        return Err("该插件未声明支持当前平台".into());
+    if manifest.targets.is_some() {
+        return Err("不支持指定其他运行环境的插件".into());
     }
-    let entry = manifest.entry.strip_prefix("./").unwrap_or(&manifest.entry);
+    let entry = check_entry(dir, &manifest.entry)?;
+    Ok((manifest, entry))
+}
+
+pub(super) fn check_entry(dir: &Path, entry: &str) -> Result<PathBuf, String> {
+    let entry = entry.strip_prefix("./").unwrap_or(entry);
     if entry.len() > 512
         || !entry.ends_with(".js")
         || entry.split('/').any(|p| !valid_id(p) || p.ends_with('.'))
@@ -124,7 +105,7 @@ fn inspect(dir: &Path) -> Result<(Manifest, PathBuf), String> {
         entry_dir.push(part);
         check_file(&entry_dir, parts.peek().is_some())?;
     }
-    Ok((manifest, entry_dir))
+    Ok(entry_dir)
 }
 
 pub(super) fn identity(dir: &Path) -> Result<String, String> {

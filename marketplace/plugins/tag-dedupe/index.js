@@ -1,5 +1,5 @@
 // 确认复制由 RTools 处理，插件不读取剪贴板。
-import { Action, ActionPanel, Detail } from "@ztools/declarative-ui";
+import { Action, ActionPanel, Detail } from "@rtools/declarative-ui";
 
 export default function Tags({ query }) {
     const tags = query.split(/[\s,，、;；]+/).filter(Boolean);

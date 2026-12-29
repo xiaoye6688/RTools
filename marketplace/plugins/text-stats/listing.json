@@ -1,6 +1,6 @@
 {
   "author": "RTools",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "category": "写作辅助",
-  "changelog": "首次发布，支持中英文混排统计。"
+  "changelog": "使用 RTools 声明式界面接口，保留中英文混排统计。"
 }

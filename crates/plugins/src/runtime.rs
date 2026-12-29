@@ -61,7 +61,7 @@ fn snapshot(bundle: &Bundle, replay: &Replay) -> Result<Snapshot, String> {
     limits.set_stack_size_limit(128 * 1024);
     crate::data::install(&mut cx).map_err(|e| e.to_string())?;
     let sdk = parse("sdk.js", include_str!("compat.mjs"), &mut cx)?;
-    for name in ["@ztools/declarative-ui", "@ztools/raycast-compat", "react"] {
+    for name in ["@rtools/declarative-ui", "react"] {
         loader.insert(name, sdk.clone());
     }
     for (name, source) in &bundle.modules {
@@ -82,7 +82,7 @@ fn snapshot(bundle: &Bundle, replay: &Replay) -> Result<Snapshot, String> {
     ))
     .map_err(|e| e.to_string())?;
     let driver = format!(
-        "import {{ renderPlugin }} from '@ztools/declarative-ui';\n\
+        "import {{ renderPlugin }} from '@rtools/declarative-ui';\n\
          import * as plugin from {entry};\n\
          export default JSON.stringify(await renderPlugin(plugin.default, ...{parameters}));"
     );

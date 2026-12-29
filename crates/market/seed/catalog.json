@@ -3,6 +3,38 @@
     {
       "author": "RTools",
       "category": "文本处理",
+      "changelog": "使用 RTools 声明式界面接口，保留去重预览和手动复制。",
+      "description": "按空格、逗号、分号或顿号拆分标签，按首次出现的顺序去重。",
+      "entry": "index.js",
+      "featured": true,
+      "id": "tag-dedupe",
+      "name": "标签去重",
+      "permissions": [
+        "clipboard"
+      ],
+      "runtime": "js",
+      "sha256": "1c7a80c29e32c91ace653b134970f42a6554941210c9fa685f4690e07c01b23f",
+      "size": 1327,
+      "version": "1.0.1"
+    },
+    {
+      "author": "RTools",
+      "category": "写作辅助",
+      "changelog": "使用 RTools 声明式界面接口，保留中英文混排统计。",
+      "description": "统计 Unicode 码点、非空白字符、汉字和英文单词数量。",
+      "entry": "index.js",
+      "featured": false,
+      "id": "text-stats",
+      "name": "字数统计",
+      "permissions": [],
+      "runtime": "js",
+      "sha256": "ba0fec83f443b3a827c759494975567fc04f999b19367dba70aad938ee80e738",
+      "size": 1120,
+      "version": "1.0.1"
+    },
+    {
+      "author": "RTools",
+      "category": "文本处理",
       "changelog": "支持原地转换 ASCII 英文字母，保留其他字符。",
       "description": "将 a 到 z 转为大写，保留中文、数字、标点和表情。",
       "entry": "plugin.wasm",
@@ -13,38 +45,6 @@
       "runtime": "wasm",
       "sha256": "11cecce285333ad52f0b554d2cec95d3a954f5606b91bc94401352b204e9ab02",
       "size": 563,
-      "version": "1.0.0"
-    },
-    {
-      "author": "RTools",
-      "category": "文本处理",
-      "changelog": "支持中英文分隔符，展示去重结果和保留数量。",
-      "description": "按空格、逗号、分号或顿号拆分标签，按首次出现的顺序去重。",
-      "entry": "index.js",
-      "featured": true,
-      "id": "tag-dedupe",
-      "name": "标签去重",
-      "permissions": [
-        "clipboard"
-      ],
-      "runtime": "js",
-      "sha256": "374f27fbecc3372eda1114ae9f629d0a6c8efb7b541f4920bf921b5e8e168b5e",
-      "size": 1327,
-      "version": "1.0.0"
-    },
-    {
-      "author": "RTools",
-      "category": "写作辅助",
-      "changelog": "首次发布，支持中英文混排统计。",
-      "description": "统计 Unicode 码点、非空白字符、汉字和英文单词数量。",
-      "entry": "index.js",
-      "featured": false,
-      "id": "text-stats",
-      "name": "字数统计",
-      "permissions": [],
-      "runtime": "js",
-      "sha256": "a920aaa973e24e5c76d96b54417a90d26841a6c476bc9486f1c005c014950102",
-      "size": 1120,
       "version": "1.0.0"
     }
   ],

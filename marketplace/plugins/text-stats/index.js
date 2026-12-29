@@ -1,4 +1,4 @@
-import { List, Detail } from "@ztools/declarative-ui";
+import { List, Detail } from "@rtools/declarative-ui";
 
 export default function TextStats({ query }) {
     if (!query) return Detail({ markdown: "输入或粘贴一段文字后按回车。" });

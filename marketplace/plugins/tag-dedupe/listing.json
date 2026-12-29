@@ -1,6 +1,6 @@
 {
   "author": "RTools",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "category": "文本处理",
-  "changelog": "支持中英文分隔符，展示去重结果和保留数量。"
+  "changelog": "使用 RTools 声明式界面接口，保留去重预览和手动复制。"
 }

@@ -3,6 +3,6 @@
   "name": "标签去重",
   "description": "按空格、逗号、分号或顿号拆分标签，按首次出现的顺序去重。",
   "entry": "index.js",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "permissions": ["clipboard"]
 }

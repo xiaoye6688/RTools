@@ -1,4 +1,4 @@
-//! Optional offline compatibility host for trusted ZTools declarative plugins.
+//! Offline host for trusted RTools declarative scripts.
 //!
 //! Discovery never evaluates JavaScript. Only call [render] in response to an
 //! explicit user request. It blocks while a separate process runs the plugin.

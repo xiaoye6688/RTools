@@ -3,6 +3,6 @@
   "name": "字数统计",
   "description": "统计 Unicode 码点、非空白字符、汉字和英文单词数量。",
   "entry": "index.js",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "permissions": []
 }

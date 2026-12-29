@@ -7,7 +7,7 @@ use std::{
 };
 
 const FORM: &str = r#"
-import { Form, ActionPanel, Action, LocalStorage, useState } from "@ztools/declarative-ui";
+import { Form, ActionPanel, Action, LocalStorage, useState } from "@rtools/declarative-ui";
 import { label } from "./label.js";
 export default async function Main() {
     const [value, setValue] = useState(await LocalStorage.getItem("../key") ?? "");
@@ -112,7 +112,7 @@ fn check_runtime_boundaries(plugins: &Path, storage: &Path) {
         plugins,
         "restricted",
         r#"
-        import { Detail } from "@ztools/declarative-ui";
+        import { Detail } from "@rtools/declarative-ui";
         export default async function Main() {
             let denied = false;
             try { await import("node:child_process"); } catch { denied = true; }
@@ -130,7 +130,7 @@ fn check_runtime_boundaries(plugins: &Path, storage: &Path) {
         plugins,
         "menu",
         r#"
-        import { Action, ActionPanel, List, Clipboard, confirmAlert } from "@ztools/declarative-ui";
+        import { Action, ActionPanel, List, Clipboard, confirmAlert } from "@rtools/declarative-ui";
         export default function Main() {
             return List({}, [List.Item({ title: "记录", actions: ActionPanel({}, [
                 Action({ title: "默认", onAction: () => {} }),
