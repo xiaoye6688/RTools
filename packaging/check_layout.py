@@ -12,7 +12,7 @@ MAX_LINES = 450
 SUFFIXES = {
     ".rs", ".js", ".mjs", ".cjs", ".ts", ".swift", ".m", ".mm", ".h", ".c", ".cpp",
     ".wat", ".py", ".sh", ".ps1", ".nsi", ".nsh", ".toml", ".yaml", ".yml", ".plist",
-    ".json", ".md", ".txt",
+    ".json", ".md", ".txt", ".html", ".css", ".mts", ".cts", ".tsv",
 }
 
 
