@@ -8,12 +8,13 @@
     <key>CFBundleIconFile</key><string>RTools.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>LSMinimumSystemVersion</key><string>12.0</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
     <!-- 查询其他应用的显示名称时，使用用户偏好的语言。 -->
     <key>CFBundleAllowMixedLocalizations</key><true/>
     <key>NSLocationUsageDescription</key>
-    <string>生成 Wi-Fi 二维码时，需要定位权限来读取当前连接的网络名称。RTools 不会获取或保存你的坐标。</string>
+    <string>RTools needs location access to read the current network name for your Wi-Fi QR code. It does not read or store your coordinates.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>生成 Wi-Fi 二维码时，需要定位权限来读取当前连接的网络名称。RTools 不会获取或保存你的坐标。</string>
+    <string>RTools needs location access to read the current network name for your Wi-Fi QR code. It does not read or store your coordinates.</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
 </dict>

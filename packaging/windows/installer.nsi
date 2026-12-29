@@ -3,10 +3,11 @@ RequestExecutionLevel user
 AllowSkipFiles off
 SetCompressor zlib
 ManifestDPIAware true
-SetFont "Microsoft YaHei UI" 9
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"
+!include "Util.nsh"
 !include "WordFunc.nsh"
+!include "FileFunc.nsh"
 
 !define PRODUCT "RTools"
 !define APP_HOME "$LOCALAPPDATA\Programs\RTools"
@@ -15,9 +16,17 @@ SetFont "Microsoft YaHei UI" 9
 !define EXAMPLE "examples\ascii-uppercase"
 !define MUI_ICON "${ROOT}\assets\icon.ico"
 !define MUI_UNICON "${ROOT}\assets\icon.ico"
-!define MUI_TEXTCOLOR "242338"
 !define LINK "$DESKTOP\RTools.lnk"
 
+!define SETUP_SURFACE "FFFFFF"
+!define SETUP_TEXT "1D1830"
+!define SETUP_MUTED "544D65"
+!define SETUP_HEADER "2D204C"
+!define SETUP_HEADER_TEXT "EEE6FF"
+!define SETUP_NOTE "F2EDFA"
+!define SETUP_CONTENT_WIDTH 290u
+
+Var ActionTitle
 Var ActionText
 Var VersionText
 Var SetupHint
@@ -27,57 +36,82 @@ Var AddShortcut
 Var LaunchAfter
 Var LogoHandle
 Var TitleFont
+Var SectionFont
+Var SetupHighContrast
+Var PathEdit
+Var PreviousInstall
+
+!include "${ROOT}\packaging\windows\folder_picker.nsh"
+!include "${ROOT}\packaging\windows\location.nsh"
+
+!macro SetupColors CONTROL FOREGROUND BACKGROUND
+    ${If} $SetupHighContrast != 1
+        SetCtlColors ${CONTROL} "${FOREGROUND}" "${BACKGROUND}"
+    ${EndIf}
+!macroend
 
 Name "${PRODUCT}"
-Caption "RTools 安装程序"
+Caption "$(SetupCaption)"
 BrandingText "RTools ${VERSION}  ·  Windows ${ARCH}"
-InstallButtonText "$ActionText(&I)"
+InstallButtonText "$ActionText"
 OutFile "${SETUP}"
 InstallDir "${APP_HOME}"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductName" "${PRODUCT}"
-VIAddVersionKey "FileDescription" "${PRODUCT} 安装向导"
+VIAddVersionKey "FileDescription" "${PRODUCT} Setup"
 VIAddVersionKey "LegalCopyright" "RTools and ZTools contributors, GPL-3.0-only"
 
 ; 直接在首页确认选项，沿用系统按钮、键盘导航和进度页。
+!define MUI_CUSTOMFUNCTION_GUIINIT InitSetupText
+!define MUI_CUSTOMFUNCTION_UNGUIINIT un.CheckInstallLocation
 !insertmacro MUI_PAGE_INIT
 !insertmacro MUI_PAGE_FUNCTION_FULLWINDOW
 Page custom SetupPage ConfirmSetup
-!define MUI_PAGE_HEADER_TEXT "正在$ActionText RTools"
-!define MUI_PAGE_HEADER_SUBTEXT "正在复制应用文件并创建快捷方式。"
-!define MUI_INSTFILESPAGE_FINISHHEADER_TEXT "$ActionText完成"
-!define MUI_INSTFILESPAGE_FINISHHEADER_SUBTEXT "从开始菜单打开 RTools，双击 Alt 唤起快捷搜索。"
+!define MUI_PAGE_HEADER_SUBTEXT "$(Copying)"
+!define MUI_INSTFILESPAGE_FINISHHEADER_SUBTEXT "$(FinishHint)"
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_PAGE_HEADER_TEXT "卸载 RTools"
-!define MUI_PAGE_HEADER_SUBTEXT "将移除当前账户中的应用和安装程序创建的快捷方式。"
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "设置、插件和个人数据会保留。请先右键点击系统托盘中的 RTools 图标，选择「退出 RTools」。"
-!define MUI_UNCONFIRMPAGE_TEXT_LOCATION "应用位置"
+!define MUI_PAGE_HEADER_SUBTEXT "$(UninstallSubtitle)"
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "$(UninstallPrompt)"
+!define MUI_UNCONFIRMPAGE_TEXT_LOCATION "$(AppLocation)"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "SimpChinese"
+!include "${ROOT}\packaging\windows\languages.nsh"
 
-; 仅允许交互安装，固定使用本产品的用户级目录。
+; 仅允许交互安装。重装时预填已登记的目录。
 Function .onInit
     IfSilent 0 +2
         Abort
+    !insertmacro UseWindowsDisplayLanguage
     StrCpy $INSTDIR "${APP_HOME}"
-    StrCpy $ActionText "安装"
+    Call LoadPreviousInstall
+    ${If} $PreviousInstall != ""
+        StrCpy $INSTDIR $PreviousInstall
+    ${EndIf}
+FunctionEnd
+
+; NSIS 在 .onInit 返回后才切换语言，GUI 初始化时再展开本地化文案。
+Function InitSetupText
+    StrCpy $ActionTitle "$(InstallTitle)"
+    StrCpy $ActionText "$(InstallButton)"
     StrCpy $VersionText "${VERSION}   ·   Windows ${ARCH}"
-    StrCpy $SetupHint "安装后双击 Alt 唤起快捷搜索，也可以从开始菜单打开 RTools。"
+    StrCpy $SetupHint "$(InstallHint)"
     ${If} ${FileExists} "$INSTDIR\rtools.exe"
-        StrCpy $ActionText "重新安装"
-        StrCpy $SetupHint "将保留设置和插件。请先从系统托盘退出正在运行的 RTools。"
+        StrCpy $ActionTitle "$(ReinstallTitle)"
+        StrCpy $ActionText "$(ReinstallButton)"
+        StrCpy $SetupHint "$(ReinstallHint)"
         ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "DisplayVersion"
         ${If} $0 != ""
         ${AndIf} $0 != "${VERSION}"
             StrCpy $VersionText "$0  →  $VersionText"
             ${VersionCompare} "$0" "${VERSION}" $1
             ${If} $1 == 1
-                StrCpy $ActionText "安装旧版"
-                StrCpy $SetupHint "当前版本较新。继续将替换为旧版，请先从系统托盘退出 RTools。"
+                StrCpy $ActionTitle "$(DowngradeTitle)"
+                StrCpy $ActionText "$(DowngradeButton)"
+                StrCpy $SetupHint "$(DowngradeHint)"
             ${Else}
-                StrCpy $ActionText "更新"
+                StrCpy $ActionTitle "$(UpdateTitle)"
+                StrCpy $ActionText "$(UpdateButton)"
             ${EndIf}
         ${EndIf}
     ${EndIf}
@@ -88,62 +122,109 @@ Function SetupPage
     nsDialogs::Create 1044
     Pop $0
     ${If} $0 == error
-        MessageBox MB_ICONSTOP "无法显示安装选项，请重新打开安装程序。"
+        MessageBox MB_ICONSTOP "$(SetupPageFailed)"
         SetErrorLevel 1
         Quit
     ${EndIf}
-    SetCtlColors $0 "" "FFFFFF"
-    ${NSD_CreateIcon} 13u 10u 46u 39u ""
-    Pop $1
-    LoadAndSetImage /EXERESOURCE /RESIZETOFITHEIGHT $1 ${IMAGE_ICON} 0 103 $LogoHandle
-    ${NSD_CreateLabel} 65u 13u 232u 19u "$ActionText RTools"
-    Pop $1
-    CreateFont $TitleFont "Microsoft YaHei UI" 15 700
-    SendMessage $1 ${WM_SETFONT} $TitleFont 0
-    SetCtlColors $1 "242338" "FFFFFF"
-    ${NSD_CreateLabel} 66u 35u 232u 13u "$VersionText"
-    Pop $1
-    SetCtlColors $1 "6040C8" "FFFFFF"
-
-    ${NSD_CreateHLine} 19u 58u 279u 1u ""
-    Pop $1
-    ${NSD_CreateLabel} 19u 69u 279u 13u "安装位置    ·    仅当前用户"
-    Pop $1
-    SetCtlColors $1 "505069" "FFFFFF"
-    ; 路径可以选中、滚动和复制，始终写入产品专用目录。
-    ${NSD_CreateText} 19u 85u 279u 16u "$INSTDIR"
-    Pop $1
-    SendMessage $1 ${EM_SETREADONLY} 1 0
-    SetCtlColors $1 "242338" "F5F5FA"
-
-    ${NSD_CreateCheckBox} 19u 115u 139u 15u "创建桌面快捷方式(&D)"
-    Pop $DesktopOption
-    SetCtlColors $DesktopOption "242338" "FFFFFF"
-    ${If} ${FileExists} "${LINK}"
-        ${NSD_SetText} $DesktopOption "保留现有桌面快捷方式"
-        ${NSD_Check} $DesktopOption
-        EnableWindow $DesktopOption 0
+    StrCpy $SetupHighContrast 0
+    ${If} ${IsHighContrastModeActive}
+        StrCpy $SetupHighContrast 1
     ${EndIf}
-    ${NSD_CreateCheckBox} 163u 115u 135u 15u "完成后打开 RTools(&R)"
-    Pop $LaunchOption
-    SetCtlColors $LaunchOption "242338" "FFFFFF"
-    ${NSD_Check} $LaunchOption
-    ${NSD_CreateLabel} 19u 149u 279u 32u "$SetupHint"
-    Pop $1
-    SetCtlColors $1 "575770" "FFFFFF"
+    !insertmacro SetupColors $0 "" "${SETUP_SURFACE}"
+    CreateFont $TitleFont "$(^Font)" 19 700
+    CreateFont $SectionFont "$(^Font)" 9 700
+    Call DrawSetupHeader
+    Call DrawSetupOptions
     Call muiPageLoadFullWindow
     nsDialogs::Show
     Call muiPageUnloadFullWindow
     ${NSD_FreeIcon} $LogoHandle
     System::Call 'gdi32::DeleteObject(p $TitleFont)'
+    System::Call 'gdi32::DeleteObject(p $SectionFont)'
+FunctionEnd
+
+Function DrawSetupHeader
+    ; 用同一个 DPI 换算方形图标的宽高，避免对话框单位的横纵差异造成拉伸。
+    nsDialogs::CreateControl STATIC ${DEFAULT_STYLES}|${SS_ICON}|${SS_CENTERIMAGE} 0 20u 15u 34u 30u ""
+    Pop $1
+    !insertmacro SetupColors $1 "" "${SETUP_HEADER}"
+    StrCpy $2 0
+    System::Call 'user32::GetDpiForWindow(p r1)i.r2'
+    ${If} $2 > 0
+        System::Call 'kernel32::MulDiv(i 48, i r2, i 96)i.r2'
+        System::Call 'kernel32::GetModuleHandleW(p 0)p.r3'
+        System::Call 'user32::LoadImageW(p r3, p 103, i ${IMAGE_ICON}, i r2, i r2, i 0)p.s'
+        Pop $LogoHandle
+        SendMessage $1 ${STM_SETICON} $LogoHandle 0
+    ${Else}
+        ${NSD_SetIconFromInstaller} $1 $LogoHandle
+    ${EndIf}
+    ${NSD_CreateLabel} 64u 10u 237u 26u "$ActionTitle"
+    Pop $1
+    SendMessage $1 ${WM_SETFONT} $TitleFont 0
+    !insertmacro SetupColors $1 "FFFFFF" "${SETUP_HEADER}"
+    ${NSD_CreateLabel} 65u 39u 236u 15u "$VersionText"
+    Pop $1
+    !insertmacro SetupColors $1 "${SETUP_HEADER_TEXT}" "${SETUP_HEADER}"
+    ${If} $SetupHighContrast != 1
+        nsDialogs::CreateControl STATIC ${DEFAULT_STYLES} 0 0 0 100% 60u ""
+        Pop $1
+        SetCtlColors $1 "${SETUP_HEADER}" "${SETUP_HEADER}"
+        ; HWND_BOTTOM 与 SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE。
+        System::Call 'user32::SetWindowPos(p r1, p 1, i 0, i 0, i 0, i 0, i 0x13)'
+    ${EndIf}
+FunctionEnd
+
+Function DrawSetupOptions
+    ${NSD_CreateLabel} 20u 70u 135u 13u "$(InstallFolder)"
+    Pop $1
+    SendMessage $1 ${WM_SETFONT} $SectionFont 0
+    !insertmacro SetupColors $1 "${SETUP_TEXT}" "${SETUP_SURFACE}"
+    nsDialogs::CreateControl STATIC ${DEFAULT_STYLES}|${SS_RIGHT} 0 159u 70u 151u 13u "$(CurrentUser)"
+    Pop $1
+    !insertmacro SetupColors $1 "${SETUP_MUTED}" "${SETUP_SURFACE}"
+    ${NSD_CreateText} 20u 86u 229u 15u "$INSTDIR"
+    Pop $PathEdit
+    !insertmacro SetupColors $PathEdit "${SETUP_TEXT}" "F8F7FB"
+    ${NSD_CreateButton} 254u 85u 56u 17u "$(Browse)"
+    Pop $1
+    ${NSD_OnClick} $1 BrowseInstallDirectory
+
+    ${NSD_CreateLabel} 20u 111u ${SETUP_CONTENT_WIDTH} 13u "$(Options)"
+    Pop $1
+    SendMessage $1 ${WM_SETFONT} $SectionFont 0
+    !insertmacro SetupColors $1 "${SETUP_TEXT}" "${SETUP_SURFACE}"
+    ${NSD_CreateCheckBox} 20u 126u ${SETUP_CONTENT_WIDTH} 16u "$(DesktopLink)"
+    Pop $DesktopOption
+    !insertmacro SetupColors $DesktopOption "${SETUP_TEXT}" "${SETUP_SURFACE}"
+    ${If} ${FileExists} "${LINK}"
+        ${NSD_SetText} $DesktopOption "$(KeepDesktopLink)"
+        ${NSD_Check} $DesktopOption
+        EnableWindow $DesktopOption 0
+    ${EndIf}
+    ${NSD_CreateCheckBox} 20u 143u ${SETUP_CONTENT_WIDTH} 16u "$(LaunchRTools)"
+    Pop $LaunchOption
+    !insertmacro SetupColors $LaunchOption "${SETUP_TEXT}" "${SETUP_SURFACE}"
+    ${NSD_Check} $LaunchOption
+
+    ; 允许较长的语言提示换行。
+    ${NSD_CreateLabel} 20u 164u ${SETUP_CONTENT_WIDTH} 23u "$SetupHint"
+    Pop $1
+    !insertmacro SetupColors $1 "${SETUP_HEADER}" "${SETUP_NOTE}"
 FunctionEnd
 
 Function ConfirmSetup
+    Call ReadInstallDirectory
     ; 与桌面端的单实例窗口一致。只提示退出，不结束进程或丢弃未保存的数据。
     retry:
     FindWindow $0 "ZTools.Rust.Desktop.Broker"
     ${If} $0 P<> 0
-        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "RTools 仍在运行。$\r$\n请右键点击系统托盘中的 RTools 图标，选择「退出 RTools」，然后重试。" IDRETRY retry
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(AppRunning)" IDRETRY retry
+        Abort
+    ${EndIf}
+    ${If} $PreviousInstall != ""
+    ${AndIf} $PreviousInstall != $INSTDIR
+        MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(ConfirmMove)" IDYES +2
         Abort
     ${EndIf}
     ${NSD_GetState} $DesktopOption $AddShortcut
@@ -155,14 +236,20 @@ Function .onInstSuccess
         ClearErrors
         Exec '"$INSTDIR\rtools.exe"'
         ${If} ${Errors}
-            MessageBox MB_ICONINFORMATION "安装已完成。请从开始菜单打开 RTools。"
+            MessageBox MB_ICONINFORMATION "$(LaunchFailed)"
         ${EndIf}
     ${EndIf}
 FunctionEnd
 
 Section "${PRODUCT}"
     SetShellVarContext current
+    ClearErrors
     SetOutPath "$INSTDIR"
+    ${If} ${Errors}
+        MessageBox MB_ICONSTOP "$(CreateFolderFailed)"
+        SetErrorLevel 1
+        Abort
+    ${EndIf}
     File "${BINARY}"
     File "${ROOT}\LICENSE"
     File "${ROOT}\assets\tools\PHOSPHOR-LICENSE.txt"
@@ -171,7 +258,14 @@ Section "${PRODUCT}"
     File "${ROOT}\crates\wasm\${EXAMPLE}\plugin.json"
     File "${ROOT}\crates\wasm\${EXAMPLE}\plugin.wasm"
     SetOutPath "$INSTDIR"
+    ClearErrors
     WriteUninstaller "$INSTDIR\Uninstall.exe"
+    ${If} ${Errors}
+        MessageBox MB_ICONSTOP "$(WriteUninstallerFailed)"
+        SetErrorLevel 1
+        Abort
+    ${EndIf}
+    Call RetirePreviousUninstaller
     CreateShortcut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\rtools.exe"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
@@ -180,19 +274,8 @@ Section "${PRODUCT}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
     WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
     WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
-    ${If} $AddShortcut == ${BST_CHECKED}
-    ${AndIfNot} ${FileExists} "${LINK}"
-        ClearErrors
-        CreateShortcut "${LINK}" "$INSTDIR\rtools.exe"
-        ${If} ${Errors}
-            MessageBox MB_ICONINFORMATION "未能创建桌面快捷方式，仍可从开始菜单打开 RTools。"
-        ${Else}
-            GetFileTime "${LINK}" $0 $1
-            ${IfNot} ${Errors}
-                WriteRegStr HKCU "${UNINSTALL_KEY}" "DesktopLinkTime" "$0-$1"
-            ${EndIf}
-        ${EndIf}
-    ${EndIf}
+    Call UpdateDesktopShortcut
+    Call RetirePreviousExecutable
     ${If} $LaunchAfter == ${BST_CHECKED}
         SetAutoClose true
     ${EndIf}
@@ -201,8 +284,17 @@ SectionEnd
 Function un.onInit
     IfSilent 0 +2
         Abort
-    StrCmp $INSTDIR "${APP_HOME}" +2
-        Abort
+    !insertmacro UseWindowsDisplayLanguage
+FunctionEnd
+
+Function un.CheckInstallLocation
+    ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "InstallLocation"
+    ${If} $0 == ""
+    ${OrIf} $INSTDIR != $0
+        MessageBox MB_ICONSTOP "$(WrongLocation)"
+        SetErrorLevel 1
+        Quit
+    ${EndIf}
 FunctionEnd
 
 Section "Uninstall"
@@ -213,7 +305,7 @@ Section "Uninstall"
     ClearErrors
     Delete "$INSTDIR\rtools.exe"
     IfErrors 0 removed
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "无法删除程序，请先从托盘退出 ${PRODUCT}。" IDRETRY retry
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(DeleteAppFailed)" IDRETRY retry
     Abort
     removed:
     ReadRegStr $0 HKCU "${RUN_KEY}" "RTools"
@@ -232,14 +324,6 @@ Section "Uninstall"
     ${EndIf}
     DeleteRegKey HKCU "${UNINSTALL_KEY}"
     Delete "$SMPROGRAMS\${PRODUCT}.lnk"
-    Delete "$INSTDIR\${EXAMPLE}\plugin.json"
-    Delete "$INSTDIR\${EXAMPLE}\plugin.wasm"
-    Delete "$INSTDIR\LICENSE"
-    Delete "$INSTDIR\PHOSPHOR-LICENSE.txt"
-    Delete "$INSTDIR\README.md"
-    Delete "$INSTDIR\Uninstall.exe"
-    ; 只移除空目录，保留用户额外放入的内容和用户资料目录。
-    RMDir "$INSTDIR\${EXAMPLE}"
-    RMDir "$INSTDIR\examples"
+    !insertmacro RemoveInstallFiles "$INSTDIR"
     RMDir "$INSTDIR"
 SectionEnd

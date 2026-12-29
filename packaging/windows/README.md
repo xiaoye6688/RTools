@@ -31,19 +31,33 @@ $compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
 
 ## 可选安装向导
 
-传入 `-Installer` 同时生成中文交互式安装向导。需要本地已有支持 Unicode 的 NSIS 3。脚本默认查找 PATH 中的 `makensis.exe`，也可以指定编译器的完整路径。
+传入 `-Installer` 同时生成多语言交互式安装向导。需要本地已有支持 Unicode 的 NSIS 3。脚本默认查找 PATH 中的 `makensis.exe`，也可以指定编译器的完整路径。
+
+安装、升级和卸载每次启动时都会读取当前用户的 Windows 显示语言，无需手动选择。支持简体中文、繁体中文、英语、日语、韩语、法语、德语和西班牙语。台湾、香港、澳门使用繁体中文，新加坡使用简体中文。其他地区变体按主语言匹配，例如加拿大法语使用法语。没有匹配时使用英语。向导独立于应用内的语言设置。
 
 ```powershell
 # 先完成上面的编译。将路径改为本机已安装的 NSIS 编译器。
 .\packaging\windows\package.ps1 -SkipBuild -Installer -MakeNsis 'C:\Program Files (x86)\NSIS\makensis.exe'
 ```
 
-首页显示应用版本、CPU 架构和可复制的安装路径。向导会区分首次安装、更新、重装和安装旧版。检测到 RTools 正在运行时，请从系统托盘退出后点「重试」。
+首页显示应用版本和 CPU 架构，安装位置与安装选项分区排布。可以直接输入完整路径，也可以点「浏览」打开 Windows 文件夹选择器。在选择器中按 Alt + D，即可输入或粘贴完整路径，按 Enter 跳转。向导会区分首次安装、更新、重装和安装旧版。检测到 RTools 正在运行时，请从系统托盘退出后点「重试」。
 
-- 只安装到当前用户的 `%LOCALAPPDATA%\Programs\RTools`，自动创建开始菜单快捷方式和卸载项。原版 ZTools 的目录、快捷方式和开机启动项保持原状。
+- 首次安装默认使用 `%LOCALAPPDATA%\Programs\RTools`，重装会预填已登记的位置。浏览选择上级目录时会自动补上 `RTools` 子目录，例如选择 `D:\` 会填入 `D:\RTools`。当前安装目录或已有的 `RTools` 目录会直接沿用。手动输入会使用你填写的完整目录。新位置可以是当前用户有权写入的新建目录或空目录。
+- 安装为当前用户创建开始菜单快捷方式和卸载项。
+- 在重装时选择新位置，向导会先确认，再移除旧位置的 RTools 程序和卸载入口。设置、插件和旧目录里的其他文件保留。由安装器管理的快捷方式会更新，指向旧安装的 RTools 开机启动记录也会更新。
 - 「创建桌面快捷方式」默认关闭。已有同名桌面快捷方式时保留原文件。卸载时仅在安装程序创建的桌面快捷方式修改时间未变时移除它。
-- 「完成后打开 RTools」默认开启。取消勾选后，安装成功时停留在完成页，应用不会自动启动。
+- 「安装完成后打开 RTools」默认开启。取消勾选后，安装成功时停留在完成页，应用不会自动启动。
 - 卸载前请从托盘退出 RTools。卸载会保留用户设置、插件和额外文件，仅在开机启动项仍指向本次安装的程序时移除该启动项。
+
+### 维护安装语言包
+
+标准页面和按钮使用 NSIS 自带的 MUI 语言表，自定义文案保存在 [languages](languages) 下，每种语言一个 UTF-8 文件。增加语言时，在 [languages.nsh](languages.nsh) 注册语言、字体和文案文件，保留英语作为首个回退包，并更新 [语言测试](../test_windows_languages.py) 的语言清单及匹配用例。翻译时保留安装位置变量 `$INSTDIR`，检查同一页的快捷键是否冲突。
+
+```powershell
+# 在仓库根目录运行。指向实际编译器路径后可同时运行无窗口 NSIS 夹具，无需修改系统语言或安装应用。
+$env:MAKENSIS = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+py -3 -B -m unittest discover -s packaging -p 'test_windows*.py'
+```
 
 ## 产物与校验
 
