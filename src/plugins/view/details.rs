@@ -6,11 +6,12 @@ use iced::{
     Center, Element, Fill, Theme,
     widget::{button, column, container, row, space, text},
 };
+use rtools_i18n::{tr, trf};
 
 impl Panel {
     pub(super) fn details<'a>(&'a self, item: &'a Listing) -> Element<'a, Msg> {
         let header = row![
-            back("插件市场"),
+            back(tr("插件市场")),
             space::horizontal(),
             text(self.catalog_label()).style(secondary).size(12)
         ]
@@ -28,7 +29,7 @@ impl Panel {
         if !item.changelog.is_empty() {
             body = body.push(
                 column![
-                    text("更新日志").size(14).font(BOLD),
+                    text(tr("更新日志")).size(14).font(BOLD),
                     text(&item.changelog)
                         .size(13)
                         .wrapping(text::Wrapping::WordOrGlyph)
@@ -37,12 +38,12 @@ impl Panel {
             );
         }
         let limits = match item.runtime {
-            Runtime::Wasm => "仅处理输入的文本。每次运行使用独立实例，插件无法访问系统资源。",
-            Runtime::Js => LIMITS,
+            Runtime::Wasm => tr("仅处理输入的文本。每次运行使用独立实例，插件无法访问系统资源。"),
+            Runtime::Js => tr(LIMITS),
         };
         body = body.push(text(limits).size(12).style(secondary));
         if let Err(reason) = item.compatibility() {
-            body = body.push(text(format!("不兼容 · {reason}")).size(13).font(BOLD));
+            body = body.push(text(trf!("不兼容 · {}", reason)).size(13).font(BOLD));
         }
         let local = self.local_plugin(item);
         let conflict = local.is_some_and(|p| p.receipt.is_none());
@@ -50,27 +51,30 @@ impl Panel {
         let needs_permission = update && self.permission_change(item);
         let (hint, control) = if conflict {
             (
-                "已存在其他来源的同 ID 插件，无法覆盖。",
-                pill("查看我的插件", Msg::Installed),
+                tr("已存在其他来源的同 ID 插件，无法覆盖。"),
+                pill(tr("查看我的插件"), Msg::Installed),
             )
         } else if needs_permission {
             (
-                "新版申请了额外权限，请核对后确认。",
-                self.install_button(item, "同意并更新"),
+                tr("新版申请了额外权限，请核对后确认。"),
+                self.install_button(item, tr("同意并更新")),
             )
         } else if update {
             (
-                "升级时保留本地插件数据。",
-                self.install_button(item, "确认更新"),
+                tr("升级时保留本地插件数据。"),
+                self.install_button(item, tr("确认更新")),
             )
         } else if let Some(plugin) = local {
-            ("已安装此插件。", self.local_control(plugin))
+            (tr("已安装此插件。"), self.local_control(plugin))
         } else if item.compatibility().is_err() {
-            ("该插件未通过兼容性预检。", pill("返回市场", Msg::Back))
+            (
+                tr("该插件未通过兼容性预检。"),
+                pill(tr("返回市场"), Msg::Back),
+            )
         } else {
             (
-                "请先核对插件来源和声明权限。",
-                self.install_button(item, "确认安装"),
+                tr("请先核对插件来源和声明权限。"),
+                self.install_button(item, tr("确认安装")),
             )
         };
         let footer = row![
@@ -95,21 +99,21 @@ impl Panel {
 
     fn local_control(&self, plugin: &Plugin) -> Element<'static, Msg> {
         if self.busy() {
-            return button(text("处理中…").size(13))
+            return button(text(tr("处理中…")).size(13))
                 .style(style::primary)
                 .padding([7, 14])
                 .into();
         }
         match plugin.state {
-            State::Disabled => action("启用插件", Msg::Toggle(plugin.dir.clone())),
-            State::Invalid => action("检查已安装插件", Msg::Installed),
-            _ => action("打开插件", Msg::Open(plugin.item.target.clone())),
+            State::Disabled => action(tr("启用插件"), Msg::Toggle(plugin.dir.clone())),
+            State::Invalid => action(tr("检查已安装插件"), Msg::Installed),
+            _ => action(tr("打开插件"), Msg::Open(plugin.item.target.clone())),
         }
     }
 
     fn install_button(&self, item: &Listing, label: &'static str) -> Element<'static, Msg> {
         let label = if self.installing.as_ref() == Some(&item.id) {
-            "处理中…"
+            tr("处理中…")
         } else {
             label
         };
@@ -122,32 +126,33 @@ impl Panel {
 
     fn metadata<'a>(&'a self, item: &'a Listing) -> Element<'a, Msg> {
         let source = if self.offline {
-            "RTools 随附安装包"
+            tr("RTools 随附安装包")
         } else {
-            item.download_url().unwrap_or("无兼容安装包")
+            item.download_url().unwrap_or(tr("无兼容安装包"))
         };
         let local = self.local_plugin(item).and_then(|p| p.receipt.as_ref());
-        let mut fields = column![fact("插件 ID", &item.id), fact("安装来源", source)].spacing(9);
+        let mut fields =
+            column![fact(tr("插件 ID"), &item.id), fact(tr("安装来源"), source)].spacing(9);
         if let Some(receipt) = local {
-            fields = fields.push(fact("已装版本", format!("v{}", receipt.version)));
+            fields = fields.push(fact(tr("已装版本"), format!("v{}", receipt.version)));
         }
         if let Some(size) = item.download_size() {
             fields = fields.push(fact(
-                "安装包",
-                format!("{} KB    ·    安装前校验 SHA-256", size.div_ceil(1024)),
+                tr("安装包"),
+                trf!("{} KB    ·    安装前校验 SHA-256", size.div_ceil(1024)),
             ));
         }
         let rights = if item.permissions.is_empty() && item.compatibility().is_err() {
-            "未列出".to_owned()
+            tr("未列出").to_owned()
         } else {
             permissions(&item.permissions)
         };
-        fields = fields.push(fact("声明权限", rights));
+        fields = fields.push(fact(tr("声明权限"), rights));
         if self.update_available(item)
             && self.permission_change(item)
             && let Some(receipt) = local
         {
-            fields = fields.push(fact("现有权限", permissions(&receipt.permissions)));
+            fields = fields.push(fact(tr("现有权限"), permissions(&receipt.permissions)));
         }
         container(fields).style(card).width(Fill).padding(13).into()
     }
@@ -186,17 +191,17 @@ fn identity(item: &Listing) -> Element<'_, Msg> {
 
 fn permissions(names: &[String]) -> String {
     if names.is_empty() {
-        return "无".to_owned();
+        return tr("无").to_owned();
     }
     names
         .iter()
         .map(|name| {
             if name == "clipboard" {
-                "剪贴板（仅可请求用户复制）"
+                tr("剪贴板（仅可请求用户复制）")
             } else {
                 name.as_str()
             }
         })
         .collect::<Vec<_>>()
-        .join("、")
+        .join(" · ")
 }

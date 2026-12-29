@@ -14,6 +14,7 @@ use crate::{
 use iced::{Subscription, Task};
 pub(super) use reminders::Reminder;
 use reminders::snoozed;
+use rtools_i18n::{tr, trf};
 use rtools_store::Settings;
 use std::time::Duration;
 use transfer::Transfer;
@@ -98,29 +99,38 @@ impl Updates {
 
     pub(super) fn status(&self, settings: &Settings, now: u64) -> String {
         if self.checking() {
-            return "正在检查 GitHub 正式版…".into();
+            return tr("正在检查 GitHub 正式版…").into();
         }
         if let Some(reason) = self.check_error() {
-            return reason.to_owned();
+            // 检查结果可能早于用户的语言切换，展示时再翻译。
+            return tr(reason).to_owned();
         }
         if let Some(release) = self.details(settings, now) {
             return match release.download.as_ref().or(release.portable.as_ref()) {
-                Some(pkg) => format!("{:.1} MB  ·  下载后需手动安装", pkg.size as f64 / 1e6),
-                None => "没有可校验的安装包，请查看更新日志".into(),
+                Some(pkg) => trf!(
+                    "{} MB  ·  下载后需手动安装",
+                    format_args!("{:.1}", pkg.size as f64 / 1e6)
+                ),
+                None => tr("没有可校验的安装包，请查看更新日志").into(),
             };
         }
         if snoozed(settings, now) {
             let until =
                 std::time::UNIX_EPOCH + Duration::from_secs(settings.app_update_snoozed_until);
             let local = chrono::DateTime::<chrono::Local>::from(until);
-            return format!("已暂停提醒至 {}", local.format("%m 月 %d 日 %H:%M"));
+            return trf!(
+                "已暂停提醒至 {} 月 {} 日 {}",
+                local.format("%m"),
+                local.format("%d"),
+                local.format("%H:%M")
+            );
         }
         match self.available.as_ref() {
             Some(r) if settings.skipped_app_version.as_deref() == Some(&r.version) => {
-                format!("已跳过 {}，仍可手动检查", r.version)
+                trf!("已跳过 {}，仍可手动检查", r.version)
             }
-            None if self.last_check.is_some() => "已是最新版本".into(),
-            _ => "从 GitHub Releases 获取正式版".into(),
+            None if self.last_check.is_some() => tr("已是最新版本").into(),
+            _ => tr("从 GitHub Releases 获取正式版").into(),
         }
     }
 
@@ -214,7 +224,7 @@ impl Launcher {
                 );
             }
             Event::Opened(Err(_)) => {
-                self.notice = Some("无法打开浏览器，请检查默认浏览器设置".into())
+                self.notice = Some(tr("无法打开浏览器，请检查默认浏览器设置").into())
             }
             Event::Opened(Ok(())) => {}
             Event::Transfer(action) => {

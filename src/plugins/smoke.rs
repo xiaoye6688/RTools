@@ -5,6 +5,45 @@ use super::{Msg, Page, Panel, State};
 const SAMPLE: &str = "tag-dedupe";
 
 impl Panel {
+    pub(crate) fn sample_file_plugin(&mut self) {
+        let target = "plugin:photo-info".to_owned();
+        self.file_menu.push(target.clone());
+        self.local.push(super::Plugin {
+            item: rtools_store::Item {
+                name: "图片信息".into(),
+                target,
+            },
+            extension: rtools_plugins::extension::Extension {
+                files: true,
+                screenshot: true,
+                kind: rtools_plugins::extension::Kind::Webview,
+                entry: "index.html".into(),
+                file_types: vec!["png".into(), "jpg".into()],
+                ..Default::default()
+            },
+            dir: Default::default(),
+            description: "查看图片尺寸和文件信息，支持 PNG 和 JPG。".into(),
+            state: State::Manual,
+            receipt: None,
+            runtime: super::Runtime::Js,
+            utools: false,
+            commands: vec![],
+        });
+    }
+
+    pub(crate) fn check_sample_input(&self, confirming: bool) {
+        assert!(
+            self.active_item()
+                .is_some_and(|p| p.target == "plugin:photo-info")
+        );
+        assert_eq!(
+            self.runner.grant.files,
+            [std::path::PathBuf::from("设计稿.png")]
+        );
+        assert_eq!(self.runner.grant.confirming, confirming);
+        assert!(!self.runner.busy && self.runner.result.is_none());
+    }
+
     pub(crate) fn prepare_bundled_market(&mut self) {
         assert!(self.local.is_empty() && !self.busy());
         self.market = Some(rtools_market::bundled().expect("随附目录可读取"));

@@ -5,6 +5,7 @@ use iced::{
     widget::{button, column, container, row, space, text, text_input},
 };
 use rtools_clipboard::{Entry, History, Kind};
+use rtools_i18n::{tr, trf};
 
 #[cfg(windows)]
 const STORAGE: &str = "历史使用当前 Windows 账户加密保存在本机。";
@@ -16,13 +17,14 @@ impl Panel {
         let Some(history) = history else {
             return container(
                 column![
-                text("记录之后复制的内容").font(BOLD).size(19),
-                text("开启后可以搜索、固定和重新复制文本、图片及本地文件路径。").size(14),
-                text(STORAGE).size(13).style(secondary),
-                text("会跳过带有隐私标记的内容，但无法识别所有密码和敏感信息。可在设置中关闭记录。")
-                    .size(13).style(secondary),
-                action("开启剪贴板历史", Msg::Enable)
-            ]
+                    text(tr("记录之后复制的内容")).font(BOLD).size(19),
+                    text(tr("开启后可以搜索、固定和重新复制文本、图片及本地文件路径。")).size(14),
+                    text(tr(STORAGE)).size(13).style(secondary),
+                    text(tr("会跳过带有隐私标记的内容，但无法识别所有密码和敏感信息。可在设置中关闭记录。"))
+                        .size(13)
+                        .style(secondary),
+                    action(tr("开启剪贴板历史"), Msg::Enable)
+                ]
                 .spacing(14)
                 .max_width(454),
             )
@@ -33,14 +35,14 @@ impl Panel {
         if self.selection == Selection::Clear {
             return container(
                 column![
-                    text("清空所有剪贴板历史？").font(BOLD).size(19),
-                    text("所有记录都会移除，包括已固定的内容。此操作无法撤销。").size(14),
-                    text("系统剪贴板和原始文件不会受到影响。")
+                    text(tr("清空所有剪贴板历史？")).font(BOLD).size(19),
+                    text(tr("所有记录都会移除，包括已固定的内容。此操作无法撤销。")).size(14),
+                    text(tr("系统剪贴板和原始文件不会受到影响。"))
                         .size(13)
                         .style(secondary),
                     row![
-                        pill("取消", Msg::Cancel),
-                        action("确认清空", Msg::ConfirmClear)
+                        pill(tr("取消"), Msg::Cancel),
+                        action(tr("确认清空"), Msg::ConfirmClear)
                     ]
                     .align_y(Center)
                     .spacing(8),
@@ -57,7 +59,7 @@ impl Panel {
             .iter()
             .filter(|entry| self.filter.accepts(entry) && entry.matches(&self.query))
             .collect();
-        let mut search = text_input("搜索文本、文件名或路径", &self.query)
+        let mut search = text_input(tr("搜索文本、文件名或路径"), &self.query)
             .id(SEARCH)
             .size(15)
             .style(style::search)
@@ -77,7 +79,7 @@ impl Panel {
             .spacing(4)
             .align_y(Center);
         if !history.entries().is_empty() || history.last_error().is_some() {
-            toolbar = toolbar.push(pill("清空历史", Msg::AskClear));
+            toolbar = toolbar.push(pill(tr("清空历史"), Msg::AskClear));
         }
 
         let preview = match self.selection {
@@ -87,11 +89,11 @@ impl Panel {
         let filters = self.filters(entries.len());
         let body: Element<'a, Msg> = if entries.is_empty() {
             let hint = if history.entries().is_empty() {
-                "开启后新复制的内容会显示在这里"
+                tr("开启后新复制的内容会显示在这里")
             } else if self.filter == Filter::Pinned && self.query.trim().is_empty() {
-                "点击记录右侧的「固定」，即可在这里找到它"
+                tr("点击记录右侧的「固定」，即可在这里找到它")
             } else {
-                "没有匹配的记录，试试其他关键词或类型"
+                tr("没有匹配的记录，试试其他关键词或类型")
             };
             container(text(hint).size(14).style(secondary))
                 .center_x(Fill)
@@ -107,7 +109,7 @@ impl Panel {
         let status = history
             .last_error()
             .or(self.feedback.as_deref())
-            .unwrap_or("点击记录可复制，按 Enter 复制第一条结果");
+            .unwrap_or(tr("点击记录可复制，按 Enter 复制第一条结果"));
         column![
             container(toolbar).width(Fill).padding([4, 10]).style(card),
             filters,
@@ -126,11 +128,11 @@ impl Panel {
     fn filters(&self, count: usize) -> Element<'static, Msg> {
         let mut filters = row![].spacing(3).align_y(Center);
         for (label, value) in [
-            ("全部", Filter::All),
-            ("已固定", Filter::Pinned),
-            ("文本", Filter::Type(Kind::Text)),
-            ("图片", Filter::Type(Kind::Image)),
-            ("文件", Filter::Type(Kind::Files)),
+            (tr("全部"), Filter::All),
+            (tr("已固定"), Filter::Pinned),
+            (tr("文本"), Filter::Type(Kind::Text)),
+            (tr("图片"), Filter::Type(Kind::Image)),
+            (tr("文件"), Filter::Type(Kind::Files)),
         ] {
             filters = filters.push(
                 button(text(label).size(13))
@@ -141,7 +143,7 @@ impl Panel {
         }
         filters
             .push(space().width(Fill))
-            .push(text(format!("{} 条", count)).size(12).style(secondary))
+            .push(text(trf!("{} 条", count)).size(12).style(secondary))
             .into()
     }
 }
@@ -149,9 +151,9 @@ impl Panel {
 fn entry_row(entry: &Entry, selection: Selection) -> Element<'_, Msg> {
     let viewing = selection == Selection::Preview(entry.id);
     let kind = match entry.kind() {
-        Kind::Text => "文本",
-        Kind::Files => "文件",
-        Kind::Image => "图片",
+        Kind::Text => tr("文本"),
+        Kind::Files => tr("文件"),
+        Kind::Image => tr("图片"),
     };
     let label: Element<'_, Msg> = if let Some((w, h, pixels)) = entry.thumbnail() {
         let handle = iced::widget::image::Handle::from_rgba(w, h, pixels.to_vec());
@@ -163,14 +165,14 @@ fn entry_row(entry: &Entry, selection: Selection) -> Element<'_, Msg> {
             .into()
     };
     let caption = container(
-        text(entry.text.as_str())
+        text(entry.preview())
             .size(14)
             .wrapping(text::Wrapping::None)
             .width(Fill),
     )
     .clip(true)
     .width(Fill);
-    let content = row![label, caption, text("复制").size(12).style(secondary)]
+    let content = row![label, caption, text(tr("复制")).size(12).style(secondary)]
         .align_y(Center)
         .spacing(10);
     let copy = button(content)
@@ -181,8 +183,8 @@ fn entry_row(entry: &Entry, selection: Selection) -> Element<'_, Msg> {
     if selection == Selection::Remove(entry.id) {
         return row![
             copy,
-            pill("确认移除", Msg::ConfirmRemove(entry.id)),
-            pill("取消", Msg::Cancel)
+            pill(tr("确认移除"), Msg::ConfirmRemove(entry.id)),
+            pill(tr("取消"), Msg::Cancel)
         ]
         .spacing(3)
         .align_y(Center)
@@ -190,9 +192,9 @@ fn entry_row(entry: &Entry, selection: Selection) -> Element<'_, Msg> {
     }
     let pin = button(
         text(if entry.pinned {
-            "取消固定"
+            tr("取消固定")
         } else {
-            "固定"
+            tr("固定")
         })
         .size(12),
     )
@@ -202,13 +204,13 @@ fn entry_row(entry: &Entry, selection: Selection) -> Element<'_, Msg> {
     row![copy]
         .push((entry.kind() != Kind::Image).then(|| {
             if viewing {
-                pill("收起", Msg::Cancel)
+                pill(tr("收起"), Msg::Cancel)
             } else {
-                pill("预览", Msg::Preview(entry.id))
+                pill(tr("预览"), Msg::Preview(entry.id))
             }
         }))
         .push(pin)
-        .push(pill("移除", Msg::AskRemove(entry.id)))
+        .push(pill(tr("移除"), Msg::AskRemove(entry.id)))
         .spacing(3)
         .align_y(Center)
         .into()
@@ -219,7 +221,7 @@ fn detail(entry: &Entry) -> Element<'static, Msg> {
     let (body, truncated) = if let Some(paths) = entry.files() {
         bounded(paths.iter().flat_map(|path| {
             path.to_str()
-                .unwrap_or("无法显示路径")
+                .unwrap_or(tr("无法显示路径"))
                 .chars()
                 .chain(['\n'])
         }))
@@ -227,25 +229,25 @@ fn detail(entry: &Entry) -> Element<'static, Msg> {
         bounded(entry.full_text().unwrap_or_default().chars())
     };
     let title = match (entry.kind(), truncated) {
-        (_, true) => "预览前 4096 字符，复制时保留完整内容",
-        (Kind::Files, _) => "文件路径",
-        _ => "文本预览",
+        (_, true) => tr("预览前 4096 字符，复制时保留完整内容"),
+        (Kind::Files, _) => tr("文件路径"),
+        _ => tr("文本预览"),
     };
-    let heading = row![text(title).size(12).style(secondary), space().width(Fill),]
+    let heading = row![text(title).size(12).style(secondary).width(Fill)]
         .push(
             entry
                 .files()
-                .map(|_| pill("复制路径", Msg::CopyPaths(entry.id))),
+                .map(|_| pill(tr("复制路径"), Msg::CopyPaths(entry.id))),
         )
         .push(pill(
             if entry.kind() == Kind::Files {
-                "复制文件"
+                tr("复制文件")
             } else {
-                "复制全文"
+                tr("复制全文")
             },
             Msg::Copy(entry.id),
         ))
-        .push(pill("收起", Msg::Cancel))
+        .push(pill(tr("收起"), Msg::Cancel))
         .align_y(Center);
     let content = text(body).size(13).wrapping(text::Wrapping::WordOrGlyph);
     container(column![heading, scroll::named(PREVIEW, content)].spacing(4))

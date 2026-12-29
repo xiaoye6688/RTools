@@ -4,6 +4,7 @@ use iced::widget::{
     Space, button, column, container, progress_bar, row, text, text_input, toggler,
 };
 use iced::{Border, Center, Element, Fill, Right, Theme};
+use rtools_i18n::{tr, trf};
 
 impl Panel {
     fn sort_button(&self, title: &str, sort: Sort, width: iced::Length) -> Element<'static, Msg> {
@@ -36,7 +37,7 @@ impl Panel {
             } else {
                 "没有匹配的进程"
             };
-            return container(text(message).size(14).style(secondary))
+            return container(text(tr(message)).size(14).style(secondary))
                 .center(Fill)
                 .into();
         }
@@ -104,9 +105,9 @@ impl Panel {
             0.
         };
         let pair = row![
-            meter("CPU", data.cpu, ready, "整机占用".to_owned()),
+            meter("CPU", data.cpu, ready, tr("整机占用").to_owned()),
             meter(
-                "内存",
+                tr("内存"),
                 memory,
                 data.total > 0,
                 if data.total == 0 {
@@ -121,7 +122,7 @@ impl Panel {
         let search = container(
             row![
                 glyph("search", 16),
-                text_input("进程名或 PID，使用 #123 精确查找", &self.query)
+                text_input(tr("进程名或 PID，使用 #123 精确查找"), &self.query)
                     .id(SEARCH)
                     .style(style::search)
                     .size(13)
@@ -137,53 +138,28 @@ impl Panel {
         .style(card);
         let controls = row![
             search,
-            text("每 2 秒刷新").size(13).style(secondary),
+            text(tr("每 2 秒刷新")).size(13).style(secondary),
             toggler(self.automatic).size(17).on_toggle(Msg::Automatic),
             button(
-                text(if self.busy { "采集中" } else { "刷新" })
+                text(tr(if self.busy { "采集中" } else { "刷新" }))
                     .size(13)
                     .align_x(Center)
                     .width(Fill)
             )
             .style(soft)
             .padding([6, 5])
-            .width(64)
+            .width(96)
             .on_press_maybe((!self.busy).then_some(Msg::Refresh))
         ]
         .spacing(10)
         .align_y(Center);
         let header = row![
-            self.sort_button("进程名称", Sort::Name, Fill),
+            self.sort_button(tr("进程名称"), Sort::Name, Fill),
             self.sort_button("PID", Sort::Pid, 88.into()),
             self.sort_button("CPU", Sort::Cpu, 104.into()),
-            self.sort_button("内存", Sort::Memory, 120.into()),
+            self.sort_button(tr("内存"), Sort::Memory, 120.into()),
         ]
         .padding(scroll::TABLE_INSET);
-        let status: Element<'_, Msg> = if self.ending.is_some() {
-            text("正在发送结束请求…").size(12).style(secondary).into()
-        } else if let Some(Err(reason)) = &self.outcome {
-            text(reason).size(12).style(text::danger).into()
-        } else if let Some(error) = &self.error {
-            text(error).size(12).color(style::ACCENT).into()
-        } else if let Some(Ok(message)) = &self.outcome {
-            text(message).size(12).style(secondary).into()
-        } else if ready {
-            text(format!("{} 更新", data.time))
-                .size(12)
-                .style(secondary)
-                .into()
-        } else {
-            Space::new().into()
-        };
-        let count = if self.query.trim().is_empty() {
-            format!("{} 个进程", data.processes.len())
-        } else {
-            format!(
-                "匹配 {} / {} 个进程",
-                self.filtered.len(),
-                data.processes.len()
-            )
-        };
         column![
             pair,
             controls,
@@ -191,25 +167,50 @@ impl Panel {
             line(),
             self.rows(),
             line(),
-            row![
-                text(count).size(12).style(secondary),
-                text(if self.filtered.is_empty() {
-                    ""
-                } else {
-                    "   ·   右键管理进程"
-                })
-                .size(12)
-                .style(secondary),
-                Space::new().width(Fill),
-                status
-            ]
-            .align_y(Center),
+            self.footer()
         ]
         .spacing(7)
         .padding([0, 4])
         .width(Fill)
         .height(Fill)
         .into()
+    }
+
+    fn footer(&self) -> Element<'_, Msg> {
+        let data = &self.data;
+        let status = if self.ending.is_some() {
+            text(tr("正在发送结束请求…")).style(secondary)
+        } else if let Some(Err(reason)) = &self.outcome {
+            text(reason).style(text::danger)
+        } else if let Some(error) = &self.error {
+            text(error).color(style::ACCENT)
+        } else if let Some(Ok(pid)) = &self.outcome {
+            text(trf!("已向 PID {} 发送结束请求", pid)).style(secondary)
+        } else if !data.processes.is_empty() {
+            text(trf!("{} 更新", data.time.as_str())).style(secondary)
+        } else {
+            text("")
+        };
+        let count = if self.query.trim().is_empty() {
+            trf!("{} 个进程", data.processes.len())
+        } else {
+            trf!(
+                "匹配 {} / {} 个进程",
+                self.filtered.len(),
+                data.processes.len()
+            )
+        };
+        let show_hint = !self.filtered.is_empty() && self.error.is_none() && self.outcome.is_none();
+        row![text(count).size(12).style(secondary)]
+            .push(show_hint.then(|| {
+                text(format!("   ·   {}", tr("右键管理进程")))
+                    .size(12)
+                    .style(secondary)
+            }))
+            .push(Space::new().width(Fill))
+            .push(status.size(12))
+            .align_y(Center)
+            .into()
     }
 }
 

@@ -1,5 +1,17 @@
 use super::*;
 
+#[test]
+fn decoded_text_matching_ui_labels_is_preserved() {
+    for label in ["取消", "JSON 格式正确", "两段文本一致"] {
+        let mut panel = Panel::default();
+        let _ = panel.open("json-format", label);
+        let _ = panel.update(Msg::Mode(4));
+        finish(&mut panel);
+        assert_eq!(panel.output.text, label);
+        assert_eq!(panel.preview.text(), label);
+    }
+}
+
 fn finish(panel: &mut Panel) {
     let input = panel.inputs[0].content.text();
     let result = Output::generate(&panel.id, &input, &panel.extra, panel.mode);

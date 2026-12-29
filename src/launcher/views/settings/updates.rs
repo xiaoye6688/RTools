@@ -5,6 +5,7 @@ use crate::launcher::{Launcher, Msg};
 use crate::style::{self, BOLD, action, pill, secondary};
 use iced::widget::{column, container, progress_bar, row, text, toggler};
 use iced::{Center, Element, Fill};
+use rtools_i18n::tr;
 
 impl Launcher {
     pub(super) fn app_update_row(&self) -> Element<'_, Msg> {
@@ -23,11 +24,11 @@ impl Launcher {
         let mut header = row![summary].align_y(Center).spacing(4);
         if !update.checking() && !update.transfer.busy() {
             header = header.push(pill(
-                "检查更新",
+                tr("检查更新"),
                 Msg::AppUpdate(Event::Check(Trigger::Manual)),
             ));
         }
-        let notes = pill("查看更新日志", Msg::AppUpdate(Event::Notes));
+        let notes = pill(tr("查看更新日志"), Msg::AppUpdate(Event::Notes));
         let mut block = column![container(header.push(notes)).center_y(56)];
         if let Some(release) = release
             && !update.checking()
@@ -41,8 +42,8 @@ impl Launcher {
             .push(
                 container(
                     row![
-                        text("自动检查应用更新").size(14),
-                        hint("每 12 小时检查一次，仅提示新版"),
+                        text(tr("自动检查应用更新")).size(14),
+                        hint(tr("每 12 小时检查一次，仅提示新版")),
                         space(),
                         automatic
                     ]
@@ -65,15 +66,14 @@ impl Launcher {
                 && update.check_error().is_some()));
         let status = match &update.transfer.phase {
             _ if update.checking() => update.status(settings, now),
-            Phase::Fetching { .. } => "正在下载到系统「下载」文件夹".into(),
-            Phase::Opening => "正在重新校验文件…".into(),
-            Phase::Failed(reason) => reason.clone(),
-            Phase::Ready(_, Some(error)) => error.clone(),
+            Phase::Fetching { .. } => tr("正在下载到系统「下载」文件夹").into(),
+            Phase::Opening => tr("正在重新校验文件…").into(),
+            Phase::Failed(reason) | Phase::Ready(_, Some(reason)) => tr(reason).to_owned(),
             Phase::Ready(_, None) if update.transfer.kind() == Some(Kind::Portable) => {
-                "便携 ZIP 已保存到「下载」并通过 SHA-256 校验".into()
+                tr("便携 ZIP 已保存到「下载」并通过 SHA-256 校验").into()
             }
             Phase::Ready(_, None) => {
-                "已保存到「下载」并通过 SHA-256 校验，请退出 RTools 后安装".into()
+                tr("已保存到「下载」并通过 SHA-256 校验，请退出 RTools 后安装").into()
             }
             Phase::Idle => update.status(settings, now),
         };
@@ -102,11 +102,11 @@ impl Launcher {
         if !transfer.busy() {
             controls = controls
                 .push(pill(
-                    "跳过此版本",
+                    tr("跳过此版本"),
                     Msg::AppUpdate(Event::Remind(Reminder::Skip)),
                 ))
                 .push(pill(
-                    "稍后提醒（24 小时）",
+                    tr("稍后提醒（24 小时）"),
                     Msg::AppUpdate(Event::Remind(Reminder::Later)),
                 ))
                 .push(space());
@@ -116,17 +116,17 @@ impl Launcher {
                 let retry = matches!(transfer.phase, Phase::Failed(_));
                 if release.portable.is_some() {
                     let label = if retry && transfer.kind() == Some(Kind::Portable) {
-                        "重试便携 ZIP"
+                        tr("重试便携 ZIP")
                     } else {
-                        "下载便携 ZIP"
+                        tr("下载便携 ZIP")
                     };
                     controls = controls.push(pill(label, send(Action::Start(Kind::Portable))));
                 }
                 if release.download.is_some() {
                     let label = if retry && transfer.kind() == Some(Kind::Installer) {
-                        "重新下载"
+                        tr("重新下载")
                     } else {
-                        "立即更新"
+                        tr("立即更新")
                     };
                     controls = controls.push(action(label, send(Action::Start(Kind::Installer))));
                 }
@@ -150,9 +150,9 @@ impl Launcher {
                     *total as f64 / 1e6
                 );
                 let cancel = if transfer.cancelling() {
-                    hint("正在取消…")
+                    hint(tr("正在取消…"))
                 } else {
-                    pill("取消下载", send(Action::Cancel))
+                    pill(tr("取消下载"), send(Action::Cancel))
                 };
                 controls = controls
                     .spacing(16)
@@ -163,22 +163,24 @@ impl Launcher {
             Phase::Ready(..) => {
                 let label = if transfer.kind() == Some(Kind::Portable) {
                     if release.download.is_some() {
-                        controls =
-                            controls.push(pill("下载安装包", send(Action::Start(Kind::Installer))));
+                        controls = controls
+                            .push(pill(tr("下载安装包"), send(Action::Start(Kind::Installer))));
                     }
-                    "打开 ZIP"
+                    tr("打开 ZIP")
                 } else {
                     if release.portable.is_some() {
-                        controls = controls
-                            .push(pill("下载便携 ZIP", send(Action::Start(Kind::Portable))));
+                        controls = controls.push(pill(
+                            tr("下载便携 ZIP"),
+                            send(Action::Start(Kind::Portable)),
+                        ));
                     }
-                    "打开安装包"
+                    tr("打开安装包")
                 };
                 controls = controls
-                    .push(pill("显示文件", send(Action::Reveal)))
+                    .push(pill(tr("显示文件"), send(Action::Reveal)))
                     .push(action(label, send(Action::Open)));
             }
-            Phase::Opening => controls = controls.push(hint("校验完成后将交给系统打开")),
+            Phase::Opening => controls = controls.push(hint(tr("校验完成后将交给系统打开"))),
         }
         container(controls)
             .padding([8, 10])

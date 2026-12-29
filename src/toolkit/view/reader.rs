@@ -4,10 +4,11 @@ use iced::{
     Center, Element, Fill,
     widget::{column, container, row, space, text, text_input},
 };
+use rtools_i18n::tr;
 
 impl Panel {
     pub(super) fn reader_view<'a>(&'a self, reader: &'a Reader) -> Element<'a, Msg> {
-        let mut path = text_input("拖入 PNG、JPEG 图片，或粘贴完整文件路径", &reader.path)
+        let mut path = text_input(tr("拖入 PNG、JPEG 图片，或粘贴完整文件路径"), &reader.path)
             .id("qr-path")
             .padding([9, 12])
             .size(14)
@@ -33,7 +34,7 @@ impl Panel {
         }
         let content = if reader.hidden {
             container(
-                text("识别到 Wi-Fi 配置，内容可能包含密码")
+                text(tr("识别到 Wi-Fi 配置，内容可能包含密码"))
                     .size(14)
                     .style(style::secondary),
             )
@@ -45,7 +46,7 @@ impl Panel {
         };
         let footer: Element<'_, Msg> =
             if reader.screenshot.is_some() && self.feedback.is_none() && !self.busy {
-                text("点左上角返回，或按 Esc 回到原截图")
+                text(tr("点左上角返回，或按 Esc 回到原截图"))
                     .size(13)
                     .style(style::secondary)
                     .into()

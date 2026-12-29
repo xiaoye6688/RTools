@@ -1,6 +1,7 @@
 //! 在写文件前验证整个压缩包。解压失败时只移除本次操作创建的路径。
 
 use super::{Budget, Job, MAX_BYTES, MAX_COUNT, copy_exact, invalid, is_zip, ordinary};
+use rtools_i18n::tr;
 use std::{
     collections::HashSet,
     fs::{self, File},
@@ -14,7 +15,7 @@ use zip::{CompressionMethod, ZipArchive};
 fn check_directory(file: &mut File) -> io::Result<usize> {
     let len = file.metadata()?.len();
     if !(22..=MAX_BYTES + 16 * 1024 * 1024).contains(&len) {
-        return Err(invalid("压缩包为空、损坏或大于 272 MiB"));
+        return Err(invalid(tr("压缩包为空、损坏或大于 272 MiB")));
     }
     let mut tail = vec![0; len.min(22 + 65535) as usize];
     file.seek(SeekFrom::End(-(tail.len() as i64)))?;
@@ -23,7 +24,7 @@ fn check_directory(file: &mut File) -> io::Result<usize> {
         .windows(4)
         .rposition(|p| p == b"PK\x05\x06")
         .filter(|&i| i + 22 <= tail.len())
-        .ok_or_else(|| invalid("不是有效的标准 ZIP 文件"))?;
+        .ok_or_else(|| invalid(tr("不是有效的标准 ZIP 文件")))?;
     let end = &tail[pos..];
     let short = |i| u16::from_le_bytes([end[i], end[i + 1]]) as usize;
     let size = u32::from_le_bytes(end[12..16].try_into().unwrap()) as u64;
@@ -37,9 +38,9 @@ fn check_directory(file: &mut File) -> io::Result<usize> {
         || start + size != len - end.len() as u64
         || (pos >= 20 && &tail[pos - 20..pos - 16] == b"PK\x06\x07")
     {
-        return Err(invalid(
+        return Err(invalid(tr(
             "仅支持单卷普通 ZIP，最多 4096 个非重复条目，不支持空包和 ZIP64",
-        ));
+        )));
     }
     file.rewind()?;
     Ok(count)
@@ -64,7 +65,7 @@ impl OutputTree {
     }
     fn add(&mut self, name: &str, directory: bool) -> io::Result<Option<File>> {
         if !ordinary(&self.root)?.is_dir() {
-            return Err(invalid("目标目录已发生变动"));
+            return Err(invalid(tr("目标目录已发生变动")));
         }
         let mut at = self.root.clone();
         let mut parts = name.split('/').peekable();
@@ -77,13 +78,13 @@ impl OutputTree {
             }
             if !self.dirs.contains(&at) {
                 if self.dirs.len() >= MAX_COUNT {
-                    return Err(invalid("解压目录数超过安全限制"));
+                    return Err(invalid(tr("解压目录数超过安全限制")));
                 }
                 fs::create_dir(&at)?;
                 self.paths.push((at.clone(), true));
                 self.dirs.insert(at.clone());
             } else if !ordinary(&at)?.is_dir() {
-                return Err(invalid("目标目录已发生变动"));
+                return Err(invalid(tr("目标目录已发生变动")));
             }
         }
         Ok(None)
@@ -104,7 +105,7 @@ impl Drop for OutputTree {
 
 pub(super) fn extract(source: &Path, target: &Path, job: &Job) -> io::Result<usize> {
     if !is_zip(source) || !ordinary(source)?.is_file() {
-        return Err(invalid("请选择一个 .zip 文件"));
+        return Err(invalid(tr("请选择一个 .zip 文件")));
     }
     let mut file = File::open(source)?;
     let count = check_directory(&mut file)?;
@@ -113,7 +114,7 @@ pub(super) fn extract(source: &Path, target: &Path, job: &Job) -> io::Result<usi
         || archive.has_duplicate_names()
         || archive.has_overlapping_entries()?
     {
-        return Err(invalid("压缩包内有重复或重叠的条目"));
+        return Err(invalid(tr("压缩包内有重复或重叠的条目")));
     }
     let mut budget = Budget::default();
     let mut entries = Vec::with_capacity(count);
@@ -135,9 +136,9 @@ pub(super) fn extract(source: &Path, target: &Path, job: &Job) -> io::Result<usi
             || entry.enclosed_name().is_none()
             || raw.as_bytes() != entry.name_raw()
         {
-            return Err(invalid(
+            return Err(invalid(tr(
                 "包含链接、特殊文件、加密条目或不支持的编码和压缩方式",
-            ));
+            )));
         }
         let name = raw.strip_suffix('/').unwrap_or(&raw);
         budget.reserve(name, entry.size())?;

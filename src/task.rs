@@ -16,7 +16,7 @@ pub(crate) async fn run_blocking<T: Send + 'static>(
 ) -> Result<T, String> {
     tokio::task::spawn_blocking(job)
         .await
-        .map_err(|_| "后台任务未完成，请重试".to_owned())?
+        .map_err(|_| rtools_i18n::tr("后台任务未完成，请重试").to_owned())?
 }
 
 #[cfg(test)]

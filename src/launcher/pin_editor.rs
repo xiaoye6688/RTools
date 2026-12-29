@@ -10,6 +10,7 @@ use iced::{
     widget::{Column, button, column, container, mouse_area, row, text},
 };
 use iced::{Element, Task, Theme, keyboard};
+use rtools_i18n::{tr, trf};
 use rtools_store::{Item, State};
 
 const COLS: usize = 3;
@@ -34,7 +35,7 @@ pub(super) fn size(count: usize) -> (u32, u32) {
 fn pin_windows_only_grow_at_row_boundaries() {
     use super::{ROW_GAP, TILE_HEIGHT, WIDTH, home_height};
 
-    assert!(home_height(0) < home_height(1));
+    assert_eq!(home_height(0), home_height(1));
     assert_eq!(home_height(1), home_height(9));
     assert_eq!(home_height(10) - home_height(9), TILE_HEIGHT + ROW_GAP);
     assert_eq!(home_height(10), home_height(18));
@@ -154,20 +155,20 @@ impl Launcher {
     pub(super) fn pin_editor_view(&self) -> Column<'_, Msg> {
         let count = self.items.len();
         let counter = if count > MAX_PINS {
-            format!("共 {count} 项")
+            trf!("共 {} 项", count)
         } else {
             format!("{count} / {MAX_PINS}")
         };
         let tip = if let Some(notice) = &self.notice {
             text(shorten(notice, 48)).color(ACCENT)
         } else if count > MAX_PINS {
-            text(format!("首页只显示前 {MAX_PINS} 项，原有固定项已保留")).style(secondary)
+            text(trf!("首页只显示前 {} 项，原有固定项已保留", MAX_PINS)).style(secondary)
         } else {
-            text("拖动排序，或按 Shift + 方向键移动").style(secondary)
+            text(tr("拖动排序，或按 Shift + 方向键移动")).style(secondary)
         };
         let title = column![
             row![
-                text("整理固定项").font(BOLD).size(17),
+                text(tr("整理固定项")).font(BOLD).size(17),
                 text(counter).size(12).style(secondary)
             ]
             .align_y(Center)
@@ -177,8 +178,8 @@ impl Launcher {
         .spacing(4);
         let header = row![
             mouse_area(container(title).width(Fill)).on_press(Msg::Drag),
-            pill("取消", Msg::FinishPins(false)),
-            action("完成", Msg::FinishPins(true))
+            pill(tr("取消"), Msg::FinishPins(false)),
+            action(tr("完成"), Msg::FinishPins(true))
         ]
         .align_y(Center)
         .spacing(10);
@@ -196,7 +197,7 @@ impl Launcher {
         }
         let body: Element<Msg> = if self.items.is_empty() {
             container(
-                text("暂无固定项，点击取消可恢复原来的列表")
+                text(tr("暂无固定项，点击取消可恢复原来的列表"))
                     .style(secondary)
                     .size(14),
             )
@@ -236,7 +237,7 @@ impl Launcher {
             };
             format!("{modifier}  {}", index + 1)
         } else {
-            format!("第 {} 项", index + 1)
+            trf!("第 {} 项", index + 1)
         };
         let label = column![
             text(shorten(&item.name, 11))
@@ -313,8 +314,8 @@ impl Launcher {
         }
         if self.pin_drag.is_some() {
             let tip = match self.pin_hover {
-                Some(to) if to != self.selected => format!("松开移到第 {} 位", to + 1),
-                _ => "拖到目标位置松开，移出卡片可取消".into(),
+                Some(to) if to != self.selected => trf!("松开移到第 {} 位", to + 1),
+                _ => tr("拖到目标位置松开，移出卡片可取消").into(),
             };
             return bar.push(text(tip).size(13).style(secondary)).into();
         }
@@ -337,7 +338,7 @@ impl Launcher {
             };
             if count <= MAX_PINS {
                 bar = bar.push(
-                    text(format!("第 {} 项", self.selected + 1))
+                    text(trf!("第 {} 项", self.selected + 1))
                         .size(12)
                         .style(secondary),
                 );
@@ -353,11 +354,16 @@ impl Launcher {
                     .height(19)
                     .clip(true),
                 )
-                .push(move_button("back", "前移", -1, self.selected > 0))
-                .push(move_button("forward", "后移", 1, self.selected + 1 < count))
+                .push(move_button("back", tr("前移"), -1, self.selected > 0))
+                .push(move_button(
+                    "forward",
+                    tr("后移"),
+                    1,
+                    self.selected + 1 < count,
+                ))
                 .push(
                     button(
-                        row![glyph("unpin", 16), text("取消固定").size(13)]
+                        row![glyph("unpin", 16), text(tr("取消固定")).size(13)]
                             .spacing(6)
                             .align_y(Center),
                     )

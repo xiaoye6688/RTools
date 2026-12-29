@@ -1,20 +1,35 @@
+use rtools_i18n::tr;
+
 type Symbol = (&'static str, &'static str);
 type Group = (&'static str, &'static [&'static str]);
 
 // One record is a full Unicode sequence, followed by its label and search aliases.
 // Keep variation selectors and joined characters intact when copying.
 pub(super) fn find_symbols(group: usize, query: &str) -> Vec<Symbol> {
+    matching_symbols(group, query, tr)
+}
+
+fn matching_symbols(
+    group: usize,
+    query: &str,
+    translate: fn(&'static str) -> &'static str,
+) -> Vec<Symbol> {
     let query = query.trim().to_lowercase();
     let mut found = vec![];
     for (i, &(name, entries)) in GROUPS.iter().enumerate() {
         if group != 0 && group != i + 1 {
             continue;
         }
+        let group_matches =
+            name.contains(&query) || translate(name).to_lowercase().contains(&query);
         for entry in entries {
-            if (entry.contains(&query) || name.contains(&query))
-                && let Some((symbol, labels)) = entry.split_once(' ')
-            {
-                found.push((symbol, labels.split(' ').next().unwrap_or(labels)));
+            let Some((symbol, labels)) = entry.split_once(' ') else {
+                continue;
+            };
+            let label = translate(labels.split(' ').next().unwrap_or(labels));
+            // 保留原有中英文别名与完整表情序列，同时接受当前语言的名称和分类。
+            if group_matches || entry.contains(&query) || label.to_lowercase().contains(&query) {
+                found.push((symbol, label));
             }
         }
     }
@@ -303,3 +318,19 @@ pub(super) const GROUPS: &[Group] = &[
         ],
     ),
 ];
+
+#[test]
+fn localized_emoji_search_keeps_original_aliases_and_sequences() {
+    let search = |query| {
+        matching_symbols(0, query, |s| match s {
+            "咖啡" => "Café",
+            "美食" => "Cuisine",
+            other => other,
+        })
+    };
+    for query in ["CAFÉ", "咖啡", "COFFEE", "☕"] {
+        assert_eq!(search(query), vec![("☕", "Café")]);
+    }
+    assert!(search("CUISINE").contains(&("☕", "Café")));
+    assert!(search("美食").contains(&("☕", "Café")));
+}

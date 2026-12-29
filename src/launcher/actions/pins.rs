@@ -1,13 +1,14 @@
-use crate::launcher::library::MAX_PINS;
+use crate::launcher::library::{MAX_PINS, Match};
 use crate::launcher::{Launcher, Msg, Page};
 use iced::Task;
+use rtools_i18n::trf;
 use rtools_store::Item;
 
 impl Launcher {
     pub(super) fn toggle_pin(&mut self, item: Item) -> Task<Msg> {
         self.pin_drag = None;
         self.pin_hover = None;
-        if !item.target.starts_with("copy:") {
+        if !item.target.starts_with("copy:") && Match::parse(&item.target).is_none() {
             let editing = self.pin_editor.is_some();
             let state = self
                 .pin_editor
@@ -15,7 +16,7 @@ impl Launcher {
                 .map_or(&mut self.state, |edit| &mut edit.draft);
             // 所有入口共用限制。旧配置可以超过上限，始终允许整理和移除。
             if state.pins.len() >= MAX_PINS && !state.is_pinned(&item.target) {
-                self.notice = Some(format!("最多固定 {MAX_PINS} 项，请先取消一个固定项"));
+                self.notice = Some(trf!("最多固定 {} 项，请先取消一个固定项", MAX_PINS));
                 return Task::none();
             }
             self.notice = None;

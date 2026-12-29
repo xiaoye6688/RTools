@@ -1,17 +1,16 @@
 //! 本地插件目录、启停标记和运行前的状态验证。
 
-use super::Output;
+use rtools_i18n::{tr, trf};
 use rtools_market::{
     Runtime,
     managed::{self, Receipt},
 };
-use rtools_plugins::View;
+use rtools_plugins::extension::Extension;
 use rtools_store::{Item, data_dir};
 use std::{
     fs,
     io::ErrorKind,
     path::{Path, PathBuf},
-    sync::Arc,
 };
 
 pub(super) const DISABLED: &str = "disabled";
@@ -44,27 +43,27 @@ impl State {
 fn plain_dir(path: &Path) -> Result<bool, String> {
     let meta = match fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
-        Err(e) => return Err(format!("无法检查插件状态 · {e}")),
+        Err(e) => return Err(trf!("无法检查插件状态 · {}", e)),
         Ok(meta) => meta,
     };
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         if meta.file_attributes() & 0x400 != 0 {
-            return Err("不能通过重解析点管理插件".into());
+            return Err(tr("不能通过重解析点管理插件").into());
         }
     }
     if !meta.is_dir() || meta.is_symlink() {
-        return Err("插件管理目录无效".into());
+        return Err(tr("插件管理目录无效").into());
     }
     Ok(true)
 }
 
 fn check_dir(dir: &Path) -> Result<(), String> {
-    if plain_dir(dir.parent().ok_or("插件路径无效")?)? && plain_dir(dir)? {
+    if plain_dir(dir.parent().ok_or_else(|| tr("插件路径无效"))?)? && plain_dir(dir)? {
         Ok(())
     } else {
-        Err("插件目录已变化，请刷新".into())
+        Err(tr("插件目录已变化，请刷新").into())
     }
 }
 
@@ -73,7 +72,7 @@ fn status(dir: &Path, runtime: Runtime, id: &str) -> Result<(State, Option<Recei
     let receipt = managed::receipt(dir)?;
     match &receipt {
         Some(r) if r.id == id && r.runtime == runtime => (),
-        Some(_) => return Err("插件安装来源冲突".into()),
+        Some(_) => return Err(tr("插件安装来源冲突").into()),
         None => return Ok((State::Manual, None)),
     }
     let state = if plain_dir(&dir.join(managed::MARKER).join(DISABLED))? {
@@ -94,6 +93,7 @@ pub struct Plugin {
     pub(super) receipt: Option<Receipt>,
     pub(super) utools: bool,
     pub(super) commands: Vec<String>,
+    pub(super) extension: Extension,
 }
 
 impl Plugin {
@@ -115,18 +115,24 @@ impl Plugin {
             receipt,
             utools: false,
             commands: Vec::new(),
+            extension: Extension::default(),
         }
     }
 
     fn unchanged(&self) -> Result<bool, String> {
-        let id = self.item.target.split_once(':').ok_or("插件 ID 无效")?.1;
+        let id = self
+            .item
+            .target
+            .split_once(':')
+            .ok_or_else(|| tr("插件 ID 无效"))?
+            .1;
         let (state, receipt) = status(&self.dir, self.runtime, id)?;
         Ok(self.state == state && self.receipt == receipt)
     }
 
     pub(super) fn toggle(&self) -> Result<(), String> {
         if !self.state.manageable() || !self.unchanged()? {
-            return Err("插件状态已变化，请刷新".into());
+            return Err(tr("插件状态已变化，请刷新").into());
         }
         let flag = self.dir.join(managed::MARKER).join(DISABLED);
         if self.state == State::Disabled {
@@ -134,24 +140,28 @@ impl Plugin {
         } else {
             fs::create_dir(flag)
         }
-        .map_err(|e| format!("无法更改插件状态 · {e}"))
+        .map_err(|e| trf!("无法更改插件状态 · {}", e))
     }
 
-    pub(super) fn execute(&self, input: &str, action: Option<&str>) -> Result<Arc<Output>, String> {
+    pub(super) fn verify(&self) -> Result<(), String> {
         if !self.state.available()
             || !self.unchanged()?
             || (self.receipt.is_some() && managed::inspect(&self.dir)? != self.receipt)
         {
-            return Err("插件已停用或状态已变化，请刷新".into());
+            return Err(tr("插件已停用或状态已变化，请刷新").into());
         }
-        let view = match self.runtime {
-            Runtime::Js => rtools_plugins::render(&self.dir, input, action)?,
-            Runtime::Wasm => View {
-                copy: Some(rtools_wasm::run(&self.dir, input)?),
-                ..View::default()
-            },
-        };
-        Output::new(view)
+        if self.runtime == Runtime::Js {
+            let (_, id) = self
+                .item
+                .target
+                .split_once(':')
+                .ok_or_else(|| tr("插件 ID 无效"))?;
+            self.extension.verify(&self.dir, id)?;
+            if self.state != State::Manual && self.extension.local_only() {
+                return Err(tr("扩展权限仅限手动安装的本地插件").into());
+            }
+        }
+        Ok(())
     }
 }
 
@@ -176,15 +186,35 @@ pub(super) fn discover_in(js_root: &Path, wasm_root: &Path) -> Vec<Plugin> {
                 Err(e) if e.kind()==ErrorKind::NotFound
             )
         })
-        .map(|p| Plugin {
-            utools: !p.commands.is_empty(),
-            commands: p.commands,
-            ..Plugin::new(Runtime::Js, p.dir, p.id, p.name, p.description)
+        .map(|p| {
+            let mut plugin = Plugin::new(Runtime::Js, p.dir, p.id, p.name, p.description);
+            plugin.utools = !p.commands.is_empty();
+            plugin.commands = if plugin.utools {
+                p.commands
+            } else {
+                p.extension.commands.clone()
+            };
+            plugin.extension = p.extension;
+            if plugin.state != State::Manual && plugin.extension.local_only() {
+                plugin.state = State::Invalid;
+            }
+            plugin
         });
-    let wasm = rtools_wasm::discover(wasm_root)
+    let wasm = rtools_wasm::discover_installed(js_root, wasm_root)
         .into_iter()
         .map(|p| Plugin::new(Runtime::Wasm, p.dir, p.id, p.name, p.description));
     let mut plugins: Vec<_> = js.chain(wasm).collect();
+    // 固定项只保存类型和 ID。同一入口的多个副本可能拥有不同的本机权限。
+    let mut counts = std::collections::HashMap::new();
+    for p in &plugins {
+        *counts.entry(p.item.target.clone()).or_insert(0) += 1;
+    }
+    for p in &mut plugins {
+        if counts[&p.item.target] > 1 {
+            p.state = State::Invalid;
+            p.description = tr("插件 ID 冲突，请移除重复副本或更改本地插件 ID 后刷新。").into();
+        }
+    }
     plugins.sort_by(|a, b| {
         a.item
             .name

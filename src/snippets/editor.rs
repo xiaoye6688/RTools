@@ -1,6 +1,7 @@
 //! 编辑、另存与筛选共用同一份草稿。只有文件写入成功后才切换条目。
 use super::{Msg, Panel, Snippet, to_top};
 use iced::{Task, widget::text_editor};
+use rtools_i18n::trf;
 
 impl Panel {
     pub(super) fn select(&mut self, index: Option<usize>) {
@@ -46,7 +47,7 @@ impl Panel {
             && original.title == draft.title
             && !draft.title.is_empty()
         {
-            draft.title.push_str("（副本）");
+            draft.title = trf!("{}（副本）", draft.title);
         }
         let index = match self.index.filter(|_| !as_copy) {
             Some(i) => {

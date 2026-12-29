@@ -6,6 +6,7 @@ use super::{
 };
 use crate::task::blocking;
 use iced::Task;
+use rtools_i18n::{tr, trf};
 use rtools_market::{
     UpdateMode,
     managed::{self, Receipt},
@@ -30,9 +31,9 @@ fn update_count(items: &[Listing], local: &[Plugin]) -> usize {
 fn check_versions(items: Vec<Listing>, local: Vec<Plugin>) -> Report {
     let count = update_count(&items, &local);
     let message = if count == 0 {
-        "当前在线目录中没有可用更新。".into()
+        tr("当前在线目录中没有可用更新。").into()
     } else {
-        format!("有 {count} 个插件可更新，请查看更新日志和权限。")
+        trf!("有 {} 个插件可更新，请查看更新日志和权限。", count)
     };
     Report {
         items,
@@ -51,13 +52,13 @@ impl Panel {
             .iter()
             .any(|p| p.receipt.is_some() && dir.as_ref().is_none_or(|d| d == &p.dir))
         {
-            self.report = Some("没有通过 RTools 市场安装的插件。".into());
+            self.report = Some(tr("没有通过 RTools 市场安装的插件。").into());
             return Task::none();
         }
         self.pending_details = dir;
         self.message = None;
         self.checking = true;
-        self.report = Some("正在检查 RTools 插件更新…".into());
+        self.report = Some(tr("正在检查 RTools 插件更新…").into());
         let local = self.local.clone();
         blocking(
             move || Ok(check_versions(rtools_market::check_updates()?, local)),
@@ -72,7 +73,7 @@ impl Panel {
         let report = match result {
             Ok(report) => report,
             Err(error) => {
-                self.report = Some(format!("检查更新失败 · {error}"));
+                self.report = Some(trf!("检查更新失败 · {}", error));
                 return;
             }
         };
@@ -99,7 +100,7 @@ impl Panel {
                 self.filter.clear();
                 self.page = Page::Details(index);
             } else {
-                self.report = Some(format!("{} 在当前目录中没有可用更新。", plugin.item.name));
+                self.report = Some(trf!("{} 在当前目录中没有可用更新。", plugin.item.name));
             }
         }
     }
@@ -115,7 +116,7 @@ impl Upgrade {
     fn install(&self) -> Result<(), String> {
         // 在取包之前先排除已修改的目录。真正切换时安装器会再次验证。
         if managed::inspect(&self.dir)?.as_ref() != Some(&self.previous) {
-            return Err("本地安装已变化，请刷新".into());
+            return Err(tr("本地安装已变化，请刷新").into());
         }
         rtools_market::update(
             &self.item,
@@ -136,9 +137,10 @@ fn run_batch(jobs: &[Upgrade], mut install: impl FnMut(&Upgrade) -> Result<(), S
             first.get_or_insert_with(|| format!("{} · {error}", job.item.name));
         }
     }
-    let mut status = format!("已自动更新 {} 个插件。", jobs.len() - failures);
+    let mut status = trf!("已自动更新 {} 个插件。", jobs.len() - failures);
     if let Some(reason) = first {
-        status.push_str(&format!("另有 {failures} 个未更新，{reason}"));
+        status.push(' ');
+        status.push_str(&trf!("另有 {} 个未更新，{}", failures, reason));
     }
     status
 }
@@ -151,9 +153,9 @@ impl Panel {
         self.auto_update = enabled;
         self.report = Some(
             if enabled {
-                "已开启，将在启动时及运行期间每 6 小时检查一次。"
+                tr("已开启，将在启动时及运行期间每 6 小时检查一次。")
             } else {
-                "已关闭自动更新。"
+                tr("已关闭自动更新。")
             }
             .into(),
         );
@@ -173,7 +175,7 @@ impl Panel {
             return Task::none();
         }
         self.checking = true;
-        self.report = Some("正在检查 RTools 插件更新…".into());
+        self.report = Some(tr("正在检查 RTools 插件更新…").into());
         blocking(rtools_market::check_updates, Msg::Available)
     }
 
@@ -215,14 +217,15 @@ impl Panel {
         }
         // 目录查询期间仍可打开插件。收到目录后跳过正在使用的插件，仅锁定本批目标。
         self.updating = jobs.iter().map(|job| job.dir.clone()).collect();
-        self.report = Some(format!("正在更新 {} 个插件…", jobs.len()));
+        self.report = Some(trf!("正在更新 {} 个插件…", jobs.len()));
         blocking(
             move || {
                 let mut message = run_batch(&jobs, Upgrade::install);
                 let local = discover();
                 let pending = update_count(&items, &local);
                 if pending > 0 {
-                    message.push_str(&format!(" 仍有 {pending} 个版本可手动查看。"));
+                    message.push(' ');
+                    message.push_str(&trf!("仍有 {} 个版本可手动查看。", pending));
                 }
                 Ok(Report {
                     items,

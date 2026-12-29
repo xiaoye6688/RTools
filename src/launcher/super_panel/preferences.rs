@@ -3,6 +3,7 @@ use super::{
     Arc, AtomicBool, Event, Language, Launcher, MAX_TOOLS, Msg, Ordering, Panel, Service, Task,
     Translator, blocking, desktop, translation, trigger,
 };
+use rtools_i18n::{tr, trf};
 use rtools_utilities::credentials;
 pub(super) mod models;
 use models::Picker;
@@ -139,7 +140,7 @@ impl Draft {
     fn checked_key(&self) -> Result<String, String> {
         let key = self.secret.trim();
         if key.len() > 2560 || !key.bytes().all(|v| v.is_ascii_graphic()) {
-            return Err("请填写有效的 API 密钥，不能含空格或控制字符".into());
+            return Err(tr("请填写有效的 API 密钥，不能含空格或控制字符").into());
         }
         Ok(key.to_owned())
     }
@@ -154,7 +155,7 @@ impl Draft {
             c.accounts.push(id);
         }
         if self.service().web(&c) && c.automatic {
-            return Err("Google 面板内翻译需要 Cloud API 密钥，免密钥可选 MyMemory".into());
+            return Err(tr("Google 面板内翻译需要 Cloud API 密钥，免密钥可选 MyMemory").into());
         }
         Ok((c, key))
     }
@@ -174,7 +175,9 @@ impl Draft {
         self.report = None;
         if test {
             if self.service().web(&config) {
-                self.report = Some(Err("请填写 Google Cloud 密钥后测试，或选择 MyMemory".into()));
+                self.report = Some(Err(
+                    tr("请填写 Google Cloud 密钥后测试，或选择 MyMemory").into()
+                ));
                 return Task::none();
             }
             self.testing = true;
@@ -240,9 +243,9 @@ impl Launcher {
                         let current = &mut self.state.settings.super_panel.translator;
                         let report = if self.dirty {
                             current.automatic = false;
-                            Err("配置写入失败，已暂停自动翻译。请检查数据目录后重试。".into())
+                            Err(tr("配置写入失败，已暂停自动翻译。请检查数据目录后重试。").into())
                         } else {
-                            Ok("翻译设置已保存".into())
+                            Ok(tr("翻译设置已保存").into())
                         };
                         let items = std::mem::take(&mut self.panel.draft.models.items);
                         self.panel.reset_draft(current);
@@ -255,7 +258,7 @@ impl Launcher {
             Change::Tested(seq, result) if seq == draft.seq && draft.testing => {
                 draft.testing = false;
                 draft.report = Some(
-                    result.map(|s| format!("连接成功 · {}", super::super::views::shorten(&s, 60))),
+                    result.map(|s| trf!("连接成功 · {}", super::super::views::shorten(&s, 60))),
                 );
             }
             Change::Saved(_) | Change::Tested(_, _) => (),
@@ -279,7 +282,7 @@ impl Launcher {
                 } else if tools.len() < MAX_TOOLS {
                     tools.push(id.into());
                 } else {
-                    self.notice = Some("最多显示五个常用工具，请先取消一个".into());
+                    self.notice = Some(tr("最多显示五个常用工具，请先取消一个").into());
                     return Task::none();
                 }
                 self.notice = None;

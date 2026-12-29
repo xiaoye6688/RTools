@@ -114,12 +114,42 @@ fn with_translation(input: &str, target: &str, output: &str) -> Panel {
 }
 
 #[test]
+fn menu_separates_localized_copy_actions_from_user_content() {
+    let config = Translator::default();
+    let mut panel = Panel::new(&config);
+    let copy_action = |panel: &Panel| {
+        panel
+            .choices(&config, vec![])
+            .into_iter()
+            .find(|choice| matches!(choice.event, Event::Copy(false)))
+            .unwrap()
+            .label
+    };
+    // 输入可能刚好等于语言包里的键，复制时仍必须逐字保留。
+    panel.replace(
+        Ok(Selection::Text("复制原文".into())),
+        Language::from_code("de"),
+    );
+    assert_eq!(copy_action(&panel), rtools_i18n::tr("复制文字"));
+    assert_eq!(panel.session.copy_value(false), "复制原文");
+    panel.session.translating = true;
+    panel.finish(panel.revision, Ok("编辑".into()));
+    assert_eq!(copy_action(&panel), rtools_i18n::tr("复制原文"));
+    panel.use_translation();
+    assert_eq!(copy_action(&panel), rtools_i18n::tr("复制译文"));
+    assert_eq!(panel.session.copy_value(false), "编辑");
+    assert_eq!(panel.session.copy_value(true), "复制原文");
+}
+
+#[test]
 fn reuse_is_local_uses_the_original_language_and_can_be_undone() {
     let original = "  你好 🌿\n第二行\n";
     let translation = "  Hello 🌿\r\nLine two\n";
     let mut panel = with_translation(original, "en", translation);
     panel.session.preview = false;
-    let before = panel.size(true);
+    let height =
+        |panel: &Panel| panel.body_height(panel.choices(&Translator::default(), vec![]).len());
+    let before = height(&panel);
     let revision = panel.revision;
     assert_eq!(panel.session.copy_label(false), "复制原文");
     assert_eq!(panel.session.copy_value(false), original);
@@ -133,7 +163,7 @@ fn reuse_is_local_uses_the_original_language_and_can_be_undone() {
     assert_eq!(panel.session.copy_value(false), translation);
     assert_eq!(panel.session.copy_label(true), "复制原文");
     assert_eq!(panel.session.copy_value(true), original);
-    assert_eq!(panel.size(true), before);
+    assert_eq!(height(&panel), before);
     assert!(panel.session.output.is_none() && !panel.session.translating);
     assert_ne!(panel.revision, revision);
     panel.finish(revision, Ok("obsolete".into()));

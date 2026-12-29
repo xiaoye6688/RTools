@@ -1,6 +1,8 @@
-//! 鼠标旁的短操作区，选中文字与文件使用不同操作，译文和错误可独立收起。
+//! 鼠标旁的选区菜单。保留选择摘要和常用入口，只展示能处理当前内容的操作。
+mod content;
+
 use super::{
-    Event, INPUT, Language, Launcher, MAX_TOOLS, Msg, Section, Service, dispatch, tool_item,
+    Event, Item, Language, Launcher, MAX_TOOLS, Msg, Panel, Section, Task, menu::Choice, tool_item,
 };
 use crate::{
     launcher::views::shorten,
@@ -8,19 +10,25 @@ use crate::{
 };
 use iced::{
     Center, Element, Fill, Theme,
-    keyboard::{Key, key::Named},
     widget::{
-        Column, Space, button, column, container, mouse_area, pick_list, row, text, text_editor,
+        Column, Space, button, column, container, mouse_area, operation, pick_list, row,
+        scrollable::AbsoluteOffset, text, text_editor,
     },
 };
+use rtools_i18n::trf;
 
-#[derive(Clone, PartialEq)]
-struct PluginName(super::Item);
+const HEADER: u32 = 40;
+const PREVIEW: u32 = 58;
+const RESULT: u32 = 99;
+const ACTION: u32 = 35;
+const STRIP: u32 = 72;
+const NOTICE: u32 = 39;
+const MENU: &str = "super-panel-actions";
+const VISIBLE_ROWS: usize = 8;
 
-impl std::fmt::Display for PluginName {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&shorten(&self.0.name, 8))
-    }
+// 译文、服务名与目标语言选择框并排显示，较长的语言名需为操作按钮留出空间。
+fn wide_panel() -> bool {
+    !matches!(rtools_i18n::language(), "zh-CN" | "zh-TW" | "ko")
 }
 
 fn icon(name: &str, msg: Msg) -> Element<'static, Msg> {
@@ -42,338 +50,213 @@ fn option(name: &'static str, symbol: &str, event: Event) -> Element<'static, Ms
     .into()
 }
 
+impl Panel {
+    pub(super) fn body_height(&self, actions: usize) -> u32 {
+        let s = &self.session;
+        let actions = actions.min(VISIBLE_ROWS) as u32;
+        let result = u32::from(s.secondary_text().is_some() || s.translating);
+        let notice = u32::from(s.notice.is_some());
+        // 预览、菜单和页脚之间留白与窗口外边线一起计入。
+        HEADER + PREVIEW + 14 + actions * ACTION + result * RESULT + notice * NOTICE
+    }
+
+    pub(super) fn scroll_to_action(&self, count: usize) -> Task<Msg> {
+        let Some(row) = self.session.highlighted.filter(|_| count > VISIBLE_ROWS) else {
+            return Task::none();
+        };
+        let top = row
+            .saturating_sub(VISIBLE_ROWS / 2)
+            .min(count - VISIBLE_ROWS);
+        operation::scroll_to(
+            MENU,
+            AbsoluteOffset {
+                x: 0.,
+                y: (top as u32 * ACTION) as f32,
+            },
+        )
+    }
+}
+
 impl Launcher {
+    pub(in crate::launcher) fn panel_size(&self) -> (u32, u32) {
+        let config = &self.state.settings.super_panel;
+        let strips =
+            u32::from(!config.tools.is_empty()) + u32::from(self.panel_pins().next().is_some());
+        let actions = self.panel_choices().len();
+        let send_text = !self.panel_text_plugins(&self.panel.input()).is_empty();
+        (
+            if wide_panel() { 494 } else { 394 },
+            self.panel.body_height(actions) + strips * STRIP + u32::from(send_text) * ACTION,
+        )
+    }
+
     pub(in crate::launcher) fn panel_view(&self) -> Column<'_, Msg> {
         let config = &self.state.settings.super_panel;
         let s = &self.panel.session;
+        let input = s.input.text();
+        let mut body = column![self.panel_header(&input), self.selection_preview(&input)];
+        if s.secondary_text().is_some() || s.translating {
+            body = body.push(self.panel_result(&input));
+        }
+        if let Some(note) = &s.notice {
+            body = body.push(
+                container(text(shorten(note, 84)).size(12).style(secondary))
+                    .padding([3, 15])
+                    .height(NOTICE)
+                    .center_y(NOTICE)
+                    .clip(true),
+            );
+        }
+        let mut menu = Column::new().width(Fill);
+        let mut language_picker = true;
+        let choices = self.panel_choices();
+        let overflow = choices.len() > VISIBLE_ROWS;
+        for (i, choice) in choices.into_iter().enumerate() {
+            let picker =
+                language_picker && matches!(choice.event, Event::Translate | Event::QuickTranslate);
+            language_picker &= !picker;
+            menu = menu.push(self.panel_action_row(i, choice, picker));
+        }
+        let plugins = self.panel_text_plugins(&input);
+        if !plugins.is_empty() {
+            menu = menu.push(self.panel_plugins(&input, plugins));
+        }
+        let menu = if overflow {
+            container(scroll::named(MENU, menu)).height(VISIBLE_ROWS as u32 * ACTION)
+        } else {
+            container(menu)
+        };
+        body = body.push(container(menu).padding([6, 8]).width(Fill));
+        let mut pins = self.panel_pins().peekable();
+        if pins.peek().is_some() {
+            body = body.push(self.panel_shortcuts(
+                pins.map(|i| (self.library.saved_item(i), Msg::Launch(i.clone()))),
+            ));
+        }
+        if !config.tools.is_empty() {
+            let tools = config
+                .tools
+                .iter()
+                .filter_map(|id| rtools_builtin::get(id))
+                .filter(|tool| tool.id != "super-panel")
+                .take(MAX_TOOLS)
+                .map(|t| (tool_item(t.id), Msg::Super(Event::Tool(t.id))));
+            body = body.push(self.panel_shortcuts(tools));
+        }
+        column![scroll::list(body)]
+    }
+
+    fn panel_header(&self, input: &str) -> Element<'_, Msg> {
+        let s = &self.panel.session;
+        let context = if !s.files.is_empty() {
+            trf!("已选 {} 项", s.files.len())
+        } else if s.preview {
+            trf!("已选 {} 字", input.chars().count())
+        } else {
+            String::new()
+        };
+        let panel = tool_item("super-panel");
         let title = mouse_area(
             row![
-                self.icon(&tool_item("super-panel"), 23),
-                text("超级面板").size(15).font(BOLD),
+                self.icon(&panel, 20),
+                text(panel.name).size(14).font(BOLD),
+                text(context).size(12).style(secondary),
                 Space::new().width(Fill)
             ]
             .align_y(Center)
             .spacing(8),
         )
         .on_press(Msg::Drag);
-        let head = row![
-            title,
-            icon("settings", Msg::Section(Section::Super)),
-            icon("close", Msg::Hide)
-        ]
-        .align_y(Center)
-        .spacing(3)
-        .padding([6, 12]);
-        let mut front = if s.files.is_empty() {
-            self.panel_translation()
-        } else {
-            self.panel_files()
-        };
-        if let Some(note) = &s.notice {
-            front = front.push(
-                container(text(shorten(note, 100)).size(12).style(secondary))
-                    .width(Fill)
-                    .height(34),
-            );
-        }
-        let mut content = column![
-            head,
-            line(),
-            container(front).width(Fill).height(Fill).padding([10, 14])
-        ];
-        if !config.tools.is_empty() {
-            let mut strip = row![].spacing(6);
-            for tool in config
-                .tools
-                .iter()
-                .filter_map(|id| rtools_builtin::get(id))
-                .filter(|tool| tool.id != "super-panel")
-                .take(MAX_TOOLS)
-            {
-                let item = tool_item(tool.id);
-                strip = strip.push(
-                    button(
-                        column![
-                            self.icon(&item, 26),
-                            text(tool.name).size(12).align_x(Center).width(Fill)
-                        ]
-                        .spacing(5)
-                        .align_x(Center),
-                    )
-                    .style(style::selectable(false))
-                    .padding([7, 1])
-                    .width(Fill)
-                    .on_press(Msg::Super(Event::Tool(tool.id))),
-                );
-            }
-            content = content
-                .push(line())
-                .push(container(strip).width(Fill).padding([6, 12]));
-        }
-        content
-    }
-
-    fn panel_source<'a>(&'a self, input: &str) -> Element<'a, Msg> {
-        let s = &self.panel.session;
-        // 选区以只读原文呈现，允许滚动查看多行，点击编辑再把焦点交给输入框。
-        if s.preview {
-            let source = scroll::list(
-                text(input.to_owned())
-                    .size(15)
-                    .wrapping(text::Wrapping::WordOrGlyph)
-                    .width(Fill),
-            );
-            return container(row![source, option("编辑", "edit", Event::EditSource)].spacing(8))
-                .style(style::card)
-                .height(78)
-                .width(Fill)
-                .padding([9, 10])
-                .into();
-        }
-        text_editor(&s.input)
-            .placeholder("输入或粘贴文字，也可以拖入文件")
-            .id(INPUT)
-            .height(78)
-            .size(15)
-            .padding(10)
-            .style(editor_style)
-            .on_action(|action| Msg::Super(Event::Edit(action)))
-            .key_binding(|k| {
-                if k.modifiers.command() && matches!(k.key, Key::Named(Named::Enter)) {
-                    None
-                } else {
-                    text_editor::Binding::from_key_press(k)
-                }
-            })
-            .into()
-    }
-
-    fn panel_translation(&self) -> Column<'_, Msg> {
-        let s = &self.panel.session;
-        let input = s.input.text();
-        let config = &self.state.settings.super_panel.translator;
-        let service = Service::from(config);
-        let web = service.web(config);
-        let target = pick_list(Language::ALL, Some(s.language), |l| {
-            Msg::Super(Event::Language(l))
-        })
-        .text_size(12)
-        .padding(6)
-        .width(109)
-        .style(super::settings::picker);
-        let caption = if s.translating {
-            "翻译中…"
-        } else if web {
-            "网页翻译 ↗"
-        } else if s.language == Language::Smart && !input.trim().is_empty() {
-            match s.language.target(&input) {
-                "en" => "译为英语",
-                "zh-CN" => "译为中文",
-                _ => "翻译",
-            }
-        } else {
-            "翻译"
-        };
-        let submit = button(
-            text(caption)
-                .font(BOLD)
-                .size(13)
-                .align_x(Center)
-                .width(Fill),
-        )
-        .width(100)
-        .padding([7, 6])
-        .style(style::primary)
-        .on_press_maybe(
-            (!input.trim().is_empty() && !s.translating).then_some(Msg::Super(Event::Translate)),
-        );
-        let controls = row![
-            button(
-                row![glyph("translate", 16), text(service.to_string()).size(13)]
-                    .spacing(7)
-                    .align_y(Center)
-            )
-            .style(style::soft)
-            .on_press(Msg::Section(Section::Super))
-            .padding([5, 2]),
-            Space::new().width(Fill),
-            target,
-            submit
-        ]
-        .align_y(Center)
-        .spacing(10);
-        let editor = self.panel_source(&input);
-        let mut body = column![editor, controls].spacing(8);
-        if s.secondary_text().is_some() || s.translating {
-            body = body.push(self.panel_result(&input));
-        }
-        body.push(self.text_actions(&input, web))
-    }
-
-    fn panel_result(&self, input: &str) -> Element<'_, Msg> {
-        let s = &self.panel.session;
-        let original = s.previous.is_some();
-        let title = if original {
-            "上次原文".to_owned()
-        } else {
-            let name = Language::from_code(s.language.target(input));
-            format!("译文  ·  {name}")
-        };
-        let mut header = row![
-            text(title).size(12).style(secondary),
-            Space::new().width(Fill)
-        ]
-        .align_y(Center);
-        if s.secondary_text().is_some() {
-            let reuse = if original {
-                option("恢复原文", "back", Event::RestoreOriginal)
-            } else {
-                option("用作原文", "sort", Event::UseTranslation)
-            };
-            header = header
-                .push(reuse)
-                .push(option(s.copy_label(true), "copy", Event::Copy(true)));
-        }
-        let output = s.secondary_text().unwrap_or("等待翻译服务返回…");
         container(
-            column![
-                header,
-                scroll::list(
-                    text(output)
-                        .size(15)
-                        .wrapping(text::Wrapping::WordOrGlyph)
-                        .width(Fill)
-                )
+            row![
+                title,
+                icon("settings", Msg::Section(Section::Super)),
+                icon("close", Msg::Hide)
             ]
-            .spacing(4),
+            .align_y(Center)
+            .spacing(3),
         )
-        .height(108)
-        .padding([7, 11])
-        .style(style::card)
+        .center_y(HEADER)
+        .padding([0, 12])
+        .width(Fill)
         .into()
     }
 
-    fn text_actions(&self, input: &str, web: bool) -> Element<'_, Msg> {
-        let mut actions = row![].spacing(1).align_y(Center);
-        if input.trim().is_empty() {
-            actions = actions
-                .push(option("粘贴", "copy", Event::Paste))
-                .push(Space::new().width(Fill))
-                .push(
-                    text(if web {
-                        "将在浏览器中打开 Google 翻译"
-                    } else if cfg!(target_os = "macos") {
-                        "⌘ Enter 翻译"
-                    } else {
-                        "Ctrl Enter 翻译"
-                    })
-                    .size(12)
-                    .style(secondary),
-                );
-        } else {
-            let id = dispatch::suggested(input);
-            let link =
-                dispatch::web_action(input.trim()).is_some_and(|i| i.name.starts_with("http"));
-            actions = actions
-                .push(option(
-                    self.panel.session.copy_label(false),
-                    "copy",
-                    Event::Copy(false),
-                ))
-                .push(option(
-                    if link {
-                        "打开网址"
-                    } else {
-                        "Google 搜索"
-                    },
-                    if link { "open" } else { "search" },
-                    Event::Web,
-                ))
-                .push(option(
-                    rtools_builtin::get(id).map_or("工具", |t| t.name),
-                    "grid",
-                    Event::Tool(id),
-                ));
-            let plugins = self.plugin.entries();
-            if let Some(item) = plugins
-                .iter()
-                .find(|i| self.library.matches_command(&i.target, input))
-                .or_else(|| (plugins.len() == 1).then(|| &plugins[0]))
-            {
-                let label = shorten(&item.name, 10);
-                actions = actions.push(
-                    button(text(label).size(12))
-                        .padding([6, 5])
-                        .style(style::soft)
-                        .on_press(Msg::Super(Event::Plugin(item.clone()))),
-                );
-            } else if !plugins.is_empty() {
-                actions = actions.push(
-                    pick_list(
-                        plugins.into_iter().map(PluginName).collect::<Vec<_>>(),
-                        None::<PluginName>,
-                        |p| Msg::Super(Event::Plugin(p.0)),
-                    )
-                    .style(super::settings::picker)
-                    .placeholder("发送到插件")
-                    .padding(5)
-                    .width(116)
-                    .text_size(12),
-                );
-            }
-            actions = actions
-                .push(Space::new().width(Fill))
-                .push(icon("close", Msg::Super(Event::Clear)));
+    fn panel_action_row(&self, index: usize, choice: Choice, picker: bool) -> Element<'_, Msg> {
+        let s = &self.panel.session;
+        let highlighted = s.highlighted == Some(index) && s.can_navigate();
+        let translate = matches!(choice.event, Event::Translate | Event::QuickTranslate);
+        let configured = matches!(choice.event, Event::Translate);
+        let visual: Element<'_, Msg> = match &choice.event {
+            Event::Tool(id) => self.icon(&tool_item(id), 21),
+            Event::Plugin(item, _) => self.icon(item, 21),
+            _ => glyph(choice.icon, 18).into(),
+        };
+        let mut label = row![
+            container(visual).center_x(24),
+            text(choice.label).size(14).width(Fill),
+        ]
+        .align_y(Center)
+        .spacing(9);
+        if !choice.hint.is_empty() {
+            label = label.push(text(choice.hint).size(12).style(secondary));
+        } else if configured {
+            label = label.push(style::key(if cfg!(target_os = "macos") {
+                "⌘ ↵"
+            } else {
+                "Ctrl ↵"
+            }));
+        } else if highlighted && !picker {
+            label = label.push(style::key("Enter"));
         }
-        actions.into()
+        let action = button(label)
+            .padding([6, 9])
+            .height(ACTION)
+            .width(Fill)
+            .style(style::selectable(highlighted))
+            .on_press_maybe((!translate || !s.translating).then_some(Msg::Super(choice.event)));
+        let mut row = row![action].width(Fill).align_y(Center).spacing(4);
+        if picker {
+            row = row.push(
+                pick_list(Language::ALL, Some(s.language), |l| {
+                    Msg::Super(Event::Language(l))
+                })
+                .text_size(12)
+                .padding(5)
+                .width(if wide_panel() { 154 } else { 104 })
+                .style(super::settings::picker),
+            );
+        }
+        row.into()
     }
 
-    fn panel_files(&self) -> Column<'_, Msg> {
-        let paths = &self.panel.session.files;
-        let first = &paths[0];
-        let label = first.file_name().unwrap_or_default().to_string_lossy();
-        let subtitle = if paths.len() == 1 {
-            first
-                .parent()
-                .unwrap_or(first)
-                .to_string_lossy()
-                .into_owned()
-        } else {
-            format!("共选中 {} 项", paths.len())
-        };
-        let summary = row![
-            glyph("file", 26),
-            column![
-                text(shorten(&label, 42)).font(BOLD).size(15),
-                text(shorten(&subtitle, 52)).size(12).style(secondary)
-            ]
-            .width(Fill)
-            .spacing(4),
-            icon("close", Msg::Super(Event::Clear))
-        ]
-        .spacing(10)
-        .align_y(Center);
-        let mut actions = row![
-            option("复制路径", "copy", Event::Copy(false)),
-            option("定位", "folder", Event::Reveal),
-            option("压缩", "box", Event::Tool("archive"))
-        ]
-        .spacing(4)
-        .align_y(Center);
-        if paths.len() == 1 && dispatch::image_file(first) {
-            actions = actions
-                .push(option("提取文字", "file", Event::Tool("ocr")))
-                .push(option("转格式", "grid", Event::Tool("image")))
-                .push(option("识别二维码", "qr", Event::Tool("qr-code")));
+    fn panel_shortcuts(&self, items: impl Iterator<Item = (Item, Msg)>) -> Element<'_, Msg> {
+        let mut strip = row![].spacing(3);
+        let (width, units) = if wide_panel() { (92, 13) } else { (72, 10) };
+        for (item, message) in items {
+            let label = text(shorten(&item.name, units))
+                .size(12)
+                .align_x(Center)
+                .width(Fill);
+            let tile = column![self.icon(&item, 25), container(label).height(18).clip(true)]
+                .spacing(5)
+                .align_x(Center);
+            strip = strip.push(
+                button(tile)
+                    .style(style::selectable(false))
+                    .padding([6, 1])
+                    .width(width)
+                    .on_press(message),
+            );
         }
         column![
-            container(summary)
-                .style(style::card)
-                .padding(12)
-                .width(Fill),
-            actions
+            line(),
+            container(strip)
+                .padding([5, 10])
+                .width(Fill)
+                .center_y(STRIP - 1)
         ]
-        .spacing(10)
+        .into()
     }
 }
 

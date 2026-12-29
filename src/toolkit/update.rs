@@ -7,6 +7,7 @@ use iced::{
         text_editor::{Action, Content, Edit},
     },
 };
+use rtools_i18n::{tr, trf};
 use std::{
     path::PathBuf,
     sync::Arc,
@@ -100,7 +101,7 @@ impl Panel {
                 );
             }
             Msg::Copied(ticket, result) if ticket == self.revision => {
-                self.feedback = Some(result.map(|_| "已复制到剪贴板".into()));
+                self.feedback = Some(result.map(|_| tr("已复制到剪贴板").into()));
             }
             Msg::SaveAs if self.output.image.is_some() && !self.saving => {
                 return self.prompt_save();
@@ -128,7 +129,7 @@ impl Panel {
             return Task::none();
         }
         if self.output.text.len() > MAX_INPUT {
-            self.feedback = Some(Err("结果超过 1 MiB，请直接复制".into()));
+            self.feedback = Some(Err(tr("结果超过 1 MiB，请直接复制").into()));
             return Task::none();
         }
         if let Some(mode) = reverse_mode {
@@ -145,7 +146,7 @@ impl Panel {
     fn edit_input(&mut self, index: usize, action: Action) -> Task<Msg> {
         if matches!(&action, Action::Edit(Edit::Paste(value)) if !self.inputs[index].can_paste(value))
         {
-            self.feedback = Some(Err("粘贴内容不能超过 1 MiB".into()));
+            self.feedback = Some(Err(tr("粘贴内容不能超过 1 MiB").into()));
             return Task::none();
         }
         let edited = action.is_edit();
@@ -189,14 +190,14 @@ impl Panel {
                 }
                 return Task::batch([operation::focus(INPUT_IDS[index]), self.compute(true)]);
             }
-            Ok(_) => self.feedback = Some(Err("输入不能超过 1 MiB".into())),
+            Ok(_) => self.feedback = Some(Err(tr("输入不能超过 1 MiB").into())),
             Err(error) => {
                 let label = if self.id == "file-compare" {
                     ["原始文本", "修改后"][index]
                 } else {
                     "输入"
                 };
-                self.feedback = Some(Err(format!("{label}读取失败，{error}")));
+                self.feedback = Some(Err(trf!("{}读取失败，{}", tr(label), error)));
             }
         }
         Task::none()
@@ -210,9 +211,16 @@ impl Panel {
                     let n = output
                         .text
                         .floor_char_boundary(PREVIEW_LIMIT.min(output.text.len()));
-                    self.preview = Content::with_text(&output.text[..n]);
+                    // 只翻译已知的状态文案，不让与译文键同名的解码结果发生变化。
+                    let preview = &output.text[..n];
+                    let preview = match (self.id.as_str(), self.mode, preview) {
+                        ("json-format", 2, "JSON 格式正确")
+                        | ("file-compare", _, "两段文本一致") => tr(preview),
+                        _ => preview,
+                    };
+                    self.preview = Content::with_text(preview);
                     if n < output.text.len() {
-                        self.feedback = Some(Ok("仅显示前 64 KiB，复制时包含完整结果".into()));
+                        self.feedback = Some(Ok(tr("仅显示前 64 KiB，复制时包含完整结果").into()));
                     }
                 }
                 self.output = output;

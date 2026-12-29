@@ -10,6 +10,7 @@ use iced::{
     Subscription, Task,
     widget::{operation, scrollable},
 };
+use rtools_i18n::tr;
 use std::{cmp::Ordering, sync::Arc, time::Duration};
 use sysinfo::{MemoryRefreshKind, ProcessRefreshKind, ProcessesToUpdate, System};
 
@@ -117,7 +118,7 @@ fn sample() -> Result<Arc<Sample>, String> {
         ));
     }
     if processes.is_empty() {
-        return Err("系统暂时未提供进程列表，请重新刷新".into());
+        return Err(tr("系统暂时未提供进程列表，请重新刷新").into());
     }
     Ok(Arc::new(Sample {
         cpu: percent(system.global_cpu_usage()),
@@ -177,7 +178,7 @@ pub struct Panel {
     error: Option<String>,
     prompt: Option<end::Prompt>,
     ending: Option<u32>,
-    outcome: Option<Result<String, String>>,
+    outcome: Option<Result<u32, String>>,
 }
 
 impl Default for Panel {

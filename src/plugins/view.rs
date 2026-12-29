@@ -1,5 +1,6 @@
 //! 插件市场和已安装插件共用的列表样式。插件脚本只在运行页显式提交后执行。
 
+mod access;
 mod browser;
 mod details;
 mod filters;
@@ -13,6 +14,7 @@ use iced::{
     Center, Element, Fill, Theme,
     widget::{button, column, container, row, text, tooltip},
 };
+use rtools_i18n::tr;
 use rtools_market::Listing;
 use std::time::Duration;
 
@@ -48,60 +50,60 @@ impl Panel {
     fn empty(&self, market: bool) -> Element<'_, Msg> {
         let (title, hint, cta) = if market && self.listing {
             (
-                "正在读取市场目录…",
-                "只获取插件信息，安装前会再次确认。",
+                tr("正在读取市场目录…"),
+                tr("只获取插件信息，安装前会再次确认。"),
                 None,
             )
         } else if market && self.market.is_none() {
             (
-                "暂时无法连接插件市场",
-                "请检查网络后重试。",
-                Some(("重新加载", Msg::Refresh)),
+                tr("暂时无法连接插件市场"),
+                tr("请检查网络后重试。"),
+                Some((tr("重新加载"), Msg::Refresh)),
             )
         } else if !market && self.local.is_empty() {
             (
-                "还没有安装插件",
-                "可以浏览市场，或将解压后的 uTools 插件文件夹或 plugin.json 拖入主窗口。",
-                Some(("浏览插件市场", Msg::Market)),
+                tr("还没有安装插件"),
+                tr("可以浏览市场，或将解压后的 uTools 插件文件夹或 plugin.json 拖入主窗口。"),
+                Some((tr("浏览插件市场"), Msg::Market)),
             )
         } else if !self.filter.trim().is_empty() {
             (
-                "没有找到匹配的插件",
-                "试试其他关键词。",
-                Some(("清空搜索", Msg::Filter(String::new()))),
+                tr("没有找到匹配的插件"),
+                tr("试试其他关键词。"),
+                Some((tr("清空搜索"), Msg::Filter(String::new()))),
             )
         } else if market && !self.category.is_empty() {
             (
-                "当前分类下没有匹配的插件",
-                "切换分类或查看全部分类。",
-                Some(("全部分类", Msg::Category(String::new()))),
+                tr("当前分类下没有匹配的插件"),
+                tr("切换分类或查看全部分类。"),
+                Some((tr("全部分类"), Msg::Category(String::new()))),
             )
         } else if market && self.feed == Feed::Updates && self.offline {
             (
-                "更新需要连接在线市场",
-                "当前使用随附目录，可安装插件，暂时无法检查更新。",
-                Some(("重新连接", Msg::Refresh)),
+                tr("更新需要连接在线市场"),
+                tr("当前使用随附目录，可安装插件，暂时无法检查更新。"),
+                Some((tr("重新连接"), Msg::Refresh)),
             )
         } else if market && self.feed == Feed::Updates {
             (
-                "当前目录中没有可用更新",
-                "这里只显示从 RTools 市场安装的插件。",
-                Some(("查看全部", Msg::Feed(Feed::All))),
+                tr("当前目录中没有可用更新"),
+                tr("这里只显示从 RTools 市场安装的插件。"),
+                Some((tr("查看全部"), Msg::Feed(Feed::All))),
             )
         } else if market && self.feed == Feed::Featured {
             (
-                "暂时没有推荐的插件",
-                "可以浏览市场中的其他插件。",
-                Some(("查看全部", Msg::Feed(Feed::All))),
+                tr("暂时没有推荐的插件"),
+                tr("可以浏览市场中的其他插件。"),
+                Some((tr("查看全部"), Msg::Feed(Feed::All))),
             )
         } else if market && self.compatible && self.market.as_ref().is_some_and(|v| !v.is_empty()) {
             (
-                "没有通过预检的插件",
-                "显示全部插件可查看不兼容的原因。",
-                Some(("显示全部插件", Msg::Compatible)),
+                tr("没有通过预检的插件"),
+                tr("显示全部插件可查看不兼容的原因。"),
+                Some((tr("显示全部插件"), Msg::Compatible)),
             )
         } else {
-            ("市场目录暂时为空", "稍后可刷新重试。", None)
+            (tr("市场目录暂时为空"), tr("稍后可刷新重试。"), None)
         };
         let mut body = column![
             container(glyph(
@@ -127,9 +129,9 @@ impl Panel {
 
     fn catalog_label(&self) -> &'static str {
         if self.offline {
-            "RTools · 随附目录"
+            tr("RTools · 随附目录")
         } else {
-            "RTools · 在线目录"
+            tr("RTools · 在线目录")
         }
     }
 }
@@ -268,7 +270,7 @@ fn back(label: &str) -> Element<'_, Msg> {
 
 fn fact<'a>(label: &'a str, value: impl iced::widget::text::IntoFragment<'a>) -> Element<'a, Msg> {
     row![
-        text(label).size(12).style(secondary).width(74),
+        text(label).size(12).style(secondary).width(110),
         text(value)
             .size(13)
             .width(Fill)

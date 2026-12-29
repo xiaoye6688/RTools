@@ -1,7 +1,7 @@
 //! 启动和退出、系统事件订阅、应用扫描及图标工作线程。
 
 use super::library::{Entry, Library, Shelf};
-use super::{LOGO, Launcher, Msg, Page, Section, TITLE, WIDTH, home_height, smoke};
+use super::{LOGO, Launcher, Msg, Page, Section, WIDTH, home_height, search_title, smoke};
 use crate::{plugins, style};
 use iced::futures::channel::mpsc::unbounded;
 use iced::widget::image::Handle;
@@ -16,6 +16,10 @@ use std::time::Duration;
 
 pub(crate) fn run() -> iced::Result {
     let state = rtools_store::load();
+    rtools_i18n::initialize(
+        &rtools_store::data_dir().join("locales"),
+        &state.settings.language,
+    );
     let smoke = smoke::Run::from_env();
     // 自检使用独立数据目录，不接管正常实例的托盘、快捷键或单实例锁。
     let events = if smoke.is_some() {
@@ -53,7 +57,7 @@ pub(crate) fn run() -> iced::Result {
     )
     .title(|app: &Launcher, id| {
         if id == app.window {
-            TITLE.to_owned()
+            search_title().to_owned()
         } else {
             "RTools".to_owned()
         }
@@ -145,7 +149,7 @@ impl Launcher {
                 });
                 (Task::run(rx, Msg::Native), None)
             }
-            Err(e) => (Task::none(), Some(format!("托盘启动失败，{e}"))),
+            Err(e) => (Task::none(), Some(rtools_i18n::trf!("托盘启动失败，{}", e))),
         };
         let plugin = plugins::Panel::default();
         let mut library = Library::default();
@@ -166,6 +170,12 @@ impl Launcher {
             transparent: true,
             visible: false,
             level: window::Level::AlwaysOnTop,
+            // 快捷搜索与超级面板共用这个浮窗，独立主窗口仍使用默认的任务栏设置。
+            #[cfg(windows)]
+            platform_specific: window::settings::PlatformSpecific {
+                skip_taskbar: true,
+                ..Default::default()
+            },
             exit_on_close_request: false,
             icon: app_icon(),
             ..Default::default()
@@ -214,17 +224,32 @@ impl Launcher {
             clips: Default::default(),
             tools: Default::default(),
         };
+        let applications = if app.prepare_search_sample() {
+            Task::none()
+        } else {
+            scan()
+        };
         let first = app.refresh();
         #[cfg(feature = "legacy-js")]
         let first = {
             app.plugin.auto_update = app.state.settings.plugin_auto_update && app.smoke.is_none();
+            app.plugin
+                .file_menu
+                .clone_from(&app.state.settings.file_plugins);
             let updates = app.plugin.update(plugins::Msg::Scheduled).map(Msg::Plugins);
             Task::batch([first, updates])
         };
         let check = app.initial_update_check();
         (
             app,
-            Task::batch([open.map(Msg::Ready), native, scan(), first, icons, check]),
+            Task::batch([
+                open.map(Msg::Ready),
+                native,
+                applications,
+                first,
+                icons,
+                check,
+            ]),
         )
     }
 

@@ -5,6 +5,7 @@ use super::{
 };
 use crate::task::blocking;
 use iced::Task;
+use rtools_i18n::{tr, trf};
 use rtools_plugins::utools::{self, Import};
 use std::{path::PathBuf, sync::Arc};
 
@@ -30,14 +31,14 @@ impl Panel {
                     },
                 };
                 if !path.is_absolute() {
-                    return Err("请选择插件目录或完整的 plugin.json 文件路径。".into());
+                    return Err(tr("请选择插件目录或完整的 plugin.json 文件路径。").into());
                 }
                 if path
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("upx"))
                 {
                     return Err(
-                        "暂不支持 .upx，请向作者获取解压后的插件目录和 plugin.json。".into(),
+                        tr("暂不支持 .upx，请向作者获取解压后的插件目录和 plugin.json。").into(),
                     );
                 }
                 utools::preview(&path).map(Arc::new).map(Some)
@@ -52,13 +53,12 @@ impl Panel {
             return;
         }
         match result {
-            Err(error) => self.message = Some(format!("无法导入 · {error}")),
+            Err(error) => self.message = Some(trf!("无法导入 · {}", error)),
             Ok(None) => (),
             Ok(Some(preview)) => {
                 let target = format!("plugin:{}", preview.id);
                 if self.local.iter().any(|p| p.item.target == target) {
-                    self.message =
-                        Some(format!("{} 已在插件列表中，未覆盖已有文件。", preview.name));
+                    self.message = Some(trf!("{} 已在插件列表中，未覆盖已有文件。", preview.name));
                     return;
                 }
                 self.filter.clear();
@@ -76,16 +76,16 @@ impl Panel {
             return Task::none();
         };
         self.installing = Some(preview.id.clone());
-        self.message = Some("正在导入插件…".into());
+        self.message = Some(tr("正在导入插件…").into());
         blocking(
             move || {
                 preview.install(&root(Runtime::Js))?;
                 let plugins = discover();
                 let target = format!("plugin:{}", preview.id);
                 let message = if plugins.iter().any(|p| p.utools && p.item.target == target) {
-                    format!("已导入「{}」，打开后可输入命令。", preview.name)
+                    trf!("已导入「{}」，打开后可输入命令。", preview.name)
                 } else {
-                    "已保存插件文件，但未能加入列表，请检查目录后刷新。".into()
+                    tr("已保存插件文件，但未能加入列表，请检查目录后刷新。").into()
                 };
                 Ok((plugins, message))
             },
@@ -100,7 +100,7 @@ impl Panel {
                 self.local = local;
                 message
             }
-            Err(e) => format!("导入失败 · {e}"),
+            Err(e) => trf!("导入失败 · {}", e),
         });
     }
 }

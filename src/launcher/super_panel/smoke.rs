@@ -1,7 +1,10 @@
 //! 隔离自检只用固定样本。不会读取选区、系统凭据或访问翻译服务。
 use super::preferences::models::Action;
-use super::{Event, Launcher, Msg, Section, Selection, Service, Task, preferences::Change};
+use super::{Event, Launcher, Msg, Page, Section, Selection, Service, Task, preferences::Change};
 use crate::launcher::{after, smoke::Step};
+use crate::pictures::Msg as Picture;
+use iced::keyboard::{Key, Modifiers, key::Named};
+use std::io::Write;
 
 impl Launcher {
     pub(in crate::launcher) fn panel_sample(&mut self, page: &str) -> Task<Msg> {
@@ -17,6 +20,10 @@ impl Launcher {
                 task
             }
             "super-result" => {
+                #[cfg(windows)]
+                assert!(rtools_desktop::launcher_is_tool_window(
+                    crate::launcher::search_title()
+                ));
                 self.state.settings.theme = "dark".into();
                 self.state.settings.super_panel.translator.service = Service::Memory.id().into();
                 self.panel.session.translating = true;
@@ -33,24 +40,54 @@ impl Launcher {
                 assert!(self.panel.session.previous.is_some() && !self.panel.session.translating);
                 task
             }
-            "super-files" => {
-                let _ = self.panel_action(Event::RestoreOriginal);
-                assert_eq!(
-                    self.panel.input(),
-                    "Build small tools that work beautifully together."
-                );
-                self.state.settings.theme = "light".into();
-                let task = self.present_panel(
-                    Ok(Selection::Files(vec![
-                        "/Users/Demo/Pictures/设计稿.png".into(),
-                    ])),
-                    false,
-                );
-                assert_eq!(self.panel.session.files.len(), 1);
-                assert!(self.panel.session.output.is_none());
+            "super-files" => self.sample_file_menu(),
+            #[cfg(feature = "legacy-js")]
+            "super-plugin" => {
+                // 只使用模拟文件名。走真实的插件入口，验证未获授权时不会读盘。
+                let path = std::path::PathBuf::from("设计稿.png");
+                self.panel
+                    .replace(Ok(Selection::Files(vec![path])), super::Language::Smart);
+                let item = self.panel_file_plugins().pop().expect("图片插件");
+                let task = self.panel_plugin(item);
+                self.plugin.check_sample_input(false);
                 task
             }
+            #[cfg(feature = "legacy-js")]
+            "super-permission" => {
+                let task = self.update(Msg::Plugins(crate::plugins::Msg::Run(None)));
+                self.plugin.check_sample_input(true);
+                task
+            }
+            "super-convert" => self.sample_conversion(),
+            "super-images" => {
+                let paths = ["海报.png", "设计稿.png", "图标.png"].map(|name| {
+                    let folder = if cfg!(windows) {
+                        r"D:\示例图片"
+                    } else {
+                        "/Users/Demo/Pictures"
+                    };
+                    std::path::Path::new(folder).join(name)
+                });
+                self.present_panel(Ok(Selection::Files(paths.into())), false)
+            }
+            "super-batch" => self.sample_first_action("image"),
+            "super-pair" => self.sample_text_files(),
+            "super-compare" => self.sample_first_action("file-compare"),
+            "super-json" => {
+                let input = r#"{"product":"RTools","tools":["翻译","图片转换"]}"#;
+                let task = self.present_panel(Ok(Selection::Text(input.into())), false);
+                assert!(
+                    self.panel_text_plugins(input)
+                        .iter()
+                        .all(|p| p.target != "plugin:photo-info")
+                );
+                task
+            }
+            "super-format" => self.sample_first_action("json-format"),
+            "super-empty" => self.present_panel(Ok(Selection::Empty), false),
             "super-settings" => {
+                #[cfg(windows)]
+                self.check_panel_dismissal();
                 self.state.settings.super_panel.translator = Default::default();
                 self.open_section(Section::Super, None)
             }
@@ -79,6 +116,100 @@ impl Launcher {
             }
             _ => unreachable!(),
         };
-        Task::batch([action, after(650, Msg::Smoke(Step::Capture))])
+        let capture = if matches!(page, "super-compare" | "super-format") {
+            self.capture_drawn()
+        } else {
+            // 设置页在单独的主窗口中，等窗口创建完成后再取得对应的窗口 ID。
+            after(650, Msg::Smoke(Step::Capture))
+        };
+        Task::batch([action, capture])
+    }
+
+    #[cfg(windows)]
+    fn check_panel_dismissal(&mut self) {
+        use crate::launcher::search_title;
+        use rtools_desktop::{Event::OutsidePanel, launcher_is_tool_window};
+
+        // 不注册系统钩子，直接把托盘线程的按下通知交给真实快捷窗。
+        assert!(launcher_is_tool_window(search_title()));
+        self.focused = false;
+        let id = self.panel.opening;
+        let _ = self.handle(Msg::Native(OutsidePanel(id.wrapping_sub(1))));
+        assert!(self.visible && self.page == Page::Super);
+        let _ = self.handle(Msg::Native(OutsidePanel(id)));
+        assert!(
+            !self.visible && self.page == Page::Home && !launcher_is_tool_window(search_title())
+        );
+    }
+
+    fn sample_file_menu(&mut self) -> Task<Msg> {
+        let _ = self.panel_action(Event::RestoreOriginal);
+        assert_eq!(
+            self.panel.input(),
+            "Build small tools that work beautifully together."
+        );
+        self.state.settings.theme = "light".into();
+        let path = if cfg!(windows) {
+            r"D:\示例图片\设计稿.png"
+        } else {
+            "/Users/Demo/Pictures/设计稿.png"
+        };
+        #[cfg(feature = "legacy-js")]
+        {
+            self.plugin.sample_file_plugin();
+            self.library.update_plugins(&self.plugin);
+        }
+        let task = self.present_panel(Ok(Selection::Files(vec![path.into()])), false);
+        assert_eq!(self.panel.session.files.len(), 1);
+        assert!(self.panel.session.output.is_none());
+        #[cfg(feature = "legacy-js")]
+        assert!(self.panel_choices().iter().any(|choice| {
+            matches!(
+                &choice.event,
+                Event::Plugin(item, revision)
+                    if item.target == "plugin:photo-info"
+                        && *revision == self.panel.revision
+            )
+        }));
+        task
+    }
+
+    fn sample_first_action(&mut self, expected: &'static str) -> Task<Msg> {
+        assert_eq!(self.panel.session.highlighted, None);
+        let _ = self.panel_key(Key::Named(Named::ArrowDown), Modifiers::empty());
+        let action = self.panel_key(Key::Named(Named::Enter), Modifiers::empty());
+        assert!(self.page == Page::Tool(expected));
+        action
+    }
+
+    fn sample_conversion(&mut self) -> Task<Msg> {
+        // 读取本次自检生成的 PNG。传回界面时仍用示例文件名，截图不含本机目录。
+        let dir = &self.smoke.as_ref().expect("isolated smoke test").dir;
+        let fixture = dir.join("super-text.png");
+        let display = std::mem::replace(&mut self.panel.session.files[0], fixture.clone());
+        self.sample_first_action("image").map(move |msg| match msg {
+            Msg::Pictures(Picture::Loaded(ticket, path, result)) => {
+                assert!(path.as_ref() == Some(&fixture) && result.is_ok());
+                Msg::Pictures(Picture::Loaded(ticket, Some(display.clone()), result))
+            }
+            other => other,
+        })
+    }
+
+    fn sample_text_files(&mut self) -> Task<Msg> {
+        let dir = &self.smoke.as_ref().expect("isolated smoke test").dir;
+        let files =
+            [("原文.txt", "选中文字"), ("校订.txt", "选中文字或文件")].map(|(name, text)| {
+                let path = dir.join(name);
+                std::fs::File::create_new(&path)
+                    .and_then(|mut file| file.write_all(text.as_bytes()))
+                    .expect("write panel fixture");
+                path
+            });
+        let task = self.present_panel(Ok(Selection::Files(files.into())), false);
+        assert!(!self.panel_choices().iter().any(|choice| {
+            matches!(&choice.event, Event::Plugin(item, _) if item.target == "plugin:photo-info")
+        }));
+        task
     }
 }

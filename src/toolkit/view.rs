@@ -11,6 +11,7 @@ use iced::{
     Alignment, Element, Fill, Theme,
     widget::{button, column, container, pick_list, row, space, text, text_editor, text_input},
 };
+use rtools_i18n::tr;
 use rtools_tools::modes;
 
 impl Panel {
@@ -74,7 +75,7 @@ impl Panel {
         {
             body.push(
                 row![
-                    text_input("输入 PNG 文件的完整保存路径", path)
+                    text_input(tr("输入 PNG 文件的完整保存路径"), path)
                         .id("tool-save")
                         .style(style::field)
                         .padding([6, 8])
@@ -107,7 +108,7 @@ impl Panel {
         };
         if let Some((placeholder, secret)) = argument {
             bar = bar.push(
-                text_input(placeholder, &self.extra)
+                text_input(tr(placeholder), &self.extra)
                     .secure(secret)
                     .style(style::field)
                     .on_input(Msg::Extra)
@@ -198,7 +199,8 @@ impl Panel {
         for keys in rows {
             let mut line = row![].spacing(6).height(Fill);
             for &key in keys {
-                let label = text(key).size(if key.chars().count() > 1 { 14 } else { 17 });
+                // 仅翻译按键标题，消息中的键值始终使用原始标识。
+                let label = text(tr(key)).size(if key.chars().count() > 1 { 14 } else { 17 });
                 let button = button(container(label).center(Fill))
                     .padding(0)
                     .height(Fill)
@@ -218,8 +220,11 @@ impl Panel {
         let examples = match self.mode {
             0 => [
                 ("函数", "sqrt(144) + 2^3"),
-                ("单位", "5斤转公斤"),
-                ("日期", "2024-01-31 + 1 个月"),
+                ("单位", example_text("5斤转公斤", "5 kg to lb")),
+                (
+                    "日期",
+                    example_text("2024-01-31 + 1 个月", "2024-01-31 + 1 month"),
+                ),
                 ("进制", "255 to hex"),
             ],
             1 => [
@@ -241,7 +246,7 @@ impl Panel {
             .height(Fill);
         for (label, sample) in examples {
             let content = row![
-                text(label).size(13).style(style::secondary).width(50),
+                text(tr(label)).size(13).style(style::secondary).width(76),
                 text(sample).size(14),
             ]
             .align_y(Alignment::Center);
@@ -258,6 +263,15 @@ impl Panel {
     }
 }
 
+// 示例会直接写入输入框，使用工具可识别的固定语法，不能从外部语言包读取。
+fn example_text(chinese: &'static str, international: &'static str) -> &'static str {
+    if rtools_i18n::language() == "zh-CN" {
+        chinese
+    } else {
+        international
+    }
+}
+
 fn mode_picker<T: Clone + PartialEq + ToString + 'static>(
     options: impl std::borrow::Borrow<[T]> + 'static,
     selected: Option<T>,
@@ -265,37 +279,23 @@ fn mode_picker<T: Clone + PartialEq + ToString + 'static>(
     placeholder: &'static str,
 ) -> Element<'static, Msg> {
     pick_list(options, selected, on_select)
-        .placeholder(placeholder)
+        .placeholder(tr(placeholder))
         .padding([6, 10])
         .text_size(14)
         .width(160)
-        .style(|theme: &Theme, status| {
-            let p = style::palette(theme);
-            let border = match status {
-                pick_list::Status::Active => p.border,
-                pick_list::Status::Hovered => p.muted,
-                pick_list::Status::Opened { .. } => style::ACCENT,
-            };
-            pick_list::Style {
-                text_color: p.fg,
-                placeholder_color: p.muted,
-                handle_color: p.subtle,
-                background: p.field.into(),
-                border: style::border(border, 8.0),
-            }
-        })
+        .style(style::picker)
         .into()
 }
 
 fn action(label: &'static str, msg: Msg) -> button::Button<'static, Msg> {
-    button(text(label).size(13))
-        .padding([6, 11])
+    button(text(tr(label)).size(13))
+        .padding([6, 8])
         .style(style::soft)
         .on_press(msg)
 }
 
 fn heading(label: &'static str) -> Element<'static, Msg> {
-    text(label).size(14).font(style::BOLD).into()
+    text(tr(label)).size(14).font(style::BOLD).into()
 }
 
 fn key_style(theme: &Theme, status: button::Status) -> button::Style {

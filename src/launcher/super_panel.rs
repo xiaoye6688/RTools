@@ -1,5 +1,6 @@
 //! 超级面板占用原快捷窗，先在前台应用中读取一次选区，再把焦点交给 RTools。
 mod dispatch;
+mod menu;
 mod preferences;
 mod reuse;
 mod settings;
@@ -17,6 +18,7 @@ use iced::{
     widget::{operation, text_editor},
 };
 use rtools_desktop::{self as desktop, PanelTrigger, Selection};
+use rtools_i18n::tr;
 use rtools_store::{Item, Translator};
 use std::{
     path::PathBuf,
@@ -25,7 +27,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-use translation::{Language, Service};
+use translation::{Language, Service, TranslationMode};
 
 const INPUT: &str = "super-panel-text";
 const MAX_TEXT: usize = 64 * 1024;
@@ -47,12 +49,13 @@ pub(super) enum Event {
     Paste,
     Clear,
     Translate,
+    QuickTranslate,
     Translated(u64, Result<String, String>),
     UseTranslation,
     RestoreOriginal,
     Copy(bool),
     Tool(&'static str),
-    Plugin(Item),
+    Plugin(Item, u64),
     Reveal,
     Web,
     Language(Language),
@@ -72,7 +75,9 @@ impl std::fmt::Debug for Event {
 struct Session {
     input: text_editor::Content,
     preview: bool,
+    highlighted: Option<usize>,
     files: Vec<PathBuf>,
+    with_folder: bool,
     language: Language,
     reading: bool,
     translating: bool,
@@ -85,6 +90,9 @@ struct Session {
 pub(super) struct Panel {
     session: Session,
     revision: u64,
+    // 编辑文字或切换译文会改变 revision，但不会重新显示浮窗。
+    #[cfg(windows)]
+    pub(super) opening: u64,
     draft: preferences::Draft,
 }
 
@@ -93,6 +101,8 @@ impl Panel {
         Self {
             session: Session::default(),
             revision: 0,
+            #[cfg(windows)]
+            opening: 0,
             draft: preferences::Draft::new(settings),
         }
     }
@@ -105,21 +115,6 @@ impl Panel {
         self.session.notice = Some(error);
     }
 
-    pub(super) fn size(&self, has_tools: bool) -> (u32, u32) {
-        let s = &self.session;
-        let base = if s.files.is_empty() { 286 } else { 240 };
-        let feedback = if s.notice.is_some() { 42 } else { 0 };
-        let output = if s.secondary_text().is_some() || s.translating {
-            116
-        } else {
-            0
-        };
-        (
-            484,
-            base + feedback + output - if has_tools { 0 } else { 72 },
-        )
-    }
-
     fn invalidate(&mut self) {
         self.revision = self.revision.wrapping_add(1);
         self.session.cancelled.store(true, Ordering::Release);
@@ -128,6 +123,7 @@ impl Panel {
         self.session.output = None;
         self.session.previous = None;
         self.session.notice = None;
+        self.session.highlighted = None;
     }
 
     pub(super) fn clear(&mut self) {
@@ -141,7 +137,7 @@ impl Panel {
         s.language = language;
         match selected {
             Ok(Selection::Text(t)) if t.len() > MAX_TEXT => {
-                s.notice = Some("原文超过 64 KiB，请缩短选区".into())
+                s.notice = Some(tr("原文超过 64 KiB，请缩短选区").into())
             }
             Ok(Selection::Text(t)) => {
                 s.preview = !t.trim().is_empty();
@@ -150,6 +146,10 @@ impl Panel {
                     .perform(text_editor::Action::Move(text_editor::Motion::DocumentEnd));
             }
             Ok(Selection::Files(files)) => s.files = files,
+            Ok(Selection::WithFolder(files)) => {
+                s.files = files;
+                s.with_folder = true;
+            }
             Ok(Selection::Empty) => (),
             Err(error) => s.notice = Some(error),
         }
@@ -171,7 +171,7 @@ impl Panel {
                     .saturating_sub(current.selection().map_or(0, |x| x.len()))
                 > MAX_TEXT
             {
-                self.session.notice = Some("面板最多输入 64 KiB".into());
+                self.session.notice = Some(tr("面板最多输入 64 KiB").into());
                 return;
             }
             self.invalidate();
@@ -200,10 +200,33 @@ impl Launcher {
         if self.visible || self.smoke.is_some() {
             return self.manual_panel();
         }
+        // Windows 有来源的触发走 panel_from。没有来源时不能再读取后来切换到的前台。
+        #[cfg(windows)]
+        return self.present_panel(Ok(Selection::Empty), false);
+        #[cfg(not(windows))]
+        self.read_panel_selection(desktop::read_selection)
+    }
+
+    #[cfg(windows)]
+    pub(super) fn panel_from(&mut self, source: desktop::SelectionSource) -> Task<Msg> {
+        if self.smoke.is_some() || self.panel.session.reading {
+            return self.request_panel();
+        }
+        // 触发时前台是外部应用。遗留的置顶窗口不能把这次请求变成手动输入。
+        if self.visible {
+            self.hide();
+        }
+        self.read_panel_selection(move || source.read())
+    }
+
+    fn read_panel_selection(
+        &mut self,
+        read: impl FnOnce() -> Result<Selection, String> + Send + 'static,
+    ) -> Task<Msg> {
         self.panel.clear();
         self.panel.session.reading = true;
         let revision = self.panel.revision;
-        blocking(desktop::read_selection, move |result| {
+        blocking(read, move |result| {
             Msg::Super(Event::Selected(revision, result))
         })
     }
@@ -230,12 +253,12 @@ impl Launcher {
             Task::none()
         };
         let request = if auto {
-            self.translate(true)
+            self.translate(TranslationMode::Automatic)
         } else {
             Task::none()
         };
         let show = self.show();
-        Task::batch([show, focus, request])
+        Task::batch([show, focus, request, self.load_icons()])
     }
 
     pub(super) fn panel_action(&mut self, event: Event) -> Task<Msg> {
@@ -253,13 +276,14 @@ impl Launcher {
             _ if !self.visible || self.page != Page::Super => (),
             Event::EditSource => {
                 self.panel.session.preview = false;
+                self.panel.session.highlighted = None;
                 return operation::focus(INPUT);
             }
             Event::Edit(action) => self.panel.edit(action),
             Event::Clear => {
                 let language = self.panel.session.language;
                 self.panel.replace(Ok(Selection::Empty), language);
-                return operation::focus(INPUT);
+                return Task::batch([operation::focus(INPUT), self.load_icons()]);
             }
             Event::Paste => {
                 if self.panel.paste(rtools_clipboard::read_text()) {
@@ -272,12 +296,16 @@ impl Launcher {
                     return operation::focus(INPUT);
                 }
             }
-            Event::Translate => return self.translate(false),
+            Event::Translate => return self.translate(TranslationMode::Configured),
+            Event::QuickTranslate => return self.translate(TranslationMode::Quick),
             Event::Translated(rev, result) => self.panel.finish(rev, result),
             Event::Language(language) => self.panel.change_language(language),
             Event::Copy(result) => self.copy_selection(result),
             Event::Tool(id) => return self.panel_tool(id),
-            Event::Plugin(plugin) => return self.panel_plugin(plugin),
+            Event::Plugin(plugin, revision) if revision == self.panel.revision => {
+                return self.panel_plugin(plugin);
+            }
+            Event::Plugin(..) => (),
             Event::Reveal => return self.reveal_selection(),
             Event::Web => return self.search_selection(),
         }
@@ -287,13 +315,16 @@ impl Launcher {
     pub(super) fn panel_key(&mut self, key: Key, mods: Modifiers) -> Task<Msg> {
         match key.as_ref() {
             Key::Named(Named::Escape) => self.hide(),
-            Key::Named(Named::Enter) if mods.command() => return self.translate(false),
+            Key::Named(Named::Enter) if mods.command() => {
+                return self.panel_action(Event::Translate);
+            }
             Key::Character("v") if mods.command() && self.panel.session.preview => {
                 return self.panel_action(Event::Paste);
             }
             Key::Character(",") if mods.command() => {
                 return self.open_section(Section::Super, None);
             }
+            Key::Named(named) if mods.is_empty() => return self.panel_menu_key(named),
             _ => (),
         }
         Task::none()

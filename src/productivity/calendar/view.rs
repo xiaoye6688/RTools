@@ -6,24 +6,34 @@ use iced::{
     Center, Element, Fill,
     widget::{Space, button, column, container, row, text, text_input},
 };
+use rtools_i18n::{tr, trf};
 
 const DAY_NAMES: [&str; 7] = ["一", "二", "三", "四", "五", "六", "日"];
 
+const MONTH_NAMES: [&str; 12] = [
+    "1 月", "2 月", "3 月", "4 月", "5 月", "6 月", "7 月", "8 月", "9 月", "10 月", "11 月",
+    "12 月",
+];
+
 impl Calendar {
     pub(in crate::productivity) fn view(&self, today: NaiveDate) -> Element<'_, Msg> {
-        let title = format!("{} 年 {} 月", self.date.year(), self.date.month());
+        let title = trf!(
+            "{} 年 {}",
+            self.date.year(),
+            tr(MONTH_NAMES[self.date.month0() as usize])
+        );
         let toolbar = row![
             text(title).font(BOLD).size(19),
             Space::new().width(Fill),
-            pill("上月", Msg::Month(-1)),
-            pill("今天", Msg::Today),
-            pill("下月", Msg::Month(1))
+            pill(tr("上月"), Msg::Month(-1)),
+            pill(tr("今天"), Msg::Today),
+            pill(tr("下月"), Msg::Month(1))
         ]
         .spacing(4)
         .align_y(Center);
         let mut names = row![].spacing(4);
         for name in DAY_NAMES {
-            names = names.push(container(text(name).size(13).style(secondary)).center_x(Fill));
+            names = names.push(container(text(tr(name)).size(13).style(secondary)).center_x(Fill));
         }
         let mut grid = column![].height(Fill).spacing(3);
         let start = grid_start(self.date);
@@ -94,9 +104,9 @@ impl Calendar {
                 .width(132)
                 .on_input(Msg::DateInput)
                 .on_submit(Msg::Jump),
-            pill("跳转", Msg::Jump),
+            pill(tr("跳转"), Msg::Jump),
             Space::new().width(Fill),
-            text(format!("第 {} 周", self.date.iso_week().week()))
+            text(trf!("第 {} 周", self.date.iso_week().week()))
                 .size(12)
                 .style(secondary)
         ]
@@ -116,17 +126,17 @@ impl Calendar {
     fn detail(&self, today: NaiveDate) -> Element<'_, Msg> {
         let delta = (self.date - today).num_days();
         let relative = match delta {
-            0 => "今天".to_owned(),
-            1 => "明天".to_owned(),
-            -1 => "昨天".to_owned(),
-            n if n > 0 => format!("{n} 天后"),
-            n => format!("{} 天前", -n),
+            0 => tr("今天").to_owned(),
+            1 => tr("明天").to_owned(),
+            -1 => tr("昨天").to_owned(),
+            n if n > 0 => trf!("{} 天后", n),
+            n => trf!("{} 天前", -n),
         };
-        let date = format!(
+        let date = trf!(
             "{} 月 {} 日  星期{}",
             self.date.month(),
             self.date.day(),
-            DAY_NAMES[self.date.weekday().num_days_from_monday() as usize]
+            tr(DAY_NAMES[self.date.weekday().num_days_from_monday() as usize])
         );
         let header = row![
             text(date).font(BOLD).size(15),
@@ -142,12 +152,12 @@ impl Calendar {
         {
             for (index, event) in entries.iter().enumerate() {
                 let time = if event.time.is_empty() {
-                    "全天"
+                    tr("全天")
                 } else {
                     event.time.as_str()
                 };
                 let content = row![
-                    text(time).size(12).width(44).style(secondary),
+                    text(time).size(12).width(70).style(secondary),
                     text(&event.title).size(13).width(Fill)
                 ]
                 .spacing(5);
@@ -161,20 +171,24 @@ impl Calendar {
             }
         } else {
             list = list.push(
-                container(text("当天没有安排").style(secondary).size(13))
+                container(text(tr("当天没有安排")).style(secondary).size(13))
                     .width(Fill)
                     .padding([20, 0]),
             );
         }
         let mut panel = column![header, line(), scroll::list(list), line()].spacing(10);
         if self.read_only {
-            panel = panel.push(text("日程文件无法读取，已停止写入").size(12).color(ACCENT));
+            panel = panel.push(
+                text(tr("日程文件无法读取，已停止写入"))
+                    .size(12)
+                    .color(ACCENT),
+            );
         } else {
             let submit =
                 (!self.confirm_delete && !self.draft.title.trim().is_empty()).then_some(Msg::Save);
             panel = panel
                 .push(
-                    text_input("日程标题", &self.draft.title)
+                    text_input(tr("日程标题"), &self.draft.title)
                         .style(style::field)
                         .size(13)
                         .padding(8)
@@ -191,7 +205,7 @@ impl Calendar {
                             .padding(8)
                             .on_input(Msg::Time)
                             .on_submit_maybe(submit.clone()),
-                        text("可填 0930，留空为全天").size(12).style(secondary)
+                        text(tr("可填 0930，留空为全天")).size(12).style(secondary)
                     ]
                     .align_y(Center)
                     .spacing(10),
@@ -200,13 +214,13 @@ impl Calendar {
         }
         if let Some(feedback) = self.feedback {
             panel = panel.push(match feedback {
-                Ok(message) => text(message).size(12).style(secondary),
-                Err(message) => text(message).size(12).color(ACCENT),
+                Ok(message) => text(tr(message)).size(12).style(secondary),
+                Err(message) => text(tr(message)).size(12).color(ACCENT),
             });
         }
         container(panel)
             .style(card)
-            .width(275)
+            .width(295)
             .height(Fill)
             .padding(14)
             .into()
@@ -215,9 +229,9 @@ impl Calendar {
     fn controls(&self, submit: Option<Msg>) -> Element<'static, Msg> {
         if self.confirm_delete {
             return row![
-                pill("取消删除", Msg::Cancel),
+                pill(tr("取消删除"), Msg::Cancel),
                 Space::new().width(Fill),
-                button(text("确认删除").size(13))
+                button(text(tr("确认删除")).size(13))
                     .padding([7, 14])
                     .style(style::danger)
                     .on_press(Msg::Delete),
@@ -228,9 +242,9 @@ impl Calendar {
         let editing = self.editing.is_some();
         let save = button(
             text(if editing {
-                "保存修改"
+                tr("保存修改")
             } else {
-                "添加日程"
+                tr("添加日程")
             })
             .size(13),
         )
@@ -238,9 +252,9 @@ impl Calendar {
         .style(style::primary)
         .on_press_maybe(submit);
         row![]
-            .push(editing.then(|| pill("删除", Msg::Delete)))
+            .push(editing.then(|| pill(tr("删除"), Msg::Delete)))
             .push(Space::new().width(Fill))
-            .push(self.has_draft().then(|| pill("取消", Msg::Cancel)))
+            .push(self.has_draft().then(|| pill(tr("取消"), Msg::Cancel)))
             .push(save)
             .align_y(Center)
             .spacing(3)

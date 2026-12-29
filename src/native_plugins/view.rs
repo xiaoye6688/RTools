@@ -4,6 +4,7 @@ use iced::{
     Center, Element, Fill,
     widget::{Space, button, column, container, row, text, text_editor, text_input},
 };
+use rtools_i18n::{tr, trf};
 
 impl Panel {
     pub fn view(&self) -> Element<'_, Msg> {
@@ -35,14 +36,13 @@ impl Panel {
             .peek()
             .map(|p| Msg::Select(Some(p.item.target.clone())));
         let top = row![
-            text(format!("本地插件  {}", self.local.len()))
+            text(trf!("本地插件  {}", self.local.len()))
                 .size(15)
                 .font(BOLD),
-            Space::new().width(Fill),
             container(
                 row![
                     glyph("search", 15),
-                    text_input("搜索名称或描述", &self.filter)
+                    text_input(tr("搜索名称或描述"), &self.filter)
                         .id(FILTER)
                         .on_input(Msg::Filter)
                         .on_submit_maybe(first.clone())
@@ -54,15 +54,15 @@ impl Panel {
                 ]
                 .align_y(Center)
             )
-            .width(230)
+            .width(Fill)
             .padding([0, 8])
             .style(style::card),
-            pill("打开目录", Msg::Folder),
+            pill(tr("打开目录"), Msg::Folder),
             button(
                 text(if self.refreshing {
-                    "刷新中…"
+                    tr("刷新中…")
                 } else {
-                    "刷新"
+                    tr("刷新")
                 })
                 .size(13)
             )
@@ -98,7 +98,7 @@ impl Panel {
             );
         }
         if matches.next().is_some() {
-            list = list.push(pill("加载更多", Msg::More));
+            list = list.push(pill(tr("加载更多"), Msg::More));
         }
         let main: Element<Msg> = if first.is_none() {
             let empty = self.local.is_empty();
@@ -106,16 +106,16 @@ impl Panel {
                 column![
                     glyph("grid", 36),
                     text(if empty {
-                        "添加第一个 WASM 插件"
+                        tr("添加第一个 WASM 插件")
                     } else {
-                        "未找到匹配的插件"
+                        tr("未找到匹配的插件")
                     })
                     .font(BOLD)
                     .size(18),
                     text(if empty {
-                        "将含有 plugin.json 和 plugin.wasm 的文件夹放入插件目录，再点击刷新。"
+                        tr("将含有 plugin.json 和 plugin.wasm 的文件夹放入插件目录，再点击刷新。")
                     } else {
-                        "可搜索插件名称、标识或描述。"
+                        tr("可搜索插件名称、标识或描述。")
                     })
                     .size(13)
                     .style(secondary)
@@ -141,24 +141,27 @@ impl Panel {
             .any(|p| p.item.target == "wasm:ascii-uppercase");
         if self.confirming {
             row![
-                text("在本机插件目录添加「英文转大写」示例？已存在的文件不会被覆盖。").size(13),
-                Space::new().width(Fill),
-                pill("取消", Msg::Confirm(false)),
-                action("确认添加", Msg::Install)
+                text(tr(
+                    "在本机插件目录添加「英文转大写」示例？已存在的文件不会被覆盖。"
+                ))
+                .size(13)
+                .width(Fill),
+                pill(tr("取消"), Msg::Confirm(false)),
+                action(tr("确认添加"), Msg::Install)
             ]
             .spacing(6)
             .align_y(Center)
             .into()
         } else {
             let mut bar = row![
-                text("WASM  ·  仅处理手动输入的文本，无法访问网络和文件。")
+                text(tr("WASM  ·  仅处理手动输入的文本，无法访问网络和文件。"))
                     .size(12)
-                    .style(secondary),
-                Space::new().width(Fill),
+                    .style(secondary)
+                    .width(Fill),
             ]
             .align_y(Center);
             if !sample && !self.refreshing {
-                bar = bar.push(action("添加内置示例", Msg::Confirm(true)));
+                bar = bar.push(action(tr("添加内置示例"), Msg::Confirm(true)));
             }
             bar.into()
         }
@@ -166,7 +169,7 @@ impl Panel {
 
     fn runner<'a>(&'a self, plugin: &'a Installed) -> Element<'a, Msg> {
         let top = row![
-            pill("全部插件", Msg::Select(None)),
+            pill(tr("全部插件"), Msg::Select(None)),
             Space::new().width(Fill),
             text(short(&plugin.description, 38))
                 .size(12)
@@ -177,35 +180,38 @@ impl Panel {
             .id(INPUT)
             .on_action(Msg::Edit)
             .size(15)
-            .placeholder("输入要处理的文本…")
+            .placeholder(tr("输入要处理的文本…"))
             .height(126)
             .padding(10);
         let mut actions = row![
             button(
                 text(if self.running {
-                    "运行中…"
+                    tr("运行中…")
                 } else {
-                    "运行"
+                    tr("运行")
                 })
                 .size(13)
             )
             .padding([7, 18])
             .on_press_maybe((!self.running).then_some(Msg::Run))
             .style(style::primary),
-            text("输入上限 64 KiB").size(12).style(secondary),
+            text(tr("输入上限 64 KiB")).size(12).style(secondary),
             Space::new().width(Fill)
         ]
         .spacing(12)
         .align_y(Center);
         if self.output.as_ref().is_some_and(|s| !s.is_empty()) {
-            actions = actions.push(pill("复制全部结果", Msg::Copy));
+            actions = actions.push(pill(tr("复制全部结果"), Msg::Copy));
         }
         let result: Element<Msg> = match self.output.as_deref() {
-            None => text("运行结果将在这里显示")
+            None => text(tr("运行结果将在这里显示"))
                 .size(14)
                 .style(secondary)
                 .into(),
-            Some("") => text("插件返回了空文本").size(14).style(secondary).into(),
+            Some("") => text(tr("插件返回了空文本"))
+                .size(14)
+                .style(secondary)
+                .into(),
             Some(value) => scroll::list(
                 text(short(value, 8192))
                     .size(14)

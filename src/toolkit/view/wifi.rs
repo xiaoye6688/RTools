@@ -5,13 +5,14 @@ use iced::{
     Center, Element, Fill,
     widget::{button, column, row, space, text, text_input},
 };
+use rtools_i18n::tr;
 
 impl Panel {
     pub(super) fn wifi_fields(&self) -> Element<'_, Msg> {
         let name = self.inputs[0].content.text();
         let mut form = column![
             self.wifi_label("网络名称", Read::Network),
-            text_input("输入 Wi-Fi 名称（SSID）", &name)
+            text_input(tr("输入 Wi-Fi 名称（SSID）"), &name)
                 .id(INPUT_IDS[0])
                 .size(14)
                 .padding([10, 12])
@@ -30,7 +31,7 @@ impl Panel {
                 .push(space().height(6))
                 .push(self.wifi_label("Wi-Fi 密码", Read::Password))
                 .push(
-                    text_input("输入密码，或从系统读取", &self.extra)
+                    text_input(tr("输入密码，或从系统读取"), &self.extra)
                         .secure(true)
                         .size(14)
                         .padding([10, 12])
@@ -43,7 +44,7 @@ impl Panel {
             "仅适用于无需密码即可连接的开放网络。"
         };
         form.push(space().height(4))
-            .push(text(hint).size(13).style(style::secondary))
+            .push(text(tr(hint)).size(13).style(style::secondary))
             .into()
     }
 
@@ -62,7 +63,7 @@ impl Panel {
         } else {
             label
         };
-        let control = button(text(label).size(13))
+        let control = button(text(tr(label)).size(13))
             .padding([6, 9])
             .style(button::subtle)
             .on_press_maybe(self.can_read_wifi(request).then_some(message));

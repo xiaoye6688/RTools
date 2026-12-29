@@ -2,6 +2,7 @@ use super::{BODY, Msg, Panel, QUERY, RESULTS, TITLE, preview, shortcut};
 use crate::style::{self, BOLD, action, card, glyph, line, pill, scroll, secondary, selectable};
 use iced::widget::{button, column, container, row, space, text, text_editor, text_input};
 use iced::{Center, Color, Element, Fill, Font};
+use rtools_i18n::{tr, trf};
 
 use super::emoji::{GROUPS, find_symbols};
 
@@ -23,9 +24,9 @@ impl Panel {
         if let Some(reason) = &self.load_error {
             return container(
                 column![
-                    text("无法载入常用文本").font(BOLD).size(17),
-                    text(reason).size(13).style(secondary),
-                    action("重新加载", Msg::Reload)
+                    text(tr("无法载入常用文本")).font(BOLD).size(17),
+                    text(tr(reason)).size(13).style(secondary),
+                    action(tr("重新加载"), Msg::Reload)
                 ]
                 .spacing(14)
                 .align_x(Center),
@@ -64,8 +65,8 @@ impl Panel {
 
     fn status<'a>(&'a self, fallback: &'a str) -> Element<'a, Msg> {
         match &self.feedback {
-            Some(Err(e)) => text(e).size(12).color(style::ACCENT).into(),
-            Some(Ok(msg)) => text(msg).size(12).font(BOLD).into(),
+            Some(Err(e)) => text(tr(e)).size(12).color(style::ACCENT).into(),
+            Some(Ok(msg)) => text(tr(msg)).size(12).font(BOLD).into(),
             None => text(fallback).size(12).style(secondary).into(),
         }
     }
@@ -97,7 +98,7 @@ impl Panel {
                     .padding([9, 8])
                     .style(selectable(self.index == Some(i)))
                     .on_press(Msg::Select(Some(i))),
-                    pill("复制", Msg::Copy(Some(i)))
+                    pill(tr("复制"), Msg::Copy(Some(i)))
                 ]
                 .align_y(Center)
                 .spacing(2),
@@ -105,9 +106,9 @@ impl Panel {
         }
         if first.is_none() {
             let label = if self.library.rows.is_empty() {
-                "在右侧添加第一条文本"
+                tr("在右侧添加第一条文本")
             } else {
-                "没有匹配的文本"
+                tr("没有匹配的文本")
             };
             list = list.push(
                 container(text(label).size(12).style(secondary))
@@ -118,15 +119,15 @@ impl Panel {
         column![
             row![
                 text(if query.is_empty() {
-                    format!("文本库  {count}")
+                    trf!("文本库  {}", count)
                 } else {
-                    format!("文本库  {count} / {}", self.library.rows.len())
+                    trf!("文本库  {} / {}", count, self.library.rows.len())
                 })
                 .font(BOLD)
                 .size(14),
                 space().width(Fill),
                 button(
-                    row![glyph("add", 15), text("新建").size(13)]
+                    row![glyph("add", 15), text(tr("新建")).size(13)]
                         .align_y(Center)
                         .spacing(4)
                 )
@@ -135,7 +136,7 @@ impl Panel {
                 .on_press(Msg::Select(None))
             ]
             .align_y(Center),
-            self.search("搜索标题或正文", first.map(|i| Msg::Copy(Some(i)))),
+            self.search(tr("搜索标题或正文"), first.map(|i| Msg::Copy(Some(i)))),
             scroll::named(RESULTS, list),
         ]
         .spacing(9)
@@ -146,10 +147,10 @@ impl Panel {
     fn text_view(&self) -> Element<'_, Msg> {
         let controls: Element<Msg> = if self.deleting {
             row![
-                text("确定删除这条文本？").size(13),
+                text(tr("确定删除这条文本？")).size(13),
                 space().width(Fill),
-                pill("取消", Msg::CancelDelete),
-                action("确认删除", Msg::ConfirmDelete)
+                pill(tr("取消"), Msg::CancelDelete),
+                action(tr("确认删除"), Msg::ConfirmDelete)
             ]
             .spacing(5)
             .align_y(Center)
@@ -157,27 +158,27 @@ impl Panel {
         } else {
             row![
                 text(if self.dirty {
-                    "未保存"
+                    tr("未保存")
                 } else if self.index.is_some() {
-                    "已保存"
+                    tr("已保存")
                 } else {
-                    "新文本"
+                    tr("新文本")
                 })
                 .style(secondary)
                 .size(12),
                 space().width(Fill)
             ]
-            .push(self.dirty.then(|| pill("取消编辑", Msg::Revert)))
-            .push((self.index.is_some() && !self.dirty).then(|| pill("删除", Msg::AskDelete)))
-            .push(self.index.map(|_| pill("另存副本", Msg::SaveCopy)))
+            .push(self.dirty.then(|| pill(tr("取消编辑"), Msg::Revert)))
+            .push((self.index.is_some() && !self.dirty).then(|| pill(tr("删除"), Msg::AskDelete)))
+            .push(self.index.map(|_| pill(tr("另存副本"), Msg::SaveCopy)))
             .push(
-                button(text("复制正文").size(13))
+                button(text(tr("复制正文")).size(13))
                     .padding([6, 10])
                     .style(style::soft)
                     .on_press_maybe((!self.body.is_empty()).then_some(Msg::Copy(None))),
             )
             .push(
-                button(text("保存").size(13))
+                button(text(tr("保存")).size(13))
                     .padding([7, 14])
                     .style(style::primary)
                     .on_press_maybe(self.dirty.then_some(Msg::Save)),
@@ -188,7 +189,7 @@ impl Panel {
         };
         let editor = container(
             column![
-                text_input("标题（可选）", &self.title)
+                text_input(tr("标题（可选）"), &self.title)
                     .id(TITLE)
                     .font(BOLD)
                     .size(17)
@@ -202,7 +203,7 @@ impl Panel {
                     .height(Fill)
                     .padding(0)
                     .size(15)
-                    .placeholder("输入常用回复、模板或多行文本…")
+                    .placeholder(tr("输入常用回复、模板或多行文本…"))
                     .line_height(text::LineHeight::Relative(1.55))
                     .wrapping(text::Wrapping::WordOrGlyph)
                     .key_binding(shortcut)
@@ -232,9 +233,9 @@ impl Panel {
         column![
             row![self.snippet_list(), editor].spacing(13).height(Fill),
             self.status(if cfg!(target_os = "macos") {
-                "搜索后回车复制首项  ·  正文中按 ⌘ S 保存  ·  本机明文存储，请勿存放密码"
+                tr("搜索后回车复制首项  ·  正文中按 ⌘ S 保存  ·  本机明文存储，请勿存放密码")
             } else {
-                "搜索后回车复制首项  ·  正文中按 Ctrl + S 保存  ·  本机明文存储，请勿存放密码"
+                tr("搜索后回车复制首项  ·  正文中按 Ctrl + S 保存  ·  本机明文存储，请勿存放密码")
             })
         ]
         .spacing(10)
@@ -245,8 +246,8 @@ impl Panel {
     fn emoji_view(&self) -> Element<'_, Msg> {
         let matches = find_symbols(self.group, &self.query);
         let mut tabs = row![].spacing(4).align_y(Center);
-        for (index, name) in std::iter::once("全部")
-            .chain(GROUPS.iter().map(|g| g.0))
+        for (index, name) in std::iter::once(tr("全部"))
+            .chain(GROUPS.iter().map(|g| tr(g.0)))
             .enumerate()
         {
             tabs = tabs.push(
@@ -261,9 +262,9 @@ impl Panel {
             grid = grid.push(
                 container(
                     text(if self.group == 0 {
-                        "未找到表情，试试“开心”或“点赞”"
+                        tr("未找到表情，试试“开心”或“点赞”")
                     } else {
-                        "当前分类没有匹配的表情，试试切换到「全部」"
+                        tr("当前分类没有匹配的表情，试试切换到「全部」")
                     })
                     .size(14)
                     .style(secondary),
@@ -272,6 +273,12 @@ impl Panel {
                 .padding(30),
             );
         }
+        // 较长的译名允许折行，短名称仍保持原来的紧凑网格。
+        let tile_height = if matches.iter().any(|(_, name)| name.chars().count() > 8) {
+            76
+        } else {
+            60
+        };
         for chunk in matches.chunks(10) {
             let mut tiles = row![].spacing(4);
             for &(symbol, name) in chunk {
@@ -280,7 +287,10 @@ impl Panel {
                         container(
                             column![
                                 text(symbol).font(emoji_font()).size(25),
-                                text(name).size(11).style(secondary)
+                                text(name)
+                                    .size(11)
+                                    .wrapping(text::Wrapping::WordOrGlyph)
+                                    .style(secondary)
                             ]
                             .spacing(2)
                             .align_x(Center),
@@ -288,7 +298,7 @@ impl Panel {
                         .center_x(Fill),
                     )
                     .width(67)
-                    .height(60)
+                    .height(tile_height)
                     .padding([4, 2])
                     .style(selectable(self.copied == Some(symbol)))
                     .on_press(Msg::Symbol(symbol, name)),
@@ -300,14 +310,14 @@ impl Panel {
             .first()
             .map(|&(symbol, name)| Msg::Symbol(symbol, name));
         column![
-            self.search("搜索表情、中文名称或分类", first),
+            self.search(tr("搜索表情、名称或分类"), first),
             tabs,
             scroll::named(RESULTS, grid),
             line(),
             row![
-                self.status("点击复制表情  ·  回车复制第一项"),
+                self.status(tr("点击复制表情  ·  回车复制第一项")),
                 space().width(Fill),
-                text(format!("{} 个表情", matches.len()))
+                text(trf!("{} 个表情", matches.len()))
                     .size(12)
                     .style(secondary)
             ]

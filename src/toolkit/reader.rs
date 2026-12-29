@@ -5,6 +5,7 @@ use iced::{
     Task,
     widget::{operation, text_editor::Content},
 };
+use rtools_i18n::tr;
 use std::{path::PathBuf, sync::Arc};
 
 #[derive(Default)]
@@ -101,7 +102,7 @@ impl Panel {
         }
         self.start_read(move || {
             if !path.is_absolute() || !path.is_file() {
-                return Err("请拖入 PNG、JPEG 图片或输入完整路径".into());
+                return Err(tr("请拖入 PNG、JPEG 图片或输入完整路径").into());
             }
             let bytes = crate::pictures::read_file(&path)?;
             rtools_tools::read_qr_png_or_jpeg(&bytes)

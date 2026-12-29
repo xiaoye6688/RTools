@@ -1,6 +1,7 @@
 //! A menu refers to a process instance, never to a sortable row or a bare PID.
 use super::{Entry, Msg, Panel, blocking};
 use iced::{Point, Task};
+use rtools_i18n::tr;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 pub(super) struct Prompt {
@@ -29,7 +30,7 @@ impl Target {
 
     fn submit(self) -> Result<(), String> {
         if self.protected() {
-            return Err("无法安全结束该进程".into());
+            return Err(tr("无法安全结束该进程").into());
         }
         // 重新查询这一项。原生层会在执行前再检查启动时间、所属用户和系统保护标记。
         let pid = Pid::from_u32(self.pid);
@@ -39,7 +40,7 @@ impl Target {
             true,
             ProcessRefreshKind::nothing().without_tasks(),
         );
-        let changed = "进程已退出或发生变化，请刷新后重试";
+        let changed = tr("进程已退出或发生变化，请刷新后重试");
         let process = system.process(pid).ok_or(changed)?;
         let name = super::process_name(process);
         if !self.matches(process.pid().as_u32(), process.start_time(), &name) {
@@ -67,7 +68,7 @@ impl Panel {
             .map(|&i| &self.data.processes[i])
             .find(|p| p.pid == pid && p.started == started)
         else {
-            self.outcome = Some(Err("进程已退出或发生变化，请重新选择".into()));
+            self.outcome = Some(Err(tr("进程已退出或发生变化，请重新选择").into()));
             return;
         };
         // Freeze this snapshot, including any refresh already in flight.
@@ -119,7 +120,7 @@ impl Panel {
         let Some(pid) = self.ending.take() else {
             return Task::none();
         };
-        self.outcome = Some(result.map(|_| format!("已向 PID {pid} 发送结束请求")));
+        self.outcome = Some(result.map(|_| pid));
         self.refresh()
     }
 }

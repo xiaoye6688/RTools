@@ -4,7 +4,7 @@ pub(crate) mod scroll;
 
 use iced::{
     Border, Color, Element, Fill, Font, Theme, color, font,
-    widget::{button, container, svg, text, text_input},
+    widget::{button, container, pick_list, svg, text, text_input},
 };
 
 pub const ACCENT: Color = color!(0xe96436);
@@ -103,6 +103,23 @@ pub fn card(theme: &Theme) -> container::Style {
         ..Default::default()
     }
 }
+
+pub(crate) fn picker(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
+    let p = palette(theme);
+    let outline = match status {
+        pick_list::Status::Active => p.border,
+        pick_list::Status::Hovered => p.muted,
+        pick_list::Status::Opened { .. } => ACCENT,
+    };
+    pick_list::Style {
+        text_color: p.fg,
+        placeholder_color: p.muted,
+        handle_color: p.subtle,
+        background: p.field.into(),
+        border: border(outline, 8.0),
+    }
+}
+
 pub fn secondary(theme: &Theme) -> text::Style {
     text::Style {
         color: Some(palette(theme).muted),

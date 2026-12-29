@@ -4,6 +4,7 @@ use iced::{
     Task,
     widget::{operation, scrollable, text_editor},
 };
+use rtools_i18n::{tr, trf};
 
 impl Panel {
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
@@ -71,11 +72,15 @@ impl Panel {
             Msg::Listed(result) => self.listed(result),
             Msg::Open(id) if matches!(self.page, Page::Details(_)) => return self.open(Some(&id)),
             Msg::Open(id) => return self.select(Some(&id)),
+            Msg::Access(action) => return self.access(action),
             Msg::Input(value) => {
+                if self.runner.busy || self.runner.grant.confirming {
+                    return Task::none();
+                }
                 self.runner.reset(value);
                 self.message = None;
             }
-            Msg::Run(row) => return self.run(row),
+            Msg::Run(row) => return self.run(row, None),
             Msg::EditField(index) => return self.edit_field(index),
             Msg::Edit(action) => self.edit(action),
             Msg::CancelEdit => {
@@ -89,7 +94,8 @@ impl Panel {
             Msg::Copied(revision, result) => {
                 self.runner.copying = false;
                 if revision == self.runner.revision {
-                    self.message = Some(result.err().unwrap_or_else(|| "已复制到剪贴板".into()));
+                    self.message =
+                        Some(result.err().unwrap_or_else(|| tr("已复制到剪贴板").into()));
                 }
             }
         }
@@ -100,7 +106,7 @@ impl Panel {
         blocking(
             || {
                 webbrowser::open("https://github.com/xiaoye6688/RTools/tree/main/marketplace")
-                    .map_err(|e| format!("无法打开发布指南 · {e}"))
+                    .map_err(|e| trf!("无法打开发布指南 · {}", e))
             },
             Msg::FolderResult,
         )
@@ -110,7 +116,7 @@ impl Panel {
         blocking(
             move || {
                 let root = super::catalog::root(runtime);
-                std::fs::create_dir_all(&root).map_err(|e| format!("无法创建插件目录 · {e}"))?;
+                std::fs::create_dir_all(&root).map_err(|e| trf!("无法创建插件目录 · {}", e))?;
                 rtools_catalog::open(&root.to_string_lossy())
             },
             Msg::FolderResult,
@@ -128,7 +134,7 @@ impl Panel {
                 self.offline = offline;
             }
             Err(e) if matches!(self.page, Page::Market) => {
-                self.message = Some(format!("获取市场目录失败 · {e}"))
+                self.message = Some(trf!("获取市场目录失败 · {}", e))
             }
             Err(_) => {}
         }
@@ -157,7 +163,7 @@ impl Panel {
         if let Some((_, editor)) = &mut self.runner.editing {
             if matches!(&action,text_editor::Action::Edit(text_editor::Edit::Paste(value)) if value.len() > 32 * 1024)
             {
-                self.message = Some("字段内容不能超过 32 KiB".into());
+                self.message = Some(tr("字段内容不能超过 32 KiB").into());
                 return;
             }
             editor.perform(action);
@@ -165,21 +171,22 @@ impl Panel {
     }
 
     fn rendered(&mut self, revision: u64, result: Result<std::sync::Arc<super::Output>, String>) {
-        self.runner.busy = false;
         if revision == self.runner.revision {
+            self.runner.busy = false;
             match result {
                 Ok(output) => {
+                    self.runner.dismissed = false;
                     self.runner.result = Some(output);
                     self.runner.editing = None;
                 }
-                Err(e) => self.message = Some(format!("运行失败 · {e}")),
+                Err(e) => self.message = Some(trf!("运行失败 · {}", e)),
             }
         }
     }
 
     fn open_market(&mut self) -> Task<Msg> {
         self.importing = None;
-        self.runner.reset(String::new());
+        self.runner.leave();
         self.removing = None;
         self.pending_details = None;
         self.page = Page::Market;
@@ -193,11 +200,21 @@ impl Panel {
         focus
     }
 
-    fn run(&mut self, row: Option<usize>) -> Task<Msg> {
+    pub(super) fn run(&mut self, row: Option<usize>, approval: Option<u64>) -> Task<Msg> {
         let Page::Runner(plugin) = &self.page else {
             return Task::none();
         };
         if self.runner.busy {
+            return Task::none();
+        }
+        if self.runner.grant.confirming
+            && (approval != Some(self.runner.revision) || self.runner.grant.install.is_some())
+        {
+            return Task::none();
+        }
+        if row.is_none() && plugin.extension.local_only() && !self.runner.grant.confirming {
+            self.runner.grant.confirming = true;
+            self.message = None;
             return Task::none();
         }
         let token = if let Some(index) = row {
@@ -213,6 +230,9 @@ impl Panel {
         };
 
         let plugin = plugin.clone();
+        let grant = self.runner.grant.clone();
+        self.runner.grant.confirming = false;
+        self.runner.grant.capture = false;
         let input = self.runner.input.clone();
         self.message = None;
         self.runner.busy = true;
@@ -223,7 +243,7 @@ impl Panel {
         self.runner.revision += 1;
         let revision = self.runner.revision;
         blocking(
-            move || plugin.execute(&input, token.as_deref()),
+            move || plugin.execute_with(&input, token.as_deref(), grant),
             move |result| Msg::Rendered(revision, result),
         )
     }
@@ -246,11 +266,19 @@ impl Panel {
             move || {
                 if picture {
                     rtools_clipboard::copy_png(
-                        result.view.image.as_deref().ok_or("没有可复制的图片")?,
+                        result
+                            .view
+                            .image
+                            .as_deref()
+                            .ok_or_else(|| tr("没有可复制的图片"))?,
                     )
                 } else {
                     rtools_clipboard::copy_text(
-                        result.view.copy.as_deref().ok_or("没有可复制的内容")?,
+                        result
+                            .view
+                            .copy
+                            .as_deref()
+                            .ok_or_else(|| tr("没有可复制的内容"))?,
                     )
                 }
             },

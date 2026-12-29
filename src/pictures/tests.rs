@@ -48,8 +48,58 @@ fn sample() -> Preview {
 
 fn panel_with_image() -> Panel {
     let mut panel = Panel::default();
-    let _ = panel.loaded(Some("sample.png".into()), Ok(sample()));
+    let _ = panel.loaded(Some("sample.png".into()), ImageFormat::Png, Ok(sample()));
     panel
+}
+
+#[test]
+fn selected_image_suggests_the_other_format_without_writing_files() {
+    let directory = tempfile::tempdir().unwrap();
+    for (name, output) in [
+        ("图片.PnG", "图片-export.jpg"),
+        ("图片.JPG", "图片-export.png"),
+        ("图片.JpEg", "图片-export.png"),
+    ] {
+        let path = directory.path().join(name);
+        let mut panel = Panel::default();
+        let _ = panel.convert_selected(path.clone());
+        let _ = panel.update(Msg::Loaded(panel.token, Some(path.clone()), Ok(sample())));
+        assert_eq!(PathBuf::from(&panel.path), path);
+        assert_eq!(PathBuf::from(&panel.out), directory.path().join(output));
+        assert!(panel.job.is_none() && panel.preview.is_some());
+        assert!(!directory.path().join(output).exists());
+        let _ = panel.update(Msg::Clear);
+        assert!(panel.out.is_empty() && panel.preview.is_none());
+    }
+}
+
+#[test]
+fn conversion_choice_applies_only_to_its_successful_load() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("新图.png");
+    let mut panel = panel_with_image();
+    let _ = panel.convert_selected(path.clone());
+    let _ = panel.update(Msg::Loaded(
+        panel.token,
+        Some(path.clone()),
+        Err("损坏".into()),
+    ));
+    assert_eq!(panel.out, "sample-export.png");
+    let _ = panel.convert_selected(path.clone());
+    let stale = panel.token;
+    let _ = panel.dropped(path.clone());
+    let _ = panel.update(Msg::Loaded(stale, Some(path.clone()), Ok(sample())));
+    assert_eq!(panel.out, "sample-export.png");
+    let _ = panel.update(Msg::Loaded(panel.token, Some(path.clone()), Ok(sample())));
+    assert_eq!(
+        PathBuf::from(&panel.out),
+        directory.path().join("新图-export.png")
+    );
+    let _ = panel.convert_selected(path.clone());
+    let stale = panel.token;
+    panel.reset(false);
+    let _ = panel.update(Msg::Loaded(stale, Some(path), Ok(sample())));
+    assert!(panel.out.is_empty() && panel.preview.is_none());
 }
 
 #[test]
@@ -104,7 +154,7 @@ fn latest_image_replaces_both_operations_and_discards_stale_results() {
     let stale = panel.token;
     let _ = panel.captured(Ok(vec![]));
     let _ = panel.update(Msg::Loaded(stale, Some("old.jpg".into()), Ok(sample())));
-    assert!(panel.job == Some(Job::Loading));
+    assert!(panel.job == Some(Job::Loading(ImageFormat::Png)));
     let _ = panel.update(Msg::Loaded(
         panel.token,
         Some("new.jpg".into()),

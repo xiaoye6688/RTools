@@ -24,5 +24,9 @@ fn main() -> iced::Result {
     if rtools_plugins::run_worker_if_requested() {
         return Ok(());
     }
+    #[cfg(feature = "legacy-js")]
+    if plugins::webview::run_if_requested() {
+        return Ok(());
+    }
     launcher::run()
 }

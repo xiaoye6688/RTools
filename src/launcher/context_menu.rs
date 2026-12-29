@@ -1,6 +1,6 @@
 //! 图标右键菜单。仅记录点中的项目，选择操作后再分发给原有的启动、固定和整理逻辑。
 
-use super::library::{Shelf, tool_item};
+use super::library::{Match, Shelf, tool_item};
 use super::{Launcher, Msg, Page, Section, links};
 use crate::style::{self, glyph, line, pointer::axis, secondary};
 use iced::keyboard::{Key, key::Named};
@@ -11,6 +11,7 @@ use iced::{
     },
 };
 use iced::{Element, Size, Task, keyboard, window};
+use rtools_i18n::tr;
 use rtools_store::Item;
 use std::path::Path;
 
@@ -116,7 +117,7 @@ impl Menu {
             let selected = self.highlight == Some(action);
             let content = row![
                 glyph(icon, 16),
-                text(title).size(13),
+                text(tr(title)).size(13),
                 Space::new().width(Fill),
                 text(shortcut).style(secondary).size(12)
             ]
@@ -196,6 +197,8 @@ impl Launcher {
             actions.push(Unpin);
         } else if item.target.starts_with("copy:") {
             actions.push(CopyResult);
+        } else if Match::parse(&item.target).is_some() {
+            actions.push(Open);
         } else {
             actions.push(Open);
             actions.push(if self.state.is_pinned(&item.target) {

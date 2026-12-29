@@ -11,10 +11,12 @@ use rtools_store::{Item, State};
 use std::fs;
 use std::path::PathBuf;
 
+mod language;
 #[cfg(feature = "legacy-js")]
 mod market;
 mod monitor;
 mod pins;
+mod search;
 mod tools;
 #[cfg(feature = "legacy-js")]
 mod utools;
@@ -30,6 +32,7 @@ pub enum Step {
     WaitOcr,
     WaitQr(u8),
     WaitMonitor(u8),
+    SearchMenu(u8),
     Capture,
     Frame(window::Screenshot),
     Reopen,
@@ -58,6 +61,25 @@ impl Run {
             return None;
         }
         fs::create_dir_all(&dir).ok()?;
+        if std::env::args().any(|a| a == "--smoke-language") {
+            assert!(
+                fs::read_dir(&dir).ok()?.next().is_none(),
+                "语言自检需要全新的空目录"
+            );
+            return Some(Self::language_run(dir));
+        }
+        if std::env::args().any(|a| a == "--smoke-search") {
+            assert!(
+                fs::read_dir(&dir).ok()?.next().is_none(),
+                "搜索网格自检需要全新的空目录"
+            );
+            return Some(Self {
+                dir,
+                pages: search::PAGES.to_vec(),
+                frame: 0,
+                focus: vec![],
+            });
+        }
         if std::env::args().any(|a| a == "--smoke-panel") {
             assert!(
                 fs::read_dir(&dir).ok()?.next().is_none(),
@@ -70,9 +92,21 @@ impl Run {
                     "super-result",
                     "super-reuse",
                     "super-files",
+                    "super-convert",
+                    "super-images",
+                    "super-batch",
+                    "super-pair",
+                    "super-compare",
+                    "super-json",
+                    "super-format",
+                    "super-empty",
                     "super-settings",
                     "super-models",
                     "super-ai",
+                    #[cfg(feature = "legacy-js")]
+                    "super-plugin",
+                    #[cfg(feature = "legacy-js")]
+                    "super-permission",
                 ],
                 frame: 0,
                 focus: vec![],
@@ -145,6 +179,7 @@ impl Launcher {
         };
         let id = self.main_window.unwrap_or(self.window);
         match step {
+            Step::Inspect if run.is_search_sample() => self.smoke_search(search::PAGES[0]),
             Step::Inspect if run.pages[0] == "super-text" => self.panel_sample("super-text"),
             Step::Inspect => {
                 operation::is_focused(SEARCH).map(|yes| Msg::Smoke(Step::Focused(yes)))
@@ -166,6 +201,7 @@ impl Launcher {
                 after(300, Msg::Smoke(Step::Capture))
             }
             Step::WaitMonitor(remaining) => self.wait_monitor(remaining),
+            Step::SearchMenu(remaining) => self.capture_search_menu(remaining),
             Step::Capture => window::screenshot(id).map(|frame| Msg::Smoke(Step::Frame(frame))),
             Step::Frame(frame) => {
                 let filename = run.dir.join(format!("{}.png", run.pages[run.frame]));
@@ -183,13 +219,26 @@ impl Launcher {
                 }
                 run.frame += 1;
                 let next = run.pages.get(run.frame).copied();
-                if run.pages[0] == "super-text" {
+                if run.pages[0] == "language-home" {
+                    return self.smoke_language(next);
+                }
+                if run.pages[0] == "super-text" || run.is_search_sample() {
+                    let search = run.is_search_sample();
                     if let Some(page) = next {
-                        return self.panel_sample(page);
+                        return if search {
+                            self.smoke_search(page)
+                        } else {
+                            self.panel_sample(page)
+                        };
                     }
+                    let suite = if search { "search" } else { "panel" };
                     fs::write(
                         run.dir.join("smoke.txt"),
-                        format!("frames={} panel=selection,translation,reuse,files,settings,models,ai (fixtures)\n",run.frame),
+                        format!(
+                            "frames={} {suite}={} (fixtures)\n",
+                            run.frame,
+                            run.pages.join(",")
+                        ),
                     )
                     .expect("write diagnostics");
                     return iced::exit();

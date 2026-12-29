@@ -6,6 +6,7 @@ use iced::{
     Center, Element, Fill, Theme,
     widget::{Space, button, column, container, row, text, text_input},
 };
+use rtools_i18n::{tr, trf};
 
 fn message(action: Action) -> Msg {
     change(Change::Models(action))
@@ -16,8 +17,8 @@ impl Draft {
         let picker = &self.models;
         let ready = !self.saving && !self.testing;
         let mut fields = row![
-            text("模型 ID").size(13).width(72),
-            text_input("手动填写或从列表选择", model)
+            text(tr("模型 ID")).size(13).width(88),
+            text_input(tr("手动填写或从列表选择"), model)
                 .style(field_style)
                 .on_input(|id| change(Change::Model(id)))
                 .size(13)
@@ -27,9 +28,9 @@ impl Draft {
         .align_y(Center);
         if !picker.items.is_empty() && !picker.loading() {
             let label = if picker.open {
-                "收起列表".to_string()
+                tr("收起列表").to_string()
             } else {
-                format!("选择模型 · {}", picker.items.len())
+                trf!("选择模型 · {}", picker.items.len())
             };
             fields = fields.push(
                 button(text(label).size(13))
@@ -39,11 +40,11 @@ impl Draft {
             );
         }
         let (label, action) = if picker.loading() {
-            ("取消获取", Action::Cancel)
+            (tr("取消获取"), Action::Cancel)
         } else if picker.items.is_empty() {
-            ("获取模型", Action::Fetch)
+            (tr("获取模型"), Action::Fetch)
         } else {
-            ("刷新列表", Action::Fetch)
+            (tr("刷新列表"), Action::Fetch)
         };
         fields = fields.push(
             button(text(label).size(13))
@@ -54,7 +55,7 @@ impl Draft {
         let mut body = column![fields].spacing(6);
         if let Some(e) = &picker.error {
             body = body.push(row![
-                Space::new().width(80),
+                Space::new().width(96),
                 text(e).width(Fill).size(12).color(style::ACCENT)
             ]);
         }
@@ -65,7 +66,7 @@ impl Draft {
             } else {
                 current
             };
-            body = body.push(row![Space::new().width(80), picker.list(current)]);
+            body = body.push(row![Space::new().width(96), picker.list(current)]);
         }
         body.into()
     }
@@ -77,7 +78,7 @@ impl Picker {
         let count = filtered.len();
         let pages = count.div_ceil(PAGE);
         let first = self.page * PAGE;
-        let search = text_input("搜索模型名称", &self.query)
+        let search = text_input(tr("搜索模型名称"), &self.query)
             .id(SEARCH)
             .on_input(|q| message(Action::Filter(q)))
             .on_submit_maybe(
@@ -92,7 +93,7 @@ impl Picker {
             glyph("search", 15),
             search,
             style::clear_search(&self.query, message(Action::Filter(String::new()))),
-            text(format!("{count} 个模型")).size(12).style(secondary),
+            text(trf!("{} 个模型", count)).size(12).style(secondary),
         ]
         .align_y(Center)
         .spacing(7);
@@ -119,7 +120,7 @@ impl Picker {
         if count == 0 {
             list = list.push(
                 container(
-                    text("没有匹配的模型，可更换关键词或手动填写 ID")
+                    text(tr("没有匹配的模型，可更换关键词或手动填写 ID"))
                         .size(12)
                         .style(secondary),
                 )
@@ -136,7 +137,7 @@ impl Picker {
             ]
             .align_y(Center);
             if selected {
-                content = content.push(text("当前").size(12).color(style::ACCENT));
+                content = content.push(text(tr("当前")).size(12).color(style::ACCENT));
             }
             list = list.push(
                 button(content)

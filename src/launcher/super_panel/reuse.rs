@@ -1,5 +1,6 @@
 //! 复用译文只调整当前面板的本地状态，不发起翻译，也不写入偏好。
 use super::{Language, MAX_TEXT, Panel, Selection, Session};
+use rtools_i18n::tr;
 
 pub(super) struct Original {
     text: String,
@@ -25,7 +26,7 @@ impl Panel {
         };
         if translation.len() > MAX_TEXT {
             s.output = Some(translation);
-            s.notice = Some("译文超过 64 KiB，请复制后分段处理".into());
+            s.notice = Some(tr("译文超过 64 KiB，请复制后分段处理").into());
             return;
         }
         let original = Original {
@@ -65,8 +66,8 @@ impl Panel {
 
     pub(super) fn paste(&mut self, result: Result<String, String>) -> bool {
         let value = match result {
-            Ok(value) if value.len() > MAX_TEXT => Err("面板最多输入 64 KiB".to_owned()),
-            Ok(value) if value.trim().is_empty() => Err("剪贴板中没有可用的文本".to_owned()),
+            Ok(value) if value.len() > MAX_TEXT => Err(tr("面板最多输入 64 KiB").to_owned()),
+            Ok(value) if value.trim().is_empty() => Err(tr("剪贴板中没有可用的文本").to_owned()),
             other => other,
         };
         match value {

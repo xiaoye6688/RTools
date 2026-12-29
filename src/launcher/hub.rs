@@ -13,6 +13,7 @@ use iced::{
     widget::{Space, button, column, container, image, row, text},
 };
 use iced::{Element, Size, Task, window};
+use rtools_i18n::{tr, trf};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Section {
@@ -27,12 +28,12 @@ pub enum Section {
 impl Section {
     fn label(self) -> &'static str {
         match self {
-            Self::Home => "工作台",
+            Self::Home => tr("工作台"),
             #[cfg(feature = "legacy-js")]
-            Self::Market => "插件市场",
-            Self::Plugins => "我的插件",
-            Self::Super => "超级面板",
-            Self::Settings => "设置",
+            Self::Market => tr("插件市场"),
+            Self::Plugins => tr("我的插件"),
+            Self::Super => tr("超级面板"),
+            Self::Settings => tr("设置"),
         }
     }
 }
@@ -199,9 +200,7 @@ impl Launcher {
         {
             button(
                 row![
-                    text(format!("新版 {}", release.version))
-                        .size(13)
-                        .font(BOLD),
+                    text(trf!("新版 {}", release.version)).size(13).font(BOLD),
                     glyph("forward", 14)
                 ]
                 .align_y(Center)
@@ -213,7 +212,7 @@ impl Launcher {
             .into()
         } else {
             container(
-                text(concat!("版本  ", env!("CARGO_PKG_VERSION")))
+                text(trf!("版本  {}", env!("CARGO_PKG_VERSION")))
                     .size(13)
                     .style(secondary),
             )
@@ -253,16 +252,16 @@ impl Launcher {
 
     pub(super) fn main_view(&self) -> Element<'_, Msg> {
         let shortcut = if cfg!(target_os = "macos") {
-            "⌥ 空格"
+            tr("⌥ 空格")
         } else if self.state.settings.double_alt {
-            "双击 Alt"
+            tr("双击 Alt")
         } else {
-            "Ctrl + 空格"
+            tr("Ctrl + 空格")
         };
         let search = button(
             row![
                 glyph("search", 16),
-                text("快捷搜索").size(14),
+                text(tr("快捷搜索")).size(14),
                 key(shortcut)
             ]
             .spacing(9)
@@ -280,10 +279,20 @@ impl Launcher {
         if self.section == Section::Plugins
             && let Some(item) = self.plugin.active_item()
         {
-            let label = if self.state.is_pinned(&item.target) {
-                "取消固定"
+            let pinned = self.state.is_pinned(&item.target);
+            #[cfg(feature = "legacy-js")]
+            if !pinned && self.plugin.pin_requested() {
+                heading = heading
+                    .push(text(tr("插件请求固定到首页")).size(13))
+                    .push(pill(
+                        tr("暂不"),
+                        Msg::Plugins(crate::plugins::Panel::dismiss_pin()),
+                    ));
+            }
+            let label = if pinned {
+                tr("取消固定")
             } else {
-                "固定到搜索首页"
+                tr("固定到搜索首页")
             };
             heading = heading.push(pill(label, Msg::Pin(item.clone())));
         }
@@ -319,19 +328,19 @@ impl Launcher {
         let mut groups = column![].spacing(18);
         for (title, tools) in [
             (
-                "日常效率",
+                tr("日常效率"),
                 ["memo", "todo", "calendar", "focus", "calculator"],
             ),
             (
-                "文本与剪贴板",
+                tr("文本与剪贴板"),
                 ["clipboard", "snippets", "emoji", "file-compare", "qr-code"],
             ),
             (
-                "图像与文件",
+                tr("图像与文件"),
                 ["screenshot", "ocr", "image", "color-picker", "archive"],
             ),
             (
-                "开发与系统",
+                tr("开发与系统"),
                 [
                     "json-format",
                     "timestamp",
@@ -348,9 +357,12 @@ impl Launcher {
                     .menu
                     .as_ref()
                     .is_some_and(|m| m.target == context_menu::Target::Workspace(id));
-                let tile = column![self.icon(&item, 36), text(item.name).size(14)]
-                    .spacing(9)
-                    .align_x(Center);
+                let tile = column![
+                    self.icon(&item, 36),
+                    text(item.name).size(14).align_x(Center)
+                ]
+                .spacing(9)
+                .align_x(Center);
                 tiles = tiles.push(pointer::target(
                     context_menu::Target::Workspace(id),
                     button(container(tile).center_x(Fill).center_y(88))

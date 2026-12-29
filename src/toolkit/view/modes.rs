@@ -5,14 +5,47 @@ use iced::{
     Center, Element,
     widget::{Row, container, row},
 };
+use rtools_i18n::tr;
 use rtools_tools::modes;
+use std::fmt;
+
+// 选择结果只依赖工具库的模式编号。译文相同也不会选错操作。
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Mode {
+    index: usize,
+    label: &'static str,
+}
+
+impl fmt::Display for Mode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(tr(self.label))
+    }
+}
+
+fn picker(
+    labels: &'static [&'static str],
+    first: usize,
+    selected: usize,
+    placeholder: &'static str,
+) -> Element<'static, Msg> {
+    let items = labels
+        .iter()
+        .enumerate()
+        .map(|(offset, &label)| Mode {
+            index: first + offset,
+            label,
+        })
+        .collect::<Vec<_>>();
+    let current = items.iter().find(|item| item.index == selected).copied();
+    mode_picker(items, current, |item| Msg::Mode(item.index), placeholder)
+}
 
 fn choices(items: impl IntoIterator<Item = (&'static str, bool, Msg)>) -> Element<'static, Msg> {
     let mut tabs = row![].spacing(3);
     for (label, active, message) in items {
         tabs = tabs.push(
             action(label, message)
-                .padding([5, 10])
+                .padding([5, 7])
                 .style(style::selectable(active)),
         );
     }
@@ -54,19 +87,20 @@ impl Panel {
 
     fn json_controls(&self) -> Row<'static, Msg> {
         let options = modes("json-format");
+        // 工具栏还需容纳下拉框和执行按钮。长译文下将两个转义操作移入下拉框。
+        let units: usize = options[..5]
+            .iter()
+            .flat_map(|name| tr(name).chars())
+            .map(|c| if c.is_ascii() { 1 } else { 2 })
+            .sum();
+        let visible = if units > 38 { 3 } else { 5 };
         let tabs = choices(
-            options[..5]
+            options[..visible]
                 .iter()
                 .enumerate()
                 .map(|(index, &label)| (label, self.mode == index, Msg::Mode(index))),
         );
-        let more = &options[5..];
-        let extra = mode_picker(
-            more,
-            (self.mode >= 5).then(|| options[self.mode]),
-            move |selected| Msg::Mode(5 + more.iter().position(|&s| s == selected).unwrap_or(0)),
-            "更多操作",
-        );
+        let extra = picker(&options[visible..], visible, self.mode, "更多操作");
         row![tabs, extra].spacing(8).align_y(Center)
     }
 
@@ -105,12 +139,7 @@ impl Panel {
         let mut bar = row![tabs];
         if self.mode < 6 {
             let options = &modes("color-picker")[..6];
-            bar = bar.push(mode_picker(
-                options,
-                Some(options[self.mode]),
-                move |selected| Msg::Mode(options.iter().position(|&s| s == selected).unwrap_or(0)),
-                "选择格式",
-            ));
+            bar = bar.push(picker(options, 0, self.mode, "选择格式"));
         }
         bar
     }

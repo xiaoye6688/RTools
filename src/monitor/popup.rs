@@ -8,6 +8,7 @@ use iced::{
         text,
     },
 };
+use rtools_i18n::tr;
 
 impl Panel {
     /// Keep the base in the same position so opening the menu preserves list scroll.
@@ -59,7 +60,7 @@ fn action_color(theme: &Theme, protected: bool) -> Color {
 }
 
 fn menu(target: &Target, at: Point, size: Size) -> Element<'static, Msg> {
-    let width = 184.;
+    let width = 220.;
     let height = 75.;
     let protected = target.protected();
     let label = if protected {
@@ -72,7 +73,7 @@ fn menu(target: &Target, at: Point, size: Size) -> Element<'static, Msg> {
             style::glyph("end-process", 16).style(move |theme, _| svg::Style {
                 color: Some(action_color(theme, protected)),
             }),
-            text(label).size(14)
+            text(tr(label)).size(14)
         ]
         .spacing(9)
         .align_y(Center),
@@ -112,11 +113,11 @@ fn menu(target: &Target, at: Point, size: Size) -> Element<'static, Msg> {
 }
 
 fn confirmation(target: &Target, ticket: u64) -> Element<'_, Msg> {
-    let cancel = button(text("取消").size(14))
+    let cancel = button(text(tr("取消")).size(14))
         .padding([8, 18])
         .style(style::soft)
         .on_press(Msg::Dismiss);
-    let end = button(text("结束进程").size(14))
+    let end = button(text(tr("结束进程")).size(14))
         .padding([8, 18])
         .style(style::danger)
         .on_press(Msg::ConfirmEnd(ticket));
@@ -138,9 +139,9 @@ fn confirmation(target: &Target, ticket: u64) -> Element<'_, Msg> {
     .style(style::card);
     container(
         column![
-            text("确定要结束此进程吗？").size(18).font(BOLD),
+            text(tr("确定要结束此进程吗？")).size(18).font(BOLD),
             identity,
-            text("未保存的更改可能会丢失。请先保存需要保留的内容。")
+            text(tr("未保存的更改可能会丢失。请先保存需要保留的内容。"))
                 .size(14)
                 .style(secondary),
             row![Space::new().width(Fill), cancel, end]

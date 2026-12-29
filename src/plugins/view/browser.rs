@@ -9,6 +9,7 @@ use iced::{
     Center, Element, Fill,
     widget::{button, column, container, row, space, text},
 };
+use rtools_i18n::{tr, trf};
 
 impl Panel {
     pub(super) fn browser(&self, market: bool) -> Element<'_, Msg> {
@@ -33,17 +34,17 @@ impl Panel {
 
     fn market_footer(&self, count: usize) -> Element<'_, Msg> {
         let origin = if self.listing {
-            "正在读取目录…"
+            tr("正在读取目录…")
         } else {
             self.catalog_label()
         };
         row![
-            text(format!("{count} 个结果    ·    {origin}"))
+            text(trf!("{} 个结果    ·    {}", count, origin))
                 .size(12)
                 .style(secondary),
             space::horizontal(),
             button(
-                row![text("如何发布插件").size(13), glyph("open", 14)]
+                row![text(tr("如何发布插件")).size(13), glyph("open", 14)]
                     .spacing(6)
                     .align_y(Center)
             )
@@ -80,7 +81,7 @@ impl Panel {
         };
         if count > self.shown {
             list = list.push(
-                container(pill("加载更多", Msg::More))
+                container(pill(tr("加载更多"), Msg::More))
                     .center_x(Fill)
                     .padding(8),
             );
@@ -128,31 +129,33 @@ impl Panel {
 
     fn market_entry(&self, index: usize, item: &Listing) -> Element<'static, Msg> {
         let status = if self.installing.as_ref() == Some(&item.id) {
-            "处理中…"
+            tr("处理中…")
         } else if let Some(plugin) = self.local_plugin(item) {
             if plugin.state == State::Invalid {
-                "状态异常"
+                tr("状态异常")
             } else if plugin.receipt.is_none() {
-                "其他来源"
+                tr("其他来源")
             } else if self.update_available(item) {
-                "可更新"
+                tr("可更新")
             } else if plugin.state.available() {
-                "已安装"
+                tr("已安装")
             } else {
-                "已停用"
+                tr("已停用")
             }
         } else if item.compatibility().is_err() {
-            "不兼容"
+            tr("不兼容")
         } else {
-            "查看详情"
+            tr("查看详情")
         };
         let author = if item.author.is_empty() {
             &item.id
         } else {
             &item.author
         };
-        let badge = if item.featured { "推荐 · " } else { "" };
-        let by = format!("{badge}{} · {author} · v{}", item.category, item.version);
+        let mut by = format!("{} · {author} · v{}", item.category, item.version);
+        if item.featured {
+            by = format!("{} · {by}", tr("推荐"));
+        }
         entry(
             &item.name,
             &item.description,
@@ -171,12 +174,11 @@ fn matches_local(query: &str, plugin: &Plugin) -> bool {
     matches_query(
         query,
         &[&plugin.item.name, &plugin.item.target, &plugin.description],
-    ) || (plugin.utools
-        && ("utools".contains(query)
-            || plugin
-                .commands
-                .iter()
-                .any(|cmd| cmd.to_lowercase().contains(query))))
+    ) || (plugin.utools && "utools".contains(query))
+        || plugin
+            .commands
+            .iter()
+            .any(|cmd| cmd.to_lowercase().contains(query))
 }
 
 #[cfg(test)]

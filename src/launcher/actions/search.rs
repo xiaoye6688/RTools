@@ -1,7 +1,8 @@
-use crate::launcher::library::{Entry, file_item};
-use crate::launcher::{Launcher, Msg, Page, library, links};
+use crate::launcher::library::{Entry, Match, file_item};
+use crate::launcher::{Launcher, Msg, Page, Section, library, links};
 use iced::Task;
 use iced::widget::image::Handle;
+use rtools_i18n::{tr, trf};
 use rtools_search::FileIndex;
 use rtools_store::Item;
 use std::path::PathBuf;
@@ -50,7 +51,9 @@ impl Launcher {
         if rev == self.revision {
             self.loading_files = false;
             self.awaiting_index |= self.index.as_ref().is_some_and(FileIndex::is_scanning);
+            let selected = self.result_selection_target();
             library::add_files(&mut self.items, files);
+            self.restore_selection(selected);
             return self.load_icons();
         }
 
@@ -83,24 +86,68 @@ impl Launcher {
             if !pins.is_pinned(&item.target) {
                 return self.handle(Msg::Pin(item));
             }
-            self.notice = Some("已在固定区".into())
+            self.notice = Some(tr("已在固定区").into())
         }
 
         Task::none()
     }
 
     pub(super) fn turn_page(&mut self, step: i32) -> Task<Msg> {
-        if self.is_launcher() && self.items.len() > self.capacity() {
-            let start = self
-                .offset
-                .saturating_add_signed(step as isize * self.capacity() as isize);
-            if start < self.items.len() {
-                self.pin_hover = None;
-                return self.select(start);
-            }
+        if self.is_launcher()
+            && let Some(start) = self.pages().turn(step)
+        {
+            self.pin_hover = None;
+            return self.select(start);
         }
 
         Task::none()
+    }
+
+    /// 仅由显式选择进入。搜索过程不生成外部网址，也不将搜索词交给插件。
+    pub(in crate::launcher) fn use_match(&mut self, action: Match) -> Task<Msg> {
+        let query = self.query.trim();
+        if !self.is_launcher() || query.is_empty() || query.len() > 512 {
+            return Task::none();
+        }
+        let input = query.to_owned();
+        match action {
+            Match::Translate => {
+                self.present_panel(Ok(rtools_desktop::Selection::Text(input)), false)
+            }
+            Match::Plugins => {
+                #[cfg(feature = "legacy-js")]
+                let open = self.open_section(Section::Market, None);
+                #[cfg(not(feature = "legacy-js"))]
+                let open = self.open_section(Section::Plugins, None);
+                let filter = self.plugin.update(crate::plugins::Msg::Filter(input));
+                Task::batch([open, filter.map(Msg::Plugins)])
+            }
+            Match::Clipboard => {
+                let open = self.open_tool("clipboard", None);
+                let filter = self
+                    .clips
+                    .update(crate::history::Msg::Search(input), self.history.as_mut());
+                Task::batch([open, filter.map(Msg::History)])
+            }
+            Match::Files => {
+                let search = self.query_changed(format!("file: {input}"));
+                Task::batch([
+                    search,
+                    self.focus()
+                        .chain(iced::widget::operation::move_cursor_to_end(
+                            crate::launcher::SEARCH,
+                        )),
+                ])
+            }
+            Match::Baidu | Match::Bing => {
+                let prefix = if action == Match::Baidu { "bd " } else { "?" };
+                if let Some(link) = links::link(&format!("{prefix}{input}")) {
+                    return self.launch(link);
+                }
+                self.notice = Some(tr("搜索词太长，请缩短后再试").into());
+                Task::none()
+            }
+        }
     }
 
     pub(super) fn started(&mut self, item: Item, result: Result<(), String>) -> Task<Msg> {
@@ -116,7 +163,7 @@ impl Launcher {
                 }
             }
             Err(e) => {
-                self.notice = Some(format!("无法打开 {}，{e}", item.name));
+                self.notice = Some(trf!("无法打开 {}，{}", item.name, e));
                 return self.show();
             }
         }

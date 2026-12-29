@@ -1,9 +1,11 @@
 //! 搜索结果、窗口可见性、页面切换与打开目标。
 
-use super::library::{COLUMNS, HOME_CAPACITY, LIST, MAX_PINS, PAGE, Shelf, is_external, is_plugin};
+use super::library::{
+    COLUMNS, HOME_CAPACITY, MAX_PINS, Match, PAGE, Pages, Shelf, is_external, is_plugin,
+};
 use super::{
-    GRID_HEIGHT, Launcher, Msg, PANEL_HEIGHT, Page, ROW_GAP, SEARCH, Section, TILE_HEIGHT, TITLE,
-    WIDTH, after, home_height, links, pin_editor,
+    GRID_HEIGHT, Launcher, Msg, PANEL_HEIGHT, Page, ROW_GAP, SEARCH, Section, TILE_HEIGHT, WIDTH,
+    after, home_height, links, pin_editor, search_title,
 };
 use crate::task::blocking;
 use iced::Task;
@@ -26,13 +28,9 @@ impl Launcher {
             return pin_editor::size(self.visible_items().len());
         }
         let height = match self.page {
-            Page::Super => {
-                return self
-                    .panel
-                    .size(!self.state.settings.super_panel.tools.is_empty());
-            }
+            Page::Super => return self.panel_size(),
             Page::Tool(_) => PANEL_HEIGHT,
-            _ if self.searching() => 472,
+            _ if self.searching() => self.result_height(),
             Page::Home => home_height(self.state.pins.len()),
             Page::Shelf(Shelf::Pinned) => {
                 let rows = self.visible_items().len().div_ceil(COLUMNS).max(1);
@@ -61,9 +59,9 @@ impl Launcher {
         self.visible = true;
         let (width, height) = self.window_size();
         if self.page == Page::Super {
-            desktop::show_panel(TITLE, width, height);
+            desktop::show_panel(search_title(), width, height);
         } else {
-            desktop::show(TITLE, width, height);
+            desktop::show(search_title(), width, height);
         }
         self.focus()
     }
@@ -79,7 +77,7 @@ impl Launcher {
         self.tools.close();
         self.visible = false;
         self.focused = false;
-        desktop::hide(TITLE);
+        desktop::hide(search_title());
         self.page = Page::Home;
         self.pin_editor = None;
         self.query.clear();
@@ -95,7 +93,7 @@ impl Launcher {
         if self.dirty {
             match rtools_store::save(&self.state) {
                 Ok(()) => self.dirty = false,
-                Err(e) => self.notice = Some(format!("无法保存，{e}")),
+                Err(e) => self.notice = Some(e),
             }
         }
     }
@@ -110,13 +108,13 @@ impl Launcher {
             Page::Shelf(s) => Some(s),
             _ => None,
         };
+        let selected = self.result_selection_target();
         self.items = if let Some(editor) = &self.pin_editor {
             self.library.shelf(&editor.draft, Shelf::Pinned)
         } else {
             self.library.results(&self.state, &self.query, section)
         };
-        self.selected = self.selected.min(self.items.len().saturating_sub(1));
-        self.offset = self.selected / self.capacity() * self.capacity();
+        self.restore_selection(selected);
         self.revision += 1;
         let query = self.query.trim();
         self.loading_files =
@@ -131,34 +129,64 @@ impl Launcher {
         Task::batch([lookup, self.load_icons()])
     }
 
-    pub(super) fn capacity(&self) -> usize {
+    /// 应用或文件异步返回后，已移到某项的选择跟随其目标。首项仍跟随最新排序。
+    pub(super) fn result_selection_target(&self) -> Option<String> {
+        if !self.searching() || (self.selected == 0 && self.menu.is_none()) {
+            return None;
+        }
+        self.items
+            .get(self.selected)
+            .map(|item| item.target.clone())
+    }
+
+    pub(super) fn restore_selection(&mut self, target: Option<String>) {
+        let next = match target {
+            // 原结果被移除时回到首项，不能把原文件的下标误当作网页搜索操作。
+            Some(target) => self
+                .items
+                .iter()
+                .position(|i| i.target == target)
+                .unwrap_or(0),
+            None => self.selected.min(self.items.len().saturating_sub(1)),
+        };
+        if next != self.selected {
+            self.menu = None;
+        }
+        self.selected = next;
+        self.offset = self.pages().range.start;
+    }
+
+    pub(super) fn pages(&self) -> Pages {
         if self.searching() {
-            LIST
-        } else if self.pin_editor.is_some() || self.page == Page::Shelf(Shelf::Pinned) {
+            return Pages::search(&self.items, self.selected);
+        }
+        let size = if self.pin_editor.is_some() || self.page == Page::Shelf(Shelf::Pinned) {
             MAX_PINS
         } else if self.page == Page::Home {
             HOME_CAPACITY
         } else {
             PAGE
-        }
+        };
+        Pages::regular(self.items.len(), self.selected, size)
     }
 
     pub(super) fn visible_items(&self) -> &[Item] {
-        let start = self.offset.min(self.items.len());
-        &self.items[start..(start + self.capacity()).min(self.items.len())]
+        &self.items[self.pages().range]
     }
 
     pub(super) fn load_icons(&mut self) -> Task<Msg> {
-        if !self.is_launcher() {
-            return Task::none();
-        }
         // Visible entries only. Keep disk and shell calls off the event loop.
-        let targets: Vec<_> = self
-            .visible_items()
-            .iter()
-            .filter(|i| is_external(&i.target) && !i.target.starts_with(links::PREFIX))
-            .map(|i| i.target.clone())
-            .collect();
+        let external = |i: &Item| {
+            (is_external(&i.target) && !i.target.starts_with(links::PREFIX))
+                .then(|| i.target.clone())
+        };
+        let targets: Vec<_> = if self.page == Page::Super {
+            self.panel_pins().filter_map(external).collect()
+        } else if self.is_launcher() {
+            self.visible_items().iter().filter_map(external).collect()
+        } else {
+            return Task::none();
+        };
         if self.requested.len() > 480 {
             self.requested.retain(|s| targets.contains(s));
             self.icons.retain(|s, _| targets.contains(s));
@@ -241,6 +269,9 @@ impl Launcher {
     }
 
     pub(super) fn launch(&mut self, item: Item) -> Task<Msg> {
+        if let Some(action) = Match::parse(&item.target) {
+            return self.use_match(action);
+        }
         if let Some(value) = item.target.strip_prefix("copy:") {
             match rtools_clipboard::copy_text(value) {
                 Ok(()) => self.hide(),
@@ -255,7 +286,7 @@ impl Launcher {
                 self.persist();
                 return action;
             }
-            self.notice = Some("此工具暂不可用".into());
+            self.notice = Some(rtools_i18n::tr("此工具暂不可用").into());
             return Task::none();
         }
         if is_plugin(&item.target) {

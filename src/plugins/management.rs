@@ -6,6 +6,7 @@ use super::{
 };
 use crate::task::blocking;
 use iced::Task;
+use rtools_i18n::{tr, trf};
 use rtools_market::{UpdateMode, managed};
 use std::path::PathBuf;
 
@@ -50,19 +51,18 @@ impl Panel {
                     rtools_market::install(&item, &base)?
                 };
                 let plugins = discover();
-                let action = if previous.is_some() {
-                    "更新"
-                } else {
-                    "安装"
-                };
                 let message = if plugins.iter().any(|p| {
                     p.runtime == item.runtime
                         && p.dir.file_name() == dir.file_name()
                         && p.state != State::Invalid
                 }) {
-                    format!("已{action} {} v{}。", item.name, item.version)
+                    if previous.is_some() {
+                        trf!("已更新 {} v{}。", item.name, item.version)
+                    } else {
+                        trf!("已安装 {} v{}。", item.name, item.version)
+                    }
                 } else {
-                    format!("已保存 {}，但当前无法加载此插件。", item.name)
+                    trf!("已保存 {}，但当前无法加载此插件。", item.name)
                 };
                 Ok((plugins, message))
             },
@@ -78,7 +78,7 @@ impl Panel {
                 self.report = None;
                 message
             }
-            Err(e) => format!("安装或更新失败 · {e}"),
+            Err(e) => trf!("安装或更新失败 · {}", e),
         });
     }
 
@@ -125,9 +125,9 @@ impl Panel {
             Ok((plugins, _)) => {
                 self.local = plugins;
                 self.report = None;
-                "已卸载，插件数据已保留。".to_owned()
+                tr("已卸载，插件数据已保留。").to_owned()
             }
-            Err(e) => format!("卸载失败 · {e}"),
+            Err(e) => trf!("卸载失败 · {}", e),
         });
     }
 
@@ -167,9 +167,11 @@ impl Panel {
                 if let Some(dir) = changed {
                     self.message = Some(
                         match self.local.iter().find(|p| p.dir == dir).map(|p| p.state) {
-                            Some(State::Disabled) => "已停用，插件和数据已保留，可随时重新启用。",
-                            Some(State::Enabled) => "已重新启用，现在可从启动器打开。",
-                            _ => "插件目录已变化，请刷新。",
+                            Some(State::Disabled) => {
+                                tr("已停用，插件和数据已保留，可随时重新启用。")
+                            }
+                            Some(State::Enabled) => tr("已重新启用，现在可从启动器打开。"),
+                            _ => tr("插件目录已变化，请刷新"),
                         }
                         .into(),
                     );

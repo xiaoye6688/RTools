@@ -1,5 +1,6 @@
 //! 每个方向各保留一份输入、目标和完成结果。这里只处理路径文本，不读写文件。
 use super::{MAX_INPUTS, is_zip};
+use rtools_i18n::tr;
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]
@@ -60,19 +61,19 @@ impl Draft {
 
     pub fn add(&mut self, path: PathBuf, unpack: bool) -> Result<(), String> {
         if !path.is_absolute() || path.file_name().is_none() || path.to_str().is_none() {
-            return Err("请提供文件或文件夹的完整路径，不能直接选择磁盘根目录".into());
+            return Err(tr("请提供文件或文件夹的完整路径，不能直接选择磁盘根目录").into());
         }
         if self.sources.contains(&path) {
-            return Err("已添加过这个路径".into());
+            return Err(tr("已添加过这个路径").into());
         }
         if unpack && !is_zip(&path) {
-            return Err("解压需要一个 .zip 文件。如需打包，请切换到「压缩为 ZIP」".into());
+            return Err(tr("解压需要一个 .zip 文件。如需打包，请切换到「压缩为 ZIP」").into());
         }
         if unpack && !self.sources.is_empty() {
-            return Err("每次只解压一个 ZIP 文件。请先移除当前文件，再添加新文件".into());
+            return Err(tr("每次只解压一个 ZIP 文件。请先移除当前文件，再添加新文件").into());
         }
         if self.sources.len() >= MAX_INPUTS {
-            return Err("一次最多选择 128 项，可改为拖入所在文件夹".into());
+            return Err(tr("一次最多选择 128 项，可改为拖入所在文件夹").into());
         }
         self.sources.push(path);
         self.suggest(unpack);
@@ -97,20 +98,20 @@ impl Draft {
         let target = Path::new(&self.output);
         if self.sources.is_empty() {
             return Err(if unpack {
-                "请先添加一个 ZIP 文件"
+                tr("请先添加一个 ZIP 文件")
             } else {
-                "请先添加来源文件或文件夹"
+                tr("请先添加来源文件或文件夹")
             }
             .into());
         }
         if !target.is_absolute() || target.file_name().is_none() {
-            return Err("请填写新文件或新目录的完整路径".into());
+            return Err(tr("请填写新文件或新目录的完整路径").into());
         }
         if self.sources.iter().any(|source| source == target) {
-            return Err("输出位置不能与来源相同，请换一个名称".into());
+            return Err(tr("输出位置不能与来源相同，请换一个名称").into());
         }
         if !unpack && !is_zip(target) {
-            return Err("新压缩包的文件名应以 .zip 结尾".into());
+            return Err(tr("新压缩包的文件名应以 .zip 结尾").into());
         }
         Ok(())
     }

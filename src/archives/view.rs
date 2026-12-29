@@ -2,20 +2,22 @@ use super::{Msg, Panel, SOURCE};
 use crate::style::{self, BOLD, action, card, glyph, pill, scroll, secondary, selectable};
 use iced::widget::{button, column, container, row, space, text, text_input};
 use iced::{Center, Element, Fill};
+use rtools_i18n::{tr, trf};
 
 impl Panel {
-    fn confirmation(&self, verb: &'static str) -> Element<'_, Msg> {
-        let title = if self.running.is_some() {
-            format!("正在{verb}，请勿退出程序…")
-        } else {
-            format!("确认{verb}所选的 {} 项？", self.form.sources.len())
+    fn confirmation(&self) -> Element<'_, Msg> {
+        let title = match (self.running.is_some(), self.unpack) {
+            (true, true) => tr("正在解压，请勿退出程序…").to_owned(),
+            (true, false) => tr("正在压缩，请勿退出程序…").to_owned(),
+            (false, true) => trf!("确认解压所选的 {} 项？", self.form.sources.len()),
+            (false, false) => trf!("确认压缩所选的 {} 项？", self.form.sources.len()),
         };
         let mut details = column![
             text(title).size(19).font(BOLD),
             text(if self.unpack {
-                "将创建新目录"
+                tr("将创建新目录")
             } else {
-                "将创建新压缩包"
+                tr("将创建新压缩包")
             })
             .size(13)
             .style(secondary),
@@ -26,7 +28,7 @@ impl Panel {
                     .wrapping(text::Wrapping::WordOrGlyph)
             ))
             .height(80),
-            text("原文件保持不变。如果目标已经存在，操作会停止。")
+            text(tr("原文件保持不变。如果目标已经存在，操作会停止。"))
                 .size(13)
                 .style(secondary)
         ]
@@ -35,22 +37,22 @@ impl Panel {
         if let Some(job) = &self.running {
             if job.cancelled() {
                 details = details.push(
-                    text("正在停止任务并清理未完成的输出…")
+                    text(tr("正在停止任务并清理未完成的输出…"))
                         .size(13)
                         .style(secondary),
                 );
             } else {
-                details = details.push(pill("取消任务", Msg::Cancel));
+                details = details.push(pill(tr("取消任务"), Msg::Cancel));
             }
         } else {
             details = details.push(
                 row![
-                    pill("返回修改", Msg::Cancel),
+                    pill(tr("返回修改"), Msg::Cancel),
                     action(
                         if self.unpack {
-                            "确认解压"
+                            tr("确认解压")
                         } else {
-                            "确认压缩"
+                            tr("确认压缩")
                         },
                         Msg::Confirm
                     )
@@ -68,9 +70,9 @@ impl Panel {
                 column![
                     glyph("folder", 30),
                     text(if self.unpack {
-                        "支持未加密的标准 ZIP，解压到新目录"
+                        tr("支持未加密的标准 ZIP，解压到新目录")
                     } else {
-                        "可以同时选择多项，保留文件夹层级"
+                        tr("可以同时选择多项，保留文件夹层级")
                     })
                     .size(13)
                     .style(secondary)
@@ -90,7 +92,7 @@ impl Panel {
                             .wrapping(text::Wrapping::WordOrGlyph)
                             .size(13)
                             .width(Fill),
-                        pill("移除", Msg::Remove(i))
+                        pill(tr("移除"), Msg::Remove(i))
                     ]
                     .align_y(Center)
                     .spacing(8),
@@ -101,16 +103,16 @@ impl Panel {
     }
 
     fn footer(&self) -> Element<'_, Msg> {
-        if self.replacing {
-            let warning = if self.unpack {
-                "压缩页已有草稿。要用解压后的目录替换它吗？"
+        if let Some(selected) = &self.replacement {
+            let warning = if selected.unpack {
+                tr("解压页已有草稿。要用选中的 ZIP 文件替换它吗？")
             } else {
-                "解压页已有草稿。要用此 ZIP 文件替换它吗？"
+                tr("压缩页已有草稿。要用解压后的目录替换它吗？")
             };
             return row![
                 text(warning).size(13).width(Fill),
-                pill("取消", Msg::Cancel),
-                action("替换草稿", Msg::ReplaceDraft),
+                pill(tr("取消"), Msg::Cancel),
+                action(tr("替换草稿"), Msg::ReplaceDraft),
             ]
             .spacing(8)
             .align_y(Center)
@@ -119,13 +121,13 @@ impl Panel {
         if let Some(Ok(result)) = &self.form.result {
             return row![
                 text(result).size(13).font(BOLD),
-                pill("显示结果", Msg::Reveal),
+                pill(tr("显示结果"), Msg::Reveal),
                 space::horizontal(),
                 action(
                     if self.unpack {
-                        "压缩此目录"
+                        tr("压缩此目录")
                     } else {
-                        "解压此 ZIP"
+                        tr("解压此 ZIP")
                     },
                     Msg::Transfer
                 ),
@@ -137,13 +139,13 @@ impl Panel {
         let note: Element<Msg> = match &self.form.result {
             Some(Err(s)) => text(s).size(13).color(style::ACCENT).into(),
             _ if !self.unpack && self.form.single_zip().is_some() => row![
-                text("已选择一个 ZIP 文件").size(13).style(secondary),
-                pill("解压此 ZIP", Msg::Transfer),
+                text(tr("已选择一个 ZIP 文件")).size(13).style(secondary),
+                pill(tr("解压此 ZIP"), Msg::Transfer),
             ]
             .align_y(Center)
             .spacing(6)
             .into(),
-            _ => text("不会覆盖同名目标，也不会处理符号链接。")
+            _ => text(tr("不会覆盖同名目标，也不会处理符号链接。"))
                 .size(12)
                 .style(secondary)
                 .into(),
@@ -153,9 +155,9 @@ impl Panel {
             container(note).width(Fill),
             button(
                 text(if self.unpack {
-                    "准备解压"
+                    tr("准备解压")
                 } else {
-                    "准备压缩"
+                    tr("准备压缩")
                 })
                 .size(13)
             )
@@ -169,16 +171,15 @@ impl Panel {
     }
 
     pub fn view(&self) -> Element<'_, Msg> {
-        let verb = if self.unpack { "解压" } else { "压缩" };
         if self.running.is_some() || self.confirming {
-            return self.confirmation(verb);
+            return self.confirmation();
         }
         let directions = row![
-            button(text("压缩为 ZIP").size(14))
+            button(text(tr("压缩为 ZIP")).size(14))
                 .padding([6, 14])
                 .style(selectable(!self.unpack))
                 .on_press(Msg::Mode(false)),
-            button(text("解压 ZIP").size(14))
+            button(text(tr("解压 ZIP")).size(14))
                 .padding([6, 14])
                 .style(selectable(self.unpack))
                 .on_press(Msg::Mode(true))
@@ -187,15 +188,15 @@ impl Panel {
         let tabs = row![
             container(directions).padding(3).style(card),
             space::horizontal(),
-            text("最多 4096 项  ·  总大小 256 MiB")
+            text(tr("最多 4096 项  ·  总大小 256 MiB"))
                 .size(12)
                 .style(secondary)
         ]
         .align_y(Center);
         let placeholder = if self.unpack {
-            "拖入一个 ZIP 文件，或粘贴完整路径"
+            tr("拖入一个 ZIP 文件，或粘贴完整路径")
         } else {
-            "拖入文件和文件夹，或粘贴路径后按 Enter 添加"
+            tr("拖入文件和文件夹，或粘贴路径后按 Enter 添加")
         };
         let add = (!self.form.source.trim().is_empty()).then_some(Msg::Add);
         let source = row![
@@ -210,7 +211,7 @@ impl Panel {
             )
             .width(Fill)
             .style(card),
-            button(text("添加").size(13))
+            button(text(tr("添加")).size(13))
                 .style(button::subtle)
                 .padding([7, 12])
                 .on_press_maybe(add)
@@ -220,9 +221,9 @@ impl Panel {
         let output = container(
             text_input(
                 if self.unpack {
-                    "新目录的完整路径"
+                    tr("新目录的完整路径")
                 } else {
-                    "新 ZIP 文件的完整路径"
+                    tr("新 ZIP 文件的完整路径")
                 },
                 &self.form.output,
             )
@@ -234,7 +235,7 @@ impl Panel {
         .width(Fill)
         .style(card);
         let reset: Element<Msg> = if self.form.manual_output {
-            pill("恢复默认路径", Msg::ResetOutput)
+            pill(tr("恢复默认路径"), Msg::ResetOutput)
         } else {
             space::horizontal().width(0).into()
         };
@@ -248,18 +249,18 @@ impl Panel {
                 .style(card),
             row![
                 text(if self.unpack {
-                    "解压到新目录"
+                    tr("解压到新目录")
                 } else {
-                    "保存到"
+                    tr("保存到")
                 })
                 .font(BOLD)
                 .size(13),
                 reset,
                 space::horizontal(),
-                text(format!("已选 {} 项", self.form.sources.len()))
+                text(trf!("已选 {} 项", self.form.sources.len()))
                     .size(12)
                     .style(secondary),
-                pill("清空", Msg::Clear)
+                pill(tr("清空"), Msg::Clear)
             ]
             .spacing(6)
             .align_y(Center),

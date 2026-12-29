@@ -1,5 +1,6 @@
 //! 精简版不链接市场客户端。只读标准版的启停状态，发现异常时保留文件并隐藏入口。
 
+use rtools_i18n::tr;
 use std::{
     fs::{self, Metadata},
     io::{ErrorKind, Read},
@@ -57,9 +58,9 @@ impl Availability {
 
     pub(super) fn run(&self, dir: &Path, input: &str) -> Result<String, String> {
         if Self::read(dir).as_ref() != Some(self) {
-            return Err("插件已停用或安装状态已变化，请刷新后重试。".into());
+            return Err(tr("插件已停用或安装状态已变化，请刷新后重试。").into());
         }
-        rtools_wasm::run(dir, input)
+        rtools_wasm::run_localized(dir, input, rtools_i18n::language())
     }
 }
 

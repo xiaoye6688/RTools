@@ -10,6 +10,7 @@ use iced::{
     Center, Element, Fill,
     widget::{Column, Space, button, column, container, pick_list, row, text, text_input, toggler},
 };
+use rtools_i18n::tr;
 
 fn change(value: Change) -> Msg {
     Msg::Super(Event::Configure(value))
@@ -48,28 +49,32 @@ fn field_style(theme: &iced::Theme, status: text_input::Status) -> text_input::S
 
 fn provider_hint(s: Service) -> &'static str {
     match s {
-        Service::Google => {
-            "不填密钥时，点击翻译会打开 Google 网页。填写 Cloud Translation Basic 密钥可在面板内翻译。"
+        Service::Google => tr(
+            "无密钥时可打开 Google 网页，短句也可点 MyMemory 在线翻译。填写 Cloud Translation Basic 密钥后直接显示 Google 译文。",
+        ),
+        Service::Memory => tr(
+            "免密钥短文本翻译，每次最多 500 字节。选文会出现在 MyMemory 请求网址中，请勿提交隐私内容。",
+        ),
+        Service::Libre => {
+            tr("填写完整的 LibreTranslate 地址，例如 http://127.0.0.1:5000/translate。")
         }
-        Service::Memory => {
-            "免密钥短文本翻译，每次最多 500 字节。选文会出现在 MyMemory 请求网址中，请勿提交隐私内容。"
-        }
-        Service::Libre => "填写完整的 LibreTranslate 地址，例如 http://127.0.0.1:5000/translate。",
-        Service::Custom => {
-            "向完整地址 POST JSON，发送 text、source、target，读取 translatedText、translation 或 text。密钥按 Bearer 发送。"
-        }
+        Service::Custom => tr(
+            "向完整地址 POST JSON，发送 text、source、target，读取 translatedText、translation 或 text。密钥按 Bearer 发送。",
+        ),
         Service::Chat => {
-            "支持 Chat Completions 接口。可填中转站基础地址或完整的 /chat/completions 地址。"
+            tr("支持 Chat Completions 接口。可填中转站基础地址或完整的 /chat/completions 地址。")
         }
-        Service::Responses => "使用 OpenAI Responses 协议。可填基础地址或完整的 /responses 地址。",
-        Service::Claude => {
-            "使用 Anthropic Messages 协议，密钥通过 x-api-key 发送。可填基础地址或完整的 /messages 地址。"
+        Service::Responses => {
+            tr("使用 OpenAI Responses 协议。可填基础地址或完整的 /responses 地址。")
         }
-        Service::Gemini => {
-            "使用 Gemini 原生 generateContent 接口。填写服务地址和模型 ID，密钥通过 x-goog-api-key 发送。"
-        }
+        Service::Claude => tr(
+            "使用 Anthropic Messages 协议，密钥通过 x-api-key 发送。可填基础地址或完整的 /messages 地址。",
+        ),
+        Service::Gemini => tr(
+            "使用 Gemini 原生 generateContent 接口。填写服务地址和模型 ID，密钥通过 x-goog-api-key 发送。",
+        ),
         Service::Ollama => {
-            "连接本机的 OpenAI 兼容服务。模型 ID 使用已下载的名称，默认本地服务可留空密钥。"
+            tr("连接本机的 OpenAI 兼容服务。模型 ID 使用已下载的名称，默认本地服务可留空密钥。")
         }
     }
 }
@@ -79,9 +84,9 @@ impl Launcher {
         let settings = &self.state.settings.super_panel;
         let mut modes = row![].spacing(4);
         for (id, name) in [
-            ("off", "关闭鼠标"),
-            ("middle", "单击中键"),
-            ("hold", "长按右键"),
+            ("off", tr("关闭鼠标")),
+            ("middle", tr("单击中键")),
+            ("hold", tr("长按右键")),
         ] {
             modes = modes.push(
                 button(text(name).size(13))
@@ -91,25 +96,27 @@ impl Launcher {
             );
         }
         let key = if cfg!(target_os = "macos") {
-            "Option + Shift + 空格"
+            tr("Option + Shift + 空格")
         } else {
-            "Alt + Shift + 空格"
+            tr("Alt + Shift + 空格")
         };
         let access = if cfg!(target_os = "macos") {
-            "读取选区需在「隐私与安全性 → 辅助功能」允许 RTools。长按右键 450 毫秒后松开，原应用菜单可能同时出现。"
+            tr(
+                "读取选区需在「隐私与安全性 → 辅助功能」允许 RTools。长按右键 450 毫秒后松开，原应用菜单可能同时出现。",
+            )
         } else {
-            "选中文字后唤起，也可以直接粘贴。长按右键 450 毫秒后松开，原应用菜单可能同时出现。"
+            tr("选中文字或文件后唤起。长按右键约 450 毫秒即可打开，原应用菜单可能同时出现。")
         };
         let gestures = column![
             row![
-                text("唤起方式").font(BOLD).size(15),
+                text(tr("唤起方式")).font(BOLD).size(15),
                 style::key(key),
                 space(),
-                modes,
-                style::pill("打开面板", Msg::QuickTool("super-panel"))
+                style::pill(tr("打开面板"), Msg::QuickTool("super-panel"))
             ]
             .align_y(Center)
             .spacing(9),
+            modes,
             text(access).size(12).style(secondary)
         ]
         .spacing(5);
@@ -130,8 +137,10 @@ impl Launcher {
         let selected = &self.state.settings.super_panel.tools;
         let mut content = column![
             row![
-                text("常用工具").size(15).font(BOLD),
-                text("按选择顺序排列，最多 5 个").size(12).style(secondary)
+                text(tr("常用工具")).size(15).font(BOLD),
+                text(tr("按选择顺序排列，最多 5 个"))
+                    .size(12)
+                    .style(secondary)
             ]
             .align_y(Center)
             .spacing(10)
@@ -175,14 +184,14 @@ impl Draft {
     fn secret_field(&self) -> Element<'_, Msg> {
         let known = translation::has_key(&self.config);
         let hint = if self.forget {
-            "保存后将移除密钥"
+            tr("保存后将移除密钥")
         } else if known {
-            "已保存 · 留空保留，输入新密钥可替换"
+            tr("已保存 · 留空保留，输入新密钥可替换")
         } else {
-            "保存在系统凭据中，不写入配置文件"
+            tr("保存在系统凭据中，不写入配置文件")
         };
         let mut secret = row![
-            text("API 密钥").size(13).width(72),
+            text(tr("API 密钥")).size(13).width(88),
             text_input(hint, &self.secret)
                 .secure(true)
                 .style(field_style)
@@ -195,9 +204,9 @@ impl Draft {
         if known {
             secret = secret.push(style::pill(
                 if self.forget {
-                    "撤销移除"
+                    tr("撤销移除")
                 } else {
-                    "移除密钥"
+                    tr("移除密钥")
                 },
                 change(Change::Forget(!self.forget)),
             ));
@@ -219,12 +228,12 @@ impl Draft {
             |s| change(Change::Language(s)),
         )
         .text_size(13)
-        .width(126)
+        .width(144)
         .style(picker)
         .padding(8);
         let settings = row![
             glyph("translate", 19),
-            text("选词翻译").size(15).font(BOLD),
+            text(tr("选词翻译")).size(15).font(BOLD),
             space(),
             translations,
             targets
@@ -238,7 +247,7 @@ impl Draft {
         .spacing(11);
         if protocol || matches!(service, Service::Libre | Service::Custom) {
             body = body.push(field(
-                "接口地址",
+                tr("接口地址"),
                 "https://…",
                 self.endpoint(),
                 Change::Endpoint,
@@ -251,8 +260,8 @@ impl Draft {
             let profile = self.config.ai.get(service.id());
             body = body.push(self.model_field(profile.map_or("", |x| x.model.as_str())));
             body = body.push(field(
-                "附加提示",
-                "选填，例如保留代码、品牌名和 Markdown 格式",
+                tr("附加提示"),
+                tr("选填，例如保留代码、品牌名和 Markdown 格式"),
                 profile.map_or("", |x| &x.instruction),
                 Change::Prompt,
             ));
@@ -260,20 +269,20 @@ impl Draft {
         let ready = !self.testing && !self.saving && !self.models.loading();
         let web = service == Service::Google && !self.has_key();
         let auto = toggler(self.config.automatic)
-            .label("自动翻译")
+            .label(tr("自动翻译"))
             .size(18)
             .text_size(14)
             .on_toggle_maybe((!web).then_some(|v| change(Change::Auto(v))));
         let info = if web {
-            "自动翻译需要密钥，免密钥可选 MyMemory。"
+            tr("自动翻译需要密钥，免密钥可选 MyMemory。")
         } else {
-            "主动唤起面板时，将选中文字发给所选服务。请勿选中敏感内容。"
+            tr("主动唤起面板时，将选中文字发给所选服务。请勿选中敏感内容。")
         };
         let test = button(
             text(if self.testing {
-                "测试中…"
+                tr("测试中…")
             } else {
-                "测试翻译"
+                tr("测试翻译")
             })
             .size(13),
         )
@@ -282,9 +291,9 @@ impl Draft {
         .on_press_maybe((ready && !web).then_some(change(Change::Test)));
         let save = button(
             text(if self.saving {
-                "保存中…"
+                tr("保存中…")
             } else {
-                "保存配置"
+                tr("保存配置")
             })
             .size(13),
         )
@@ -298,13 +307,13 @@ impl Draft {
         );
         let status = match &self.report {
             None => text(if self.models.loading() {
-                "正在获取模型列表，不发送翻译内容。"
+                tr("正在获取模型列表，不发送翻译内容。")
             } else if self.testing {
-                "正在翻译示例问候语…"
+                tr("正在翻译示例问候语…")
             } else if !self.models.items.is_empty() {
-                "列表中的模型可能不支持翻译，建议先测试。"
+                tr("列表中的模型可能不支持翻译，建议先测试。")
             } else {
-                "测试只发送示例问候语，保存后生效。"
+                tr("测试只发送示例问候语，保存后生效。")
             })
             .style(secondary),
             Some(Err(e)) => text(e).color(style::ACCENT),
@@ -325,7 +334,7 @@ fn field<'a>(
     on_change: fn(String) -> Change,
 ) -> Element<'a, Msg> {
     row![
-        text(label).size(13).width(72),
+        text(label).size(13).width(88),
         text_input(hint, value)
             .style(field_style)
             .size(13)

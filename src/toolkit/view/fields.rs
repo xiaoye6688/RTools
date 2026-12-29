@@ -9,6 +9,7 @@ use iced::{
         text_editor::{self, Binding},
     },
 };
+use rtools_i18n::tr;
 use rtools_tools::hint;
 
 impl Panel {
@@ -20,7 +21,7 @@ impl Panel {
             ("crypto-tool", _) => self.codec_input(),
             ("json-format", _) if self.mode == 3 => ("原文", "输入要转义的文本"),
             ("json-format", _) if self.mode == 4 => {
-                ("转义文本", r#"输入要还原的文本，如 "第一行\n第二行""#)
+                ("转义文本", r#"输入要还原的文本，如 "\u4f60""#)
             }
             ("json-format", _) => ("JSON", hint(&self.id)),
             ("timestamp", _) => self.time_input(),
@@ -67,7 +68,7 @@ impl Panel {
         ) || self.uuid_mode();
         let editor = iced::widget::text_editor(&field.content)
             .id(INPUT_IDS[index])
-            .placeholder(placeholder)
+            .placeholder(tr(placeholder))
             .size(14)
             .padding(10)
             .height(Fill)
@@ -153,11 +154,11 @@ impl Panel {
     pub(super) fn output_text(&self) -> Element<'_, Msg> {
         // Keep native selection, keyboard shortcuts and scrolling, but reject edits.
         iced::widget::text_editor(&self.preview)
-            .placeholder(if self.busy {
+            .placeholder(tr(if self.busy {
                 "处理中…"
             } else {
                 "结果将在这里显示"
-            })
+            }))
             .size(if self.id == "calculator" && !self.output.text.is_empty() {
                 20
             } else {
@@ -195,7 +196,7 @@ impl Panel {
                 .into()
         } else {
             container(
-                text(if self.busy { "处理中…" } else { empty })
+                text(tr(if self.busy { "处理中…" } else { empty }))
                     .size(14)
                     .style(style::secondary),
             )
@@ -261,6 +262,6 @@ impl Panel {
                 _ => "输入算式后自动计算，可选中结果中的文字进行复制",
             }
         };
-        text(hint).size(13).style(style::secondary).into()
+        text(tr(hint)).size(13).style(style::secondary).into()
     }
 }

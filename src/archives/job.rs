@@ -4,6 +4,7 @@ mod extract;
 
 use super::{MAX_INPUTS, is_zip};
 
+use rtools_i18n::{tr, trf};
 use std::{
     collections::HashSet,
     fs::{self, File, Metadata},
@@ -61,7 +62,7 @@ fn validate_entry(name: &str) -> io::Result<()> {
         || name.split('/').count() > MAX_DEPTH
         || !name.split('/').all(portable_component)
     {
-        return Err(invalid("不安全或过长的路径，目录最多 24 层"));
+        return Err(invalid(tr("不安全或过长的路径，目录最多 24 层")));
     }
     Ok(())
 }
@@ -72,18 +73,18 @@ fn ordinary(path: &Path) -> io::Result<Metadata> {
     {
         use std::os::windows::fs::MetadataExt;
         if meta.file_attributes() & 0x400 != 0 {
-            return Err(invalid("不支持符号链接或目录联接"));
+            return Err(invalid(tr("不支持符号链接或目录联接")));
         }
     }
     if !meta.is_dir() && !meta.is_file() {
-        return Err(invalid("不支持链接或特殊文件"));
+        return Err(invalid(tr("不支持链接或特殊文件")));
     }
     Ok(meta)
 }
 
 fn check_path(path: &Path) -> io::Result<()> {
     if !path.is_absolute() || path.as_os_str().len() > 4096 {
-        return Err(invalid("请选择完整的本地路径"));
+        return Err(invalid(tr("请选择完整的本地路径")));
     }
     let mut at = PathBuf::new();
     for part in path.components() {
@@ -99,7 +100,7 @@ fn check_path(path: &Path) -> io::Result<()> {
             Component::Normal(name) if name.to_str().is_some_and(portable_component) => {
                 ordinary(&at)?;
             }
-            _ => return Err(invalid("路径包含无效字符或相对目录")),
+            _ => return Err(invalid(tr("路径包含无效字符或相对目录"))),
         }
     }
     Ok(())
@@ -117,7 +118,7 @@ impl Job {
     }
     fn check(&self) -> io::Result<()> {
         if self.cancelled() {
-            return Err(io::Error::other("操作已取消"));
+            return Err(io::Error::other(tr("操作已取消")));
         }
         Ok(())
     }
@@ -131,22 +132,22 @@ pub(super) fn run_job(
 ) -> io::Result<String> {
     job.check()?;
     if inputs.is_empty() || inputs.len() > MAX_INPUTS || (unpack && inputs.len() != 1) {
-        return Err(invalid("请选择有效数量的来源文件"));
+        return Err(invalid(tr("请选择有效数量的来源文件")));
     }
     let parent = target
         .parent()
-        .ok_or_else(|| invalid("请选择有效的输出位置"))?;
+        .ok_or_else(|| invalid(tr("请选择有效的输出位置")))?;
     let filename = target
         .file_name()
         .and_then(|n| n.to_str())
-        .ok_or_else(|| invalid("无效的目标名称"))?;
+        .ok_or_else(|| invalid(tr("无效的目标名称")))?;
     if !portable_component(filename) || (!unpack && !is_zip(target)) {
-        return Err(invalid("无效的输出文件名"));
+        return Err(invalid(tr("无效的输出文件名")));
     }
     check_path(parent)?;
     match fs::symlink_metadata(target) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Ok(_) => return Err(invalid("目标已经存在，请更换输出名称")),
+        Ok(_) => return Err(invalid(tr("目标已经存在，请更换输出名称"))),
         Err(e) => return Err(e),
     }
     for input in inputs {
@@ -157,11 +158,11 @@ pub(super) fn run_job(
     } else {
         pack(inputs, parent, target, job)?
     };
-    Ok(format!(
-        "已{} {} 项",
-        if unpack { "解压" } else { "压缩" },
-        count
-    ))
+    Ok(if unpack {
+        trf!("已解压 {} 项", count)
+    } else {
+        trf!("已压缩 {} 项", count)
+    })
 }
 
 #[derive(Default)]
@@ -174,10 +175,10 @@ impl Budget {
     fn reserve(&mut self, name: &str, size: u64) -> io::Result<()> {
         validate_entry(name)?;
         if self.names.len() >= MAX_COUNT || size > MAX_BYTES - self.total {
-            return Err(invalid("超过 4096 项或解压后 256 MiB 的安全限制"));
+            return Err(invalid(tr("超过 4096 项或解压后 256 MiB 的安全限制")));
         }
         if !self.names.insert(name.to_lowercase()) {
-            return Err(invalid("存在同名项目，请检查文件名和大小写"));
+            return Err(invalid(tr("存在同名项目，请检查文件名和大小写")));
         }
         self.total += size;
         Ok(())
@@ -200,7 +201,7 @@ fn copy_exact(
         }
     }
     if io::copy(&mut Checked(job, input.take(expected + 1)), output)? != expected {
-        return Err(invalid("数据长度不符，压缩包已损坏或来源发生变动"));
+        return Err(invalid(tr("数据长度不符，压缩包已损坏或来源发生变动")));
     }
     Ok(())
 }
@@ -222,7 +223,7 @@ fn collect(
     let part = path
         .file_name()
         .and_then(|n| n.to_str())
-        .ok_or_else(|| invalid("不支持该文件名"))?;
+        .ok_or_else(|| invalid(tr("不支持该文件名")))?;
     let name = format!("{prefix}{part}");
     let meta = ordinary(path)?;
     let size = meta.is_file().then_some(meta.len());
@@ -258,7 +259,7 @@ fn pack(inputs: &[PathBuf], parent: &Path, target: &Path, job: &Job) -> io::Resu
             check_path(&entry.path)?;
             let input = File::open(&entry.path)?;
             if !input.metadata()?.is_file() {
-                return Err(invalid("来源已发生变动"));
+                return Err(invalid(tr("来源已发生变动")));
             }
             writer.start_file(&entry.name, options)?;
             copy_exact(input, &mut writer, size, job)?;

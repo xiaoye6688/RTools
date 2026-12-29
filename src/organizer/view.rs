@@ -7,6 +7,7 @@ use iced::widget::{
     button, checkbox, column, container, row, space, text, text_editor, text_input,
 };
 use iced::{Center, Color, Element, Fill};
+use rtools_i18n::{tr, trf};
 use rtools_store::State;
 
 // Limit the list preview, not the stored text. Never slice into a UTF-8 code point.
@@ -48,8 +49,8 @@ impl Panel {
     fn delete_action(&self, index: usize) -> Element<'static, Msg> {
         if self.deleting == Some(index) {
             row![
-                pill("取消", Msg::CancelDelete),
-                button(text("确认删除").size(13))
+                pill(tr("取消"), Msg::CancelDelete),
+                button(text(tr("确认删除")).size(13))
                     .padding([7, 14])
                     .style(style::danger)
                     .on_press(Msg::ConfirmDelete(index)),
@@ -57,7 +58,7 @@ impl Panel {
             .align_y(Center)
             .into()
         } else {
-            pill("删除", Msg::AskDelete(index))
+            pill(tr("删除"), Msg::AskDelete(index))
         }
     }
 
@@ -73,12 +74,12 @@ impl Panel {
             first.get_or_insert(index);
             count += 1;
             let title = if note.title.trim().is_empty() {
-                "未命名便签".to_owned()
+                tr("未命名便签").to_owned()
             } else {
                 preview(&note.title, 12)
             };
             let summary = if note.body.trim().is_empty() {
-                "暂无正文".to_owned()
+                tr("暂无正文").to_owned()
             } else {
                 preview(&note.body, 14)
             };
@@ -102,7 +103,7 @@ impl Panel {
                 "没有匹配的便签"
             };
             list = list.push(
-                container(text(hint).style(secondary).size(12))
+                container(text(tr(hint)).style(secondary).size(12))
                     .center_x(Fill)
                     .padding(12),
             );
@@ -110,10 +111,10 @@ impl Panel {
 
         column![
             row![
-                text(format!("便签  {count}")).size(14).font(BOLD),
+                text(trf!("便签  {}", count)).size(14).font(BOLD),
                 space().width(Fill),
                 button(
-                    row![glyph("add", 15), text("新建").size(13)]
+                    row![glyph("add", 15), text(tr("新建")).size(13)]
                         .align_y(Center)
                         .spacing(3)
                 )
@@ -122,13 +123,13 @@ impl Panel {
                 .on_press(Msg::NewNote),
             ]
             .align_y(Center),
-            self.search_box("搜索标题或正文", first.map(Msg::Select)),
+            self.search_box(tr("搜索标题或正文"), first.map(Msg::Select)),
         ]
         .push(self.removed.as_ref().map(|_| {
             row![
-                text("便签已删除").style(secondary).size(12),
+                text(tr("便签已删除")).style(secondary).size(12),
                 space().width(Fill),
-                pill("撤销删除", Msg::UndoDelete)
+                pill(tr("撤销删除"), Msg::UndoDelete)
             ]
             .align_y(Center)
         }))
@@ -143,18 +144,18 @@ impl Panel {
         let title = current.map_or("", |note| &note.title);
         let chars = current.map_or(0, |note| note.body.chars().count());
         let footer = row![
-            text(format!("Markdown   ·   {chars} 字符"))
+            text(trf!("Markdown   ·   {} 字符", chars))
                 .size(12)
-                .style(secondary),
-            space().width(Fill),
+                .style(secondary)
+                .width(Fill),
         ]
-        .push((!self.history.undo.is_empty()).then(|| pill("撤销", Msg::Undo)))
-        .push((!self.history.redo.is_empty()).then(|| pill("重做", Msg::Redo)))
+        .push((!self.history.undo.is_empty()).then(|| pill(tr("撤销"), Msg::Undo)))
+        .push((!self.history.redo.is_empty()).then(|| pill(tr("重做"), Msg::Redo)))
         .push(self.selected.map(|index| self.delete_action(index)))
         .height(34)
         .align_y(Center);
         let editor = column![
-            text_input("标题", title)
+            text_input(tr("标题"), title)
                 .id(TITLE)
                 .font(BOLD)
                 .size(19)
@@ -170,7 +171,7 @@ impl Panel {
                 .size(15)
                 .line_height(text::LineHeight::Relative(1.6))
                 .wrapping(text::Wrapping::WordOrGlyph)
-                .placeholder("写下想法…")
+                .placeholder(tr("写下想法…"))
                 .key_binding(key_binding)
                 .on_action(Msg::Body)
                 .style(|theme, _| {
@@ -212,17 +213,17 @@ impl Panel {
                 .on_press(Msg::Filter(filter))
         };
         row![
-            tab(Filter::All, "全部", total),
-            tab(Filter::Pending, "待完成", total - completed),
-            tab(Filter::Done, "已完成", completed),
+            tab(Filter::All, tr("全部"), total),
+            tab(Filter::Pending, tr("待完成"), total - completed),
+            tab(Filter::Done, tr("已完成"), completed),
         ]
         .push(
             self.removed
                 .as_ref()
-                .map(|_| pill("撤销删除", Msg::UndoDelete)),
+                .map(|_| pill(tr("撤销删除"), Msg::UndoDelete)),
         )
         .push(space().width(Fill))
-        .push(container(self.search_box("搜索待办", None)).width(202))
+        .push(container(self.search_box(tr("搜索待办"), None)).width(202))
         .align_y(Center)
         .spacing(5)
         .into()
@@ -233,9 +234,9 @@ impl Panel {
         let composer = row![
             text_input(
                 if editing {
-                    "修改事项"
+                    tr("修改事项")
                 } else {
-                    "添加一件待办事项，按回车确认"
+                    tr("添加一件待办事项，按回车确认")
                 },
                 self.input()
             )
@@ -246,9 +247,9 @@ impl Panel {
             .on_input(Msg::Input)
             .on_submit(Msg::Submit),
         ]
-        .push(editing.then(|| pill("取消", Msg::CancelEdit)))
+        .push(editing.then(|| pill(tr("取消"), Msg::CancelEdit)))
         .push(
-            button(text(if editing { "保存修改" } else { "添加" }).size(13))
+            button(text(tr(if editing { "保存修改" } else { "添加" })).size(13))
                 .padding([8, 18])
                 .style(style::primary)
                 .on_press_maybe((!self.input().trim().is_empty()).then_some(Msg::Submit)),
@@ -293,7 +294,7 @@ impl Panel {
             let task = row![check]
                 .push(
                     (!editing && self.deleting != Some(index))
-                        .then(|| pill("编辑", Msg::Edit(index))),
+                        .then(|| pill(tr("编辑"), Msg::Edit(index))),
                 )
                 .push((!active).then(|| self.delete_action(index)))
                 .align_y(Center)
@@ -320,7 +321,7 @@ impl Panel {
                 _ => "在上方添加第一件待办事项",
             };
             list = list.push(
-                container(text(hint).style(secondary).size(14))
+                container(text(tr(hint)).style(secondary).size(14))
                     .center_x(Fill)
                     .padding(24),
             );

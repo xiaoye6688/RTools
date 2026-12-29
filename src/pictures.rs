@@ -1,6 +1,7 @@
 //! Offline image preview, conversion and recognition. The only write is an
 //! explicit export to a new file. Closing the tool drops the in-memory image.
 
+mod batch;
 mod files;
 #[cfg(test)]
 mod tests;
@@ -11,6 +12,7 @@ pub(crate) use files::read_file;
 use files::{Preview, clean_path, export, load, suggested_output};
 use iced::Task;
 use image::ImageFormat;
+use rtools_i18n::{tr, trf};
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -34,6 +36,7 @@ pub enum Msg {
     Loaded(u64, Option<PathBuf>, Result<Preview, String>),
     Done(u64, Result<String, String>),
     Exported(u64, Result<String, String>),
+    BatchExported(u64, Result<(), String>),
 }
 
 // 消息可能包含截图、文件名或识别文本，调试输出只记录操作。
@@ -47,7 +50,7 @@ impl std::fmt::Debug for Msg {
 
 #[derive(PartialEq, Eq)]
 enum Job {
-    Loading,
+    Loading(ImageFormat),
     Exporting,
 }
 
@@ -59,6 +62,7 @@ pub struct Panel {
     out: String,
     max: String,
     preview: Option<Preview>,
+    batch: Option<batch::Batch>,
     job: Option<Job>,
     recognizing: bool,
     result: String,
@@ -72,12 +76,12 @@ async fn recognize(source: Arc<Vec<u8>>) -> Result<String, String> {
     let job = tokio::task::spawn_blocking(move || {
         let _guard = ENGINE
             .try_lock()
-            .map_err(|_| "上一张图片还在识别，请稍后重试")?;
+            .map_err(|_| tr("上一张图片还在识别，请稍后重试"))?;
         rtools_ocr::recognize(&source)
     });
     tokio::time::timeout(Duration::from_secs(60), job)
         .await
-        .map_err(|_| "等待本机识别超时，请稍后点击「重新识别」")?
+        .map_err(|_| tr("等待本机识别超时，请稍后点击「重新识别」"))?
         .map_err(|e| e.to_string())?
 }
 
@@ -99,17 +103,30 @@ impl Panel {
     }
 
     pub fn dropped(&mut self, path: PathBuf) -> Task<Msg> {
+        self.load_file(path, ImageFormat::Png)
+    }
+
+    /// 超级面板选中图片后预选另一种格式，仍由用户确认文件名并导出。
+    pub(crate) fn convert_selected(&mut self, path: PathBuf) -> Task<Msg> {
+        let target = match ImageFormat::from_path(&path) {
+            Ok(ImageFormat::Png) => ImageFormat::Jpeg,
+            _ => ImageFormat::Png,
+        };
+        self.load_file(path, target)
+    }
+
+    fn load_file(&mut self, path: PathBuf, target: ImageFormat) -> Task<Msg> {
         if !path.is_absolute() {
-            self.notice = "请粘贴图片的完整路径，或将图片拖到这里".into();
+            self.notice = tr("请粘贴图片的完整路径，或将图片拖到这里").into();
             return Task::none();
         }
         let source = path.clone();
-        self.start_load(Some(path), move || read_file(&source))
+        self.start_load(Some(path), target, move || read_file(&source))
     }
 
     pub fn captured(&mut self, result: Result<Vec<u8>, String>) -> Task<Msg> {
         match result {
-            Ok(bytes) => self.start_load(None, move || Ok(bytes)),
+            Ok(bytes) => self.start_load(None, ImageFormat::Png, move || Ok(bytes)),
             Err(message) => {
                 self.notice = message;
                 Task::none()
@@ -120,26 +137,32 @@ impl Panel {
     fn start_load(
         &mut self,
         path: Option<PathBuf>,
+        target: ImageFormat,
         read: impl FnOnce() -> Result<Vec<u8>, String> + Send + 'static,
     ) -> Task<Msg> {
-        if self.job == Some(Job::Exporting) {
+        if self.batch.is_some() || self.job == Some(Job::Exporting) {
             return Task::none();
         }
         // 下一张图片解码完成后再替换预览，失败仍能使用原图与先前的识别结果。
         self.token += 1;
         self.recognizing = false;
         self.notice.clear();
-        self.job = Some(Job::Loading);
+        self.job = Some(Job::Loading(target));
         let token = self.token;
         blocking(move || load(read()?), move |r| Msg::Loaded(token, path, r))
     }
 
-    fn loaded(&mut self, path: Option<PathBuf>, result: Result<Preview, String>) -> Task<Msg> {
+    fn loaded(
+        &mut self,
+        path: Option<PathBuf>,
+        target: ImageFormat,
+        result: Result<Preview, String>,
+    ) -> Task<Msg> {
         self.job = None;
         match result {
             Ok(p) => {
                 self.max = p.size.0.max(p.size.1).to_string();
-                self.out = suggested_output(path.as_deref());
+                self.out = suggested_output(path.as_deref(), target);
                 self.path = path
                     .map(|path| path.to_string_lossy().into_owned())
                     .unwrap_or_default();
@@ -151,7 +174,7 @@ impl Panel {
                 }
             }
             Err(error) if self.preview.is_some() => {
-                self.notice = format!("仍保留上一张图片。{error}");
+                self.notice = trf!("仍保留上一张图片。{}", error);
             }
             Err(error) => self.notice = error,
         }
@@ -161,7 +184,7 @@ impl Panel {
     fn set_format(&mut self, format: ImageFormat) {
         let mut path = clean_path(&self.out);
         if path.file_name().is_none() {
-            self.notice = "请先填写文件名".into();
+            self.notice = tr("请先填写文件名").into();
             return;
         }
         let extension = match format {
@@ -187,7 +210,7 @@ impl Panel {
             return Task::none();
         };
         let Some(max) = self.max_edge() else {
-            self.notice = "最长边应为 1 至 32768 像素".into();
+            self.notice = tr("最长边应为 1 至 32768 像素").into();
             return Task::none();
         };
         let output = clean_path(&self.out);
@@ -201,6 +224,9 @@ impl Panel {
     }
 
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if self.batch.is_some() {
+            return self.update_batch(msg);
+        }
         let token = self.token;
         match msg {
             Msg::Done(id, result) if id == token && self.recognizing => {
@@ -210,8 +236,10 @@ impl Panel {
                     Err(e) => self.ocr_error = e,
                 }
             }
-            Msg::Loaded(id, path, result) if id == token && self.job == Some(Job::Loading) => {
-                return self.loaded(path, result);
+            Msg::Loaded(id, path, result) if id == token => {
+                if let Some(Job::Loading(target)) = self.job {
+                    return self.loaded(path, target, result);
+                }
             }
             Msg::Exported(id, result) if id == token && self.job == Some(Job::Exporting) => {
                 self.job = None;
@@ -229,7 +257,7 @@ impl Panel {
             Msg::Path(s) => {
                 self.notice.clear();
                 if self.preview.is_some() && !s.is_empty() {
-                    self.notice = "按回车或点击「打开」替换当前图片。".into();
+                    self.notice = tr("按回车或点击「打开」替换当前图片。").into();
                 }
                 self.path = s;
             }
@@ -262,7 +290,7 @@ impl Panel {
             }
             Msg::Copy if !self.result.is_empty() => {
                 self.notice = rtools_clipboard::copy_text(&self.result)
-                    .map(|_| "已复制".to_owned())
+                    .map(|_| tr("已复制").to_owned())
                     .unwrap_or_else(|e| e)
             }
             _ => {}

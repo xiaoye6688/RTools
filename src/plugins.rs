@@ -1,12 +1,16 @@
 //! 插件中心。加载目录、查看详情和编辑输入都不会执行插件。
 
+mod capabilities;
 mod catalog;
+mod execution;
 mod importing;
+mod inputs;
 mod management;
 mod smoke;
 mod update;
 mod upgrades;
 mod view;
+pub(crate) mod webview;
 
 use ::image::{ImageFormat, ImageReader, Limits};
 use catalog::{Plugin, State, discover};
@@ -14,6 +18,7 @@ use iced::{
     Task,
     widget::{image, operation, text_editor},
 };
+use rtools_i18n::tr;
 use rtools_market::{Listing, Runtime};
 use rtools_plugins::View;
 use rtools_store::Item;
@@ -71,6 +76,7 @@ pub enum Msg {
     Toggle(PathBuf),
     Open(String),
     Input(String),
+    Access(capabilities::Access),
     Run(Option<usize>),
     EditField(usize),
     Edit(text_editor::Action),
@@ -96,7 +102,7 @@ impl Output {
     fn new(view: View) -> Result<Arc<Self>, String> {
         let picture = if let Some(data) = &view.image {
             if data.len() > 128 * 1024 {
-                return Err("插件图片超过 128 KiB".into());
+                return Err(tr("插件图片超过 128 KiB").into());
             }
             let mut reader = ImageReader::with_format(Cursor::new(data), ImageFormat::Png);
             let mut limits = Limits::default();
@@ -106,7 +112,7 @@ impl Output {
             reader.limits(limits);
             let pixels = reader
                 .decode()
-                .map_err(|_| "插件图片无效或超过尺寸限制")?
+                .map_err(|_| tr("插件图片无效或超过尺寸限制"))?
                 .into_rgba8();
             Some(image::Handle::from_rgba(
                 pixels.width(),
@@ -137,11 +143,17 @@ struct Runner {
     copying: bool,
     busy: bool,
     revision: u64,
+    grant: capabilities::Grant,
+    dismissed: bool,
 }
 
 impl Runner {
     // 用户编辑了输入或切换了插件时，不允许旧请求回填结果或复用旧的操作令牌。
     fn reset(&mut self, input: String) {
+        self.busy = false;
+        self.grant.confirming = false;
+        self.grant.install = None;
+        self.dismissed = false;
         self.input = input;
         self.result = None;
         self.editing = None;
@@ -153,8 +165,8 @@ impl Runner {
     }
 
     fn token(&self, index: usize) -> Result<String, String> {
-        let row = self.row(index).ok_or("操作已失效")?;
-        let action = row.action.as_ref().ok_or("该行没有操作")?;
+        let row = self.row(index).ok_or_else(|| tr("操作已失效"))?;
+        let action = row.action.as_ref().ok_or_else(|| tr("该行没有操作"))?;
         if !row.editable {
             return Ok(action.clone());
         }
@@ -162,7 +174,7 @@ impl Runner {
             .editing
             .as_ref()
             .filter(|(i, _)| *i == index)
-            .ok_or("请先编辑此字段")?;
+            .ok_or_else(|| tr("请先编辑此字段"))?;
         rtools_plugins::with_input(action, &editor.text())
     }
 }
@@ -190,6 +202,7 @@ pub struct Panel {
     removing: Option<PathBuf>,
     report: Option<String>,
     pub(crate) auto_update: bool,
+    pub(crate) file_menu: Vec<String>,
     updating: Vec<PathBuf>,
     checking: bool,
     pending_details: Option<PathBuf>,
@@ -224,6 +237,7 @@ impl Panel {
             offline: false,
             report: None,
             auto_update: false,
+            file_menu: Vec::new(),
             updating: Vec::new(),
             checking: false,
             importing: None,
@@ -253,7 +267,7 @@ impl Panel {
     pub(crate) fn commands(&self) -> std::collections::HashMap<String, Vec<String>> {
         self.local
             .iter()
-            .filter(|p| p.state.available() && p.utools)
+            .filter(|p| p.state.available() && !p.commands.is_empty())
             .map(|p| (p.item.target.clone(), p.commands.clone()))
             .collect()
     }
@@ -284,20 +298,20 @@ impl Panel {
         self.importing = None;
         self.removing = None;
         self.pending_details = None;
-        self.runner.reset(String::new());
+        self.runner.leave();
         self.message = None;
         if let Some(target) = id {
             let reason = match self.local.iter().find(|p| p.item.target == target) {
-                Some(p) if !self.can_open(p) => "正在更改插件，请稍候。",
+                Some(p) if !self.can_open(p) => tr("正在更改插件，请稍候。"),
                 Some(p) if p.state == State::Disabled => {
-                    "这个插件已停用，可在「我的插件」中重新启用。"
+                    tr("这个插件已停用，可在「我的插件」中重新启用。")
                 }
-                Some(p) if p.state == State::Invalid => "插件管理标记异常，请检查目录后刷新。",
+                Some(p) if p.state == State::Invalid => tr("插件管理标记异常，请检查目录后刷新。"),
                 Some(p) => {
                     self.page = Page::Runner(Box::new(p.clone()));
                     return operation::focus(INPUT);
                 }
-                None => "找不到这个插件，请检查插件目录后刷新。",
+                None => tr("找不到这个插件，请检查插件目录后刷新。"),
             };
             self.message = Some(reason.into());
         }

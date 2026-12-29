@@ -4,6 +4,7 @@ use super::{
     translation,
 };
 use iced::widget::operation;
+use rtools_i18n::tr;
 
 #[cfg(test)]
 mod tests;
@@ -92,7 +93,7 @@ impl Picker {
                 self.open = true;
                 return operation::focus(SEARCH);
             }
-            Ok(_) => self.error = Some("服务没有返回模型，可手动填写模型 ID".into()),
+            Ok(_) => self.error = Some(tr("服务没有返回模型，可手动填写模型 ID").into()),
             Err(e) => self.error = Some(e),
         }
         Task::none()
@@ -159,7 +160,7 @@ impl Draft {
                     && !endpoint.ends_with(&format!("/models/{id}:generateContent"))
                 {
                     self.models.error =
-                        Some("此地址已指定模型，切换模型请先改填基础地址并确认密钥".into());
+                        Some(tr("此地址已指定模型，切换模型请先改填基础地址并确认密钥").into());
                     return Task::none();
                 }
                 self.update(Change::Model(id), saved);

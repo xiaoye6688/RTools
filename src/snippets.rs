@@ -9,6 +9,7 @@ use iced::{
     Task,
     widget::{operation, scrollable, text_editor},
 };
+use rtools_i18n::trf;
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
@@ -297,7 +298,7 @@ impl Panel {
             Msg::Symbol(symbol, name) => {
                 let result = rtools_clipboard::copy_text(symbol);
                 self.copied = result.is_ok().then_some(symbol);
-                self.feedback = Some(result.map(|()| format!("已复制  ·  {name}")));
+                self.feedback = Some(result.map(|()| trf!("已复制  ·  {}", name)));
             }
             _ => {}
         }

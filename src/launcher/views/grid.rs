@@ -1,11 +1,11 @@
-use super::{hint, icon_button, shorten, space};
+use super::{hint, shorten, space};
 use crate::launcher::library::{COLUMNS, MAX_PINS, Shelf, is_plugin, tool_item};
 use crate::launcher::{Launcher, Msg, ROW_GAP, TILE_HEIGHT, context_menu, links, pointer};
 use crate::style::{self, BOLD, glyph, pill, secondary, selectable, soft};
-use iced::widget::{button, column, container, image, mouse_area, row, svg, text};
+use iced::widget::{Space, button, column, container, image, mouse_area, row, svg, text};
 use iced::{Center, Element, Fill, Length, Theme};
+use rtools_i18n::{tr, trf};
 use rtools_store::Item;
-use std::path::Path;
 
 impl Launcher {
     pub(in crate::launcher) fn icon(&self, item: &Item, size: u32) -> Element<'static, Msg> {
@@ -38,6 +38,7 @@ impl Launcher {
 
     fn tile(&self, index: usize, item: &Item, pin: Option<usize>) -> Element<'static, Msg> {
         let name = text(shorten(&item.name, 19))
+            .wrapping(text::Wrapping::WordOrGlyph)
             .size(12)
             .align_x(Center)
             .width(Fill);
@@ -130,10 +131,10 @@ impl Launcher {
                 .align_y(Center);
             if pinned {
                 if count == 0 {
-                    header = header.push(hint("右键选择「固定到首页」，或拖入文件和文件夹"));
+                    header = header.push(hint(tr("右键选择「固定到首页」，或拖入文件和文件夹")));
                 } else if count > MAX_PINS {
                     header = header.push(
-                        text(format!("共 {count} 项，显示前 {MAX_PINS} 项"))
+                        text(trf!("共 {} 项，显示前 {} 项", count, MAX_PINS))
                             .size(12)
                             .style(secondary),
                     );
@@ -150,9 +151,9 @@ impl Launcher {
                 header = header.push(self.edit_pins_button());
             } else {
                 let more = match section {
-                    Shelf::Pinned => "选择应用".to_owned(),
-                    Shelf::Tools => format!("全部 {count}"),
-                    _ => format!("展开 {count}"),
+                    Shelf::Pinned => tr("选择应用").to_owned(),
+                    Shelf::Tools => trf!("全部 {}", count),
+                    _ => trf!("展开 {}", count),
                 };
                 header = header.push(
                     button(
@@ -172,6 +173,8 @@ impl Launcher {
                     &self.items[group.range],
                     pinned.then_some(0),
                 ));
+            } else if pinned {
+                block = block.push(Space::new().height(TILE_HEIGHT));
             }
             rows = rows.push(block);
         }
@@ -180,7 +183,7 @@ impl Launcher {
 
     fn edit_pins_button(&self) -> Element<'static, Msg> {
         button(
-            row![glyph("sort", 15), text("整理").size(13)]
+            row![glyph("sort", 15), text(tr("整理")).size(13)]
                 .spacing(6)
                 .align_y(Center),
         )
@@ -205,16 +208,16 @@ impl Launcher {
             tabs = tabs.push(self.edit_pins_button());
         }
         if section == Shelf::Plugins {
-            tabs = tabs.push(pill("插件中心", Msg::Launch(tool_item("plugins"))))
+            tabs = tabs.push(pill(tr("插件中心"), Msg::Launch(tool_item("plugins"))))
         }
         let mut grid = column![container(tabs).center_y(42).width(Fill)].spacing(9);
         if self.items.is_empty() {
             let info = match section {
-                Shelf::Pinned => "右键点击应用或工具，选择「固定到首页」",
-                Shelf::Recent => "打开应用或工具后，最近记录会显示在这里",
-                Shelf::Plugins => "前往插件中心管理插件",
-                _ if self.apps_loading => "正在查找本地应用…",
-                _ => "没有可显示的项目",
+                Shelf::Pinned => tr("右键点击应用或工具，选择「固定到首页」"),
+                Shelf::Recent => tr("打开应用或工具后，最近记录会显示在这里"),
+                Shelf::Plugins => tr("前往插件中心管理插件"),
+                _ if self.apps_loading => tr("正在查找本地应用…"),
+                _ => tr("没有可显示的项目"),
             };
             grid = grid.push(container(hint(info)).center(Fill))
         } else {
@@ -225,52 +228,5 @@ impl Launcher {
             ));
         }
         grid.into()
-    }
-
-    pub(super) fn list(&self) -> Element<'_, Msg> {
-        if self.items.is_empty() {
-            let status = if self.loading_files || self.apps_loading {
-                "正在搜索…"
-            } else {
-                "没有匹配项，试试拼音首字母或 ext:pdf"
-            };
-            return container(hint(status)).center(Fill).into();
-        }
-        let mut list = column![].spacing(1);
-        for (local, item) in self.visible_items().iter().enumerate() {
-            let i = self.offset + local;
-            let label = self.library.category(item);
-            let path = Path::new(&item.target).is_absolute();
-            let mut info = column![text(shorten(&item.name, 54)).size(14)].width(Fill);
-            if path {
-                info = info.push(text(shorten(&item.target, 77)).size(11).style(secondary))
-            }
-            let content = row![self.icon(item, 29), info, hint(label)]
-                .align_y(Center)
-                .spacing(12);
-            let mut entry = row![
-                button(content)
-                    .on_press(Msg::Launch(item.clone()))
-                    .style(selectable(i == self.selected))
-                    .padding([6, 12])
-                    .height(51)
-                    .width(Fill)
-            ]
-            .align_y(Center);
-            if path {
-                entry = entry.push(icon_button("folder", Msg::Reveal(item.clone())))
-            }
-            if !item.target.starts_with("copy:") {
-                entry = entry.push(
-                    button(glyph("pin", 16))
-                        .on_press(Msg::Pin(item.clone()))
-                        .style(selectable(self.state.is_pinned(&item.target)))
-                        .padding(7),
-                )
-            }
-            list = list.push(pointer::target(context_menu::Target::Entry(i), entry))
-        }
-        // 列表始终从搜索框下方开始，结果变少或翻到末页时首行位置不变。
-        list.width(Fill).height(Fill).into()
     }
 }

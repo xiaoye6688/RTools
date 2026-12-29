@@ -1,5 +1,10 @@
 //! The same list drives the visible tiles, keyboard navigation and command dispatch.
-use rtools_search::{SearchKey, SearchQuery};
+mod localized;
+mod results;
+
+pub(super) use results::{Match, Pages, SEARCH_COLUMNS, add_files, result_lengths};
+use rtools_i18n::tr;
+use rtools_search::SearchKey;
 use rtools_store::{Item, State};
 use std::{
     collections::{HashMap, HashSet},
@@ -10,7 +15,6 @@ pub const COLUMNS: usize = 9;
 pub const PAGE: usize = COLUMNS * 3;
 pub const MAX_PINS: usize = COLUMNS * 2;
 pub const HOME_CAPACITY: usize = COLUMNS + MAX_PINS + COLUMNS;
-pub const LIST: usize = 7;
 
 /// 首页各组在搜索结果中的连续区间。绘制、键盘和拖放共用同一套下标。
 pub struct HomeGroup {
@@ -39,20 +43,22 @@ impl Shelf {
         Self::Plugins,
     ];
     pub fn title(self) -> &'static str {
-        match self {
+        tr(match self {
             Self::Recent => "最近使用",
             Self::Pinned => "已固定",
             Self::Apps => "本地应用",
             Self::System => "系统工具",
             Self::Tools => "内置工具",
             Self::Plugins => "我的插件",
-        }
+        })
     }
 }
 
 pub fn tool_item(id: &str) -> Item {
     Item {
-        name: rtools_builtin::get(id).map_or(id, |t| t.name).to_owned(),
+        name: rtools_builtin::get(id)
+            .map_or(id, |t| tr(t.name))
+            .to_owned(),
         target: format!("tool:{id}"),
     }
 }
@@ -72,7 +78,7 @@ pub fn is_plugin(s: &str) -> bool {
     s.starts_with("plugin:") || s.starts_with("wasm:")
 }
 pub fn is_external(s: &str) -> bool {
-    !s.starts_with("tool:") && !s.starts_with("copy:") && !is_plugin(s)
+    !s.starts_with("tool:") && !s.starts_with("copy:") && !is_plugin(s) && Match::parse(s).is_none()
 }
 
 #[derive(Clone, Debug)]
@@ -115,6 +121,7 @@ impl Entry {
 }
 pub struct Library {
     pub apps: Vec<Entry>,
+    system_sources: Vec<rtools_catalog::App>,
     system: Vec<Entry>,
     tools: Vec<Entry>,
     plugins: Vec<Entry>,
@@ -122,19 +129,23 @@ pub struct Library {
 }
 impl Default for Library {
     fn default() -> Self {
-        Self {
+        let mut library = Self {
             apps: Vec::new(),
-            system: Entry::apps(rtools_catalog::system_apps(), Shelf::System),
-            tools: rtools_builtin::TOOLS
-                .iter()
-                .map(|tool| Entry::new(tool_item(tool.id), Shelf::Tools, tool.keywords))
-                .collect(),
+            system_sources: rtools_catalog::system_apps(),
+            system: Vec::new(),
+            tools: Vec::new(),
             plugins: vec![],
             commands: HashMap::new(),
-        }
+        };
+        library.reload_language();
+        library
     }
 }
 impl Library {
+    pub(super) fn has_plugins(&self) -> bool {
+        !self.plugins.is_empty()
+    }
+
     pub fn update_plugins(&mut self, panel: &crate::plugins::Panel) {
         #[cfg(feature = "legacy-js")]
         {
@@ -144,10 +155,14 @@ impl Library {
             .entries()
             .into_iter()
             .map(|item| {
-                let aliases = self
-                    .commands
-                    .get(&item.target)
-                    .map(|cmds| format!("plugin 插件 utools {}", cmds.join(" ")));
+                let aliases = self.commands.get(&item.target).map(|cmds| {
+                    let source = if item.target.starts_with("plugin:utools-") {
+                        "plugin 插件 utools"
+                    } else {
+                        "plugin 插件"
+                    };
+                    format!("{source} {}", cmds.join(" "))
+                });
                 Entry::new(
                     item,
                     Shelf::Plugins,
@@ -178,14 +193,17 @@ impl Library {
 
     pub fn category(&self, item: &Item) -> &'static str {
         if item.target.starts_with(super::links::PREFIX) {
-            return "浏览器";
+            return tr("浏览器");
         }
         if item.target.starts_with("copy:") {
-            return "复制结果";
+            return tr("复制结果");
+        }
+        if Match::parse(&item.target).is_some() {
+            return tr("匹配结果");
         }
         self.all()
             .find(|entry| entry.item.target == item.target)
-            .map_or("文件或目录", |entry| entry.category.title())
+            .map_or_else(|| tr("文件或目录"), |entry| entry.category.title())
     }
     fn all(&self) -> impl Iterator<Item = &Entry> {
         self.tools
@@ -206,21 +224,7 @@ impl Library {
                     .collect();
             }
         };
-        // 旧版可能保存了英文名称。仅更新展示，保留固定顺序、启动路径和原始记录。
-        #[cfg(target_os = "macos")]
-        return saved
-            .iter()
-            .map(|item| {
-                if item.target.ends_with(".app")
-                    && let Some(app) = self.apps.iter().find(|app| app.item.target == item.target)
-                {
-                    return app.item.clone();
-                }
-                item.clone()
-            })
-            .collect();
-        #[cfg(not(target_os = "macos"))]
-        saved.clone()
+        saved.iter().map(|item| self.saved_item(item)).collect()
     }
     pub fn home(&self, state: &State) -> [HomeGroup; 3] {
         let first = if state.recent.is_empty() {
@@ -297,58 +301,12 @@ impl Library {
         if direct || search.len() > 1024 {
             return result;
         }
-        let query = SearchQuery::new(search);
-        let mut ranked = Vec::new();
-        let mut push = |item: &Item, key: &SearchKey| {
-            if !seen.insert(item.target.clone()) {
-                return;
-            }
-            if let Some(score) = query.score(key) {
-                let bonus = state
-                    .recent
-                    .iter()
-                    .position(|i| i.target == item.target)
-                    .map_or(0, |i| 100 - i.min(100)) as i64;
-                ranked.push((
-                    score + bonus + if state.is_pinned(&item.target) { 72 } else { 0 },
-                    item.clone(),
-                ));
-            }
-        };
-        for e in self.all() {
-            push(&e.item, &e.key);
+        let plain_query = result.is_empty();
+        result.extend(self.ranked_results(state, search, seen));
+        if plain_query {
+            Match::insert(&mut result, search, state.settings.file_search);
         }
-        for item in state.pins.iter().chain(&state.recent) {
-            if is_plugin(&item.target) {
-                continue;
-            }
-            push(item, &SearchKey::new(&item.name, ""));
-        }
-        ranked.sort_by_key(|v| std::cmp::Reverse(v.0));
-        // A Store shortcut and the corresponding Windows utility frequently
-        // have the same name. Keep the most relevant one, retaining distinct
-        // native tools, installed plugins and user-pinned targets.
-        let mut titles = HashSet::new();
-        result.extend(
-            ranked
-                .into_iter()
-                .map(|(_, item)| item)
-                .filter(|item| {
-                    !is_external(&item.target)
-                        || titles.insert(item.name.to_lowercase())
-                        || state.is_pinned(&item.target)
-                })
-                .take(150),
-        );
         result
-    }
-}
-
-pub fn add_files(items: &mut Vec<Item>, files: Vec<PathBuf>) {
-    for item in files.into_iter().filter_map(file_item) {
-        if !items.iter().any(|i| i.target == item.target) {
-            items.push(item);
-        }
     }
 }
 

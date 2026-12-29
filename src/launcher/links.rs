@@ -1,4 +1,5 @@
 //! User-directed web and local-path actions. Generating results is always offline.
+use rtools_i18n::{tr, trf};
 use rtools_store::Item;
 use std::path::PathBuf;
 use url::Url;
@@ -22,9 +23,9 @@ pub fn link(input: &str) -> Option<Item> {
         return None;
     }
     for (prefix, engine, base, query) in [
-        ("?", "必应", "https://www.bing.com/search", "q"),
-        ("？", "必应", "https://www.bing.com/search", "q"),
-        ("bd ", "百度", "https://www.baidu.com/s", "wd"),
+        ("?", tr("必应"), "https://www.bing.com/search", "q"),
+        ("？", tr("必应"), "https://www.bing.com/search", "q"),
+        ("bd ", tr("百度"), "https://www.baidu.com/s", "wd"),
         ("g ", "Google", "https://www.google.com/search", "q"),
         ("gh ", "GitHub", "https://github.com/search", "q"),
     ] {
@@ -39,7 +40,7 @@ pub fn link(input: &str) -> Option<Item> {
                 return None;
             }
             return Some(Item {
-                name: format!("用{engine}搜索「{text}」"),
+                name: trf!("用{}搜索「{}」", engine, text),
                 target: format!("{PREFIX}{url}"),
             });
         }
@@ -60,7 +61,7 @@ pub fn link(input: &str) -> Option<Item> {
 }
 
 pub fn open(link: &str) -> Result<(), String> {
-    let url = parse(link).ok_or("不支持该网址")?;
+    let url = parse(link).ok_or(tr("不支持该网址"))?;
     webbrowser::open(url.as_str()).map_err(|err| err.to_string())
 }
 

@@ -1,18 +1,20 @@
-use super::{Msg, Panel, action};
+use super::{Msg, Panel, action, example_text};
 use crate::style;
 use iced::{
     Center, Color, Element, Fill,
     widget::{column, container, row, space, text},
 };
+use rtools_i18n::tr;
 use rtools_tools::{color_rgba, hint};
 
 impl Panel {
     pub(super) fn example(&self) -> Option<&'static str> {
         match (self.id.as_str(), self.mode) {
             ("json-format", 4) => Some(r#""{\"name\":\"RTools\"}""#),
-            ("json-format", _) => {
-                Some(r#"{"name":"RTools","enabled":true,"tools":["计算器","时间戳"]}"#)
-            }
+            ("json-format", _) => Some(example_text(
+                r#"{"name":"RTools","enabled":true,"tools":["计算器","时间戳"]}"#,
+                r#"{"name":"RTools","enabled":true,"tools":["calculator","timestamp"]}"#,
+            )),
             ("timestamp", 1) => Some("1704067200"),
             ("timestamp", 3 | 4) => Some("2024-01-01 00:00:00.123 +00:00"),
             ("timestamp", _) => Some("1704067200123"),
@@ -38,7 +40,7 @@ impl Panel {
         for (i, (name, value)) in self.output.parts.iter().enumerate() {
             let mut data = column![].spacing(2).width(Fill);
             if !name.is_empty() {
-                data = data.push(text(name).size(12).style(style::secondary));
+                data = data.push(text(tr(name)).size(12).style(style::secondary));
             }
             data = data.push(text(value).size(14).wrapping(text::Wrapping::WordOrGlyph));
             let item = row![data, action("复制", Msg::CopyPart(i))]
@@ -67,7 +69,7 @@ impl Panel {
             color
         };
         let content: Element<'static, Msg> = if preview {
-            text("Aa   文字预览").size(18).color(color).into()
+            text(tr("Aa   文字预览")).size(18).color(color).into()
         } else {
             space().into()
         };

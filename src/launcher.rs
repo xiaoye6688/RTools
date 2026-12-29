@@ -38,7 +38,10 @@ use std::{
 };
 
 const LOGO: &[u8] = include_bytes!("../assets/rtools.png");
-const TITLE: &str = "RTools · 快捷搜索";
+// 原生浮窗的查找和 Iced 窗口标题必须始终使用同一份文案。
+fn search_title() -> &'static str {
+    rtools_i18n::tr("RTools · 快捷搜索")
+}
 const SEARCH: &str = "launcher-search";
 const WIDTH: u32 = 760;
 const TILE_HEIGHT: u32 = 79;
@@ -47,10 +50,9 @@ const GRID_HEIGHT: u32 = 426;
 const PANEL_HEIGHT: u32 = 522;
 
 fn home_height(pins: usize) -> u32 {
-    // 空组只保留添加入口，行间距只算在实际存在的两行之间。
+    // 首页的固定区至少保留一行，超过一行时才增加窗高。
     match pins {
-        0 => GRID_HEIGHT - TILE_HEIGHT,
-        1..=COLUMNS => GRID_HEIGHT,
+        0..=COLUMNS => GRID_HEIGHT,
         _ => GRID_HEIGHT + (TILE_HEIGHT + ROW_GAP),
     }
 }
@@ -70,6 +72,7 @@ enum OptionKey {
     Files,
     Clipboard,
     Appearance(&'static str),
+    Language(&'static str),
     Reindex,
 }
 

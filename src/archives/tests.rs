@@ -61,7 +61,7 @@ fn transferring_the_same_zip_keeps_the_custom_extraction_target() {
     let _ = panel.update(Msg::Output(target.to_string_lossy().into_owned()));
     let _ = panel.update(Msg::Mode(false));
     let _ = panel.update(Msg::Transfer);
-    assert!(panel.unpack && !panel.replacing && !panel.confirming);
+    assert!(panel.unpack && panel.replacement.is_none() && !panel.confirming);
     assert_eq!(panel.form.sources, [zip]);
     assert_eq!(Path::new(&panel.form.output), target);
     assert!(panel.form.manual_output && panel.running.is_none());
@@ -81,10 +81,10 @@ fn transferring_a_result_requires_confirmation_before_replacing_an_unrelated_dra
     let _ = panel.update(Msg::Mode(false));
     assert!(matches!(panel.form.result, Some(Ok(_))));
     let _ = panel.update(Msg::Transfer);
-    assert!(panel.replacing && !panel.unpack);
+    assert!(panel.replacement.is_some() && !panel.unpack);
     let _ = panel.update(Msg::Cancel);
     let _ = panel.update(Msg::ReplaceDraft);
-    assert!(!panel.replacing && !panel.unpack);
+    assert!(panel.replacement.is_none() && !panel.unpack);
     assert_eq!(panel.other.sources, [old]);
     let _ = panel.update(Msg::Transfer);
     let _ = panel.update(Msg::ReplaceDraft);
@@ -104,7 +104,7 @@ fn extracted_directory_can_be_repacked_only_after_review() {
     let _ = panel.dropped(root.join("资料.2.zip"));
     panel.running = Some(Job::default());
     let _ = panel.update(Msg::Transfer);
-    assert!(panel.unpack && !panel.replacing);
+    assert!(panel.unpack && panel.replacement.is_none());
     let _ = panel.update(Msg::Finished(Ok("已解压 3 项".into())));
     let _ = panel.update(Msg::Transfer);
     assert!(!panel.unpack && !panel.confirming);
@@ -127,8 +127,66 @@ fn input_path_cannot_be_the_output_and_rejected_selections_are_atomic() {
     assert!(!panel.confirming && matches!(panel.form.result, Some(Err(_))));
     assert!(
         panel
-            .use_selection(&[root.join("新文件"), "相对路径".into()])
+            .prepare_selection(&[root.join("新文件"), "相对路径".into()], false)
             .is_err()
     );
     assert_eq!(panel.form.sources, [zip]);
+}
+
+#[test]
+fn panel_zip_preserves_compression_and_reuses_the_same_extraction_output() {
+    let (_tmp, root) = sandbox();
+    let mut panel = Panel::default();
+    let source = root.join("笔记.txt");
+    let zip = root.join("资料.ZIP");
+    let _ = panel.dropped(source.clone());
+    let _ = panel.update(Msg::Output("手填的压缩输出.zip".into()));
+    let _ = panel.update(Msg::Source("未提交的第二项".into()));
+    let incoming = panel
+        .prepare_selection(std::slice::from_ref(&zip), true)
+        .unwrap();
+    let _ = panel.open();
+    panel.use_selection(incoming);
+    assert!(panel.unpack && panel.replacement.is_none());
+    assert_eq!(panel.form.sources, std::slice::from_ref(&zip));
+    assert_eq!(Path::new(&panel.form.output), root.join("资料_解压"));
+    let _ = panel.update(Msg::Output("手填的解压输出".into()));
+    let incoming = panel.prepare_selection(&[zip], true).unwrap();
+    let _ = panel.open();
+    panel.use_selection(incoming);
+    assert_eq!(panel.form.output, "手填的解压输出");
+    assert!(panel.form.manual_output && panel.replacement.is_none());
+    let _ = panel.update(Msg::Mode(false));
+    assert_eq!(panel.form.sources, [source]);
+    assert_eq!(panel.form.output, "手填的压缩输出.zip");
+    assert_eq!(panel.form.source, "未提交的第二项");
+    assert!(panel.form.manual_output && panel.running.is_none());
+}
+
+#[test]
+fn panel_zip_replaces_an_unrelated_extraction_only_after_confirmation() {
+    let (_tmp, root) = sandbox();
+    let mut panel = Panel::default();
+    let old = root.join("旧.zip");
+    let new = root.join("新.zip");
+    let _ = panel.update(Msg::Mode(true));
+    let _ = panel.dropped(old.clone());
+    let _ = panel.update(Msg::Output("旧目标".into()));
+    for replace in [false, true] {
+        let incoming = panel
+            .prepare_selection(std::slice::from_ref(&new), true)
+            .unwrap();
+        let _ = panel.open();
+        panel.use_selection(incoming);
+        assert!(panel.unpack && panel.replacement.is_some());
+        assert_eq!(panel.form.sources, std::slice::from_ref(&old));
+        assert_eq!(panel.form.output, "旧目标");
+        if !replace {
+            let _ = panel.update(Msg::Cancel);
+        }
+        let _ = panel.update(Msg::ReplaceDraft);
+    }
+    assert_eq!(panel.form.sources, [new]);
+    assert!(panel.other.empty() && !panel.confirming && panel.running.is_none());
+    assert_eq!(fs::read_dir(root).unwrap().count(), 0);
 }

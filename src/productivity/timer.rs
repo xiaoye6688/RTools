@@ -1,6 +1,7 @@
 mod view;
 
 use super::Msg;
+use rtools_i18n::{tr, trf};
 use std::time::{Duration, Instant};
 
 const MAX_MINUTES: u32 = 240;
@@ -113,11 +114,11 @@ impl Timer {
         if self.due(now) {
             self.phase = Phase::Done;
             if self.rest {
-                self.notice = Some("休息结束，可以开始下一轮专注".into());
+                self.notice = Some(tr("休息结束，可以开始下一轮专注").into());
             } else {
                 self.rounds = self.rounds.saturating_add(1);
                 self.total = self.total.saturating_add(self.last_focus);
-                self.notice = Some(format!("已完成 {} 分钟专注，休息一下吧", self.last_focus));
+                self.notice = Some(trf!("已完成 {} 分钟专注，休息一下吧", self.last_focus));
             }
             return true;
         }

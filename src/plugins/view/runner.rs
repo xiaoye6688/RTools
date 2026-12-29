@@ -7,6 +7,7 @@ use iced::{
     Center, Element, Fill,
     widget::{button, column, container, image, row, space, text, text_editor, text_input},
 };
+use rtools_i18n::tr;
 
 impl Panel {
     pub(super) fn runner_view<'a>(&'a self, plugin: &'a Plugin) -> Element<'a, Msg> {
@@ -14,23 +15,28 @@ impl Panel {
             (
                 &plugin.item.name,
                 "uTools · JS",
-                "输入文本，或输入命令、空格和文本",
+                tr("输入文本，或输入命令、空格和文本"),
             )
         } else {
             (
-                &plugin.item.target,
-                plugin.runtime.label(),
-                "输入内容，按 Enter 运行",
+                &plugin.item.name,
+                plugin.label(),
+                tr("输入内容，按 Enter 运行"),
             )
         };
         let header = row![
-            back("我的插件"),
-            text(short(title, 58)).style(secondary).size(12),
-            space::horizontal(),
+            back(tr("我的插件")),
+            text(short(title, 58)).style(secondary).size(12).width(Fill),
             style::key(badge)
         ]
         .spacing(10)
         .align_y(Center);
+        if self.runner.grant.confirming {
+            return column![header, self.confirm_access(plugin)]
+                .spacing(14)
+                .height(Fill)
+                .into();
+        }
         if !self.runner.busy
             && let Some((index, editor)) = &self.runner.editing
             && let Some(field) = self.runner.row(*index)
@@ -46,12 +52,12 @@ impl Panel {
                     .padding(10)
                     .on_action(Msg::Edit),
                 row![
-                    text("可输入多行文字，上限 32 KiB。应用后将重新运行插件。")
+                    text(tr("可输入多行文字，上限 32 KiB。应用后将重新运行插件。"))
                         .size(12)
-                        .style(secondary),
-                    space::horizontal(),
-                    pill("取消", Msg::CancelEdit),
-                    action("应用", Msg::Run(Some(*index)))
+                        .style(secondary)
+                        .width(Fill),
+                    pill(tr("取消"), Msg::CancelEdit),
+                    action(tr("应用"), Msg::Run(Some(*index)))
                 ]
                 .align_y(Center)
                 .spacing(8),
@@ -75,9 +81,9 @@ impl Panel {
             .style(card),
             button(
                 text(if self.runner.busy {
-                    "运行中…"
+                    tr("处理中…")
                 } else {
-                    "运行"
+                    tr("运行")
                 })
                 .size(14)
             )
@@ -88,11 +94,17 @@ impl Panel {
         .spacing(10)
         .align_y(Center);
         let hint = match plugin.runtime {
-            Runtime::Js if plugin.utools => utools::LIMITS,
-            Runtime::Js => LIMITS,
-            Runtime::Wasm => {
-                "WASM 纯文本模式   ·   输入上限 64 KiB，每次运行使用独立实例，插件无法访问系统资源。"
+            Runtime::Js if plugin.extension.file_paths => {
+                tr("确认后将发送原始文件路径。截图上限 8 MiB。")
             }
+            Runtime::Js if plugin.extension.local_only() => {
+                tr("每次运行前核对权限。选择文件与框选截图合计最多 8 MiB。")
+            }
+            Runtime::Js if plugin.utools => tr(utools::LIMITS),
+            Runtime::Js => tr(LIMITS),
+            Runtime::Wasm => tr(
+                "WASM 纯文本模式   ·   输入上限 64 KiB，每次运行使用独立实例，插件无法访问系统资源。",
+            ),
         };
         column![
             header,
@@ -108,8 +120,11 @@ impl Panel {
 
     fn runner_output<'a>(&'a self, plugin: &'a Plugin) -> Element<'a, Msg> {
         let mut output = column![].spacing(8).padding([0, 4]);
+        if !self.runner.busy && plugin.extension.local_only() {
+            output = output.push(self.access_controls(plugin));
+        }
         if self.runner.busy {
-            output = output.push(text("正在运行插件…").size(13).style(secondary));
+            output = output.push(text(tr("正在处理，请稍候…")).size(13).style(secondary));
         } else if let Some(result) = &self.runner.result {
             let view = &result.view;
             if !view.title.is_empty() {
@@ -131,13 +146,13 @@ impl Panel {
                 .align_x(Center)
                 .spacing(5);
                 if view.image_copy_allowed {
-                    preview = preview.push(pill("复制图片", Msg::CopyImage));
+                    preview = preview.push(pill(tr("复制图片"), Msg::CopyImage));
                 }
                 output = output.push(container(preview).center_x(Fill));
             }
             if let Some(value) = &view.copy {
                 let preview = if value.is_empty() {
-                    "（空文本）"
+                    tr("（空文本）")
                 } else {
                     value.as_str()
                 };
@@ -145,9 +160,9 @@ impl Panel {
                     container(
                         column![
                             row![
-                                text("输出内容").size(12).style(secondary),
+                                text(tr("输出内容")).size(12).style(secondary),
                                 space::horizontal(),
-                                pill("复制结果", Msg::Copy)
+                                pill(tr("复制结果"), Msg::Copy)
                             ]
                             .align_y(Center),
                             text(preview).size(14)
@@ -166,7 +181,7 @@ impl Panel {
                 }
                 if result.action.is_some() {
                     let (label, msg) = if result.editable {
-                        ("编辑", Msg::EditField(index))
+                        (tr("编辑"), Msg::EditField(index))
                     } else {
                         ("", Msg::Run(Some(index)))
                     };
@@ -196,15 +211,23 @@ impl Panel {
                 && view.rows.is_empty()
                 && view.notice.is_empty()
             {
-                output = output.push(text("运行完成，插件未返回内容。").size(13).style(secondary));
+                output = output.push(
+                    text(tr("运行完成，插件未返回内容。"))
+                        .size(13)
+                        .style(secondary),
+                );
             }
         } else if plugin.utools {
             output = output.push(utools::instructions(plugin));
         } else {
             output = output.push(text(&plugin.description).size(14)).push(
-                text("仅在你点击运行或按回车后，插件才会收到输入内容。")
-                    .size(13)
-                    .style(secondary),
+                text(if plugin.extension.local_only() {
+                    tr("点击运行后可核对本次权限，确认前不会执行插件。")
+                } else {
+                    tr("仅在你点击运行或按回车后，插件才会收到输入内容。")
+                })
+                .size(13)
+                .style(secondary),
             );
         }
         scroll::list(output)

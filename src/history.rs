@@ -6,6 +6,7 @@ use iced::{
     widget::{operation, scrollable},
 };
 use rtools_clipboard::{Entry, History, Kind};
+use rtools_i18n::tr;
 use std::path::PathBuf;
 
 const SEARCH: &str = "clipboard-search";
@@ -96,7 +97,7 @@ impl Panel {
                     self.selection = selection;
                 }
                 self.feedback = Some(match history.copy(id) {
-                    Ok(()) => "已复制到系统剪贴板".into(),
+                    Ok(()) => tr("已复制到系统剪贴板").into(),
                     Err(error) => error,
                 });
             }
@@ -108,11 +109,11 @@ impl Panel {
                     .find(|e| e.id == id)
                     .and_then(Entry::files);
                 let copied = paths
-                    .ok_or_else(|| "文件记录已失效".to_string())
+                    .ok_or_else(|| tr("文件记录已失效").to_string())
                     .and_then(path_lines)
                     .and_then(|value| rtools_clipboard::copy_text(&value));
                 self.feedback = Some(match copied {
-                    Ok(()) => "已复制文件路径".into(),
+                    Ok(()) => tr("已复制文件路径").into(),
                     Err(error) => error,
                 });
             }
@@ -120,9 +121,9 @@ impl Panel {
                 if history.toggle_pin(id) {
                     self.feedback = Some(
                         if history.entries().iter().any(|e| e.id == id && e.pinned) {
-                            "已固定".into()
+                            tr("已固定").into()
                         } else {
-                            "已取消固定".into()
+                            tr("已取消固定").into()
                         },
                     );
                     return focus_start();
@@ -135,9 +136,9 @@ impl Panel {
             Msg::AskRemove(id) => self.selection = Selection::Remove(id),
             Msg::ConfirmRemove(id) if selection == Selection::Remove(id) => {
                 self.feedback = Some(if history.remove(id) {
-                    "已移除这条记录".into()
+                    tr("已移除这条记录").into()
                 } else {
-                    "这条记录已失效".into()
+                    tr("这条记录已失效").into()
                 });
             }
             Msg::AskClear => self.selection = Selection::Clear,
@@ -145,7 +146,7 @@ impl Panel {
             Msg::ConfirmClear if selection == Selection::Clear => {
                 history.clear();
                 *self = Self::default();
-                self.feedback = Some("已清空本地历史，系统剪贴板内容未变".into());
+                self.feedback = Some(tr("已清空本地历史，系统剪贴板内容未变").into());
                 return focus_start();
             }
             Msg::ConfirmClear | Msg::ConfirmRemove(_) | Msg::CopyPaths(_) => {}
@@ -160,7 +161,7 @@ fn path_lines(paths: &[PathBuf]) -> Result<String, String> {
         .iter()
         .map(|p| {
             p.to_str()
-                .ok_or_else(|| "文件路径无法转换为文本".to_string())
+                .ok_or_else(|| tr("文件路径无法转换为文本").to_string())
         })
         .collect::<Result<Vec<_>, _>>()
         .map(|lines| lines.join("\n"))
@@ -179,8 +180,12 @@ mod tests {
 
     #[test]
     fn file_paths_as_text_keep_spaces_and_order_without_a_trailing_newline() {
-        let paths = [PathBuf::from("中文 文件.txt"), PathBuf::from("b.txt")];
-        assert_eq!(path_lines(&paths).unwrap(), "中文 文件.txt\nb.txt");
+        let paths = [
+            PathBuf::from("中文 文件.txt"),
+            PathBuf::from("b.txt"),
+            PathBuf::from("已固定"),
+        ];
+        assert_eq!(path_lines(&paths).unwrap(), "中文 文件.txt\nb.txt\n已固定");
     }
 
     // History::new 只打开临时数据目录。这里不调用 poll 或复制接口。

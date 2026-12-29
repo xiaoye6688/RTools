@@ -6,17 +6,18 @@ use crate::{
     style::{self, BOLD, card, glyph, selectable},
 };
 use iced::{
-    Center, Element, Theme,
+    Center, Element, Fill, Theme,
     widget::{button, checkbox, container, pick_list, row, space, text, text_input},
 };
+use rtools_i18n::{tr, trf};
 use std::{collections::BTreeSet, fmt};
 
 impl Panel {
     pub(super) fn browser_toolbar(&self, market: bool) -> Element<'_, Msg> {
         let placeholder = if market {
-            "搜索名称、作者或描述"
+            tr("搜索名称、作者或描述")
         } else {
-            "搜索插件或命令"
+            tr("搜索插件或命令")
         };
         let search = container(
             row![
@@ -36,12 +37,12 @@ impl Panel {
             .align_y(Center),
         )
         .padding([1, 9])
-        .width(214)
+        .width(Fill)
         .style(card);
         let heading = if market {
-            format!("共 {} 个插件", self.market.as_ref().map_or(0, Vec::len))
+            trf!("共 {} 个插件", self.market.as_ref().map_or(0, Vec::len))
         } else {
-            format!("已安装 {} 个插件", self.local.len())
+            trf!("已安装 {} 个插件", self.local.len())
         };
         let loading = if market {
             self.listing
@@ -50,12 +51,18 @@ impl Panel {
         };
         row![
             text(heading).size(14).font(BOLD),
-            space::horizontal(),
             search,
-            button(text(if loading { "刷新中…" } else { "刷新" }).size(13))
-                .style(style::soft)
-                .padding([7, 10])
-                .on_press_maybe((!self.busy()).then_some(Msg::Refresh)),
+            button(
+                text(if loading {
+                    tr("刷新中…")
+                } else {
+                    tr("刷新")
+                })
+                .size(13)
+            )
+            .style(style::soft)
+            .padding([7, 10])
+            .on_press_maybe((!self.busy()).then_some(Msg::Refresh)),
             self.import_button(),
         ]
         .spacing(6)
@@ -65,7 +72,7 @@ impl Panel {
 
     pub(super) fn market_filters(&self) -> Element<'_, Msg> {
         let compatible = checkbox(self.compatible)
-            .label("仅看通过预检")
+            .label(tr("仅看通过预检"))
             .size(15)
             .text_size(12)
             .on_toggle(|_| Msg::Compatible);
@@ -77,10 +84,10 @@ impl Panel {
                 .on_press_maybe((!active).then_some(Msg::Feed(feed)))
         };
         row![
-            tab("全部", Feed::All),
-            tab("推荐", Feed::Featured),
-            tab("最新", Feed::Latest),
-            tab("可更新", Feed::Updates),
+            tab(tr("全部"), Feed::All),
+            tab(tr("推荐"), Feed::Featured),
+            tab(tr("最新"), Feed::Latest),
+            tab(tr("可更新"), Feed::Updates),
             space::horizontal(),
             self.categories(),
             space::horizontal().width(6),
@@ -133,7 +140,7 @@ struct Category<'a>(&'a str);
 impl fmt::Display for Category<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.0.is_empty() {
-            formatter.write_str("全部分类")
+            formatter.write_str(tr("全部分类"))
         } else {
             formatter.write_str(&short(self.0, 14))
         }

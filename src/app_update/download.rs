@@ -1,6 +1,7 @@
 //! 只接收已按平台解析的发布资产。重定向的签名地址不写入磁盘、日志或错误提示。
 
 use super::Package;
+use rtools_i18n::trf;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
@@ -109,7 +110,7 @@ fn request(url: &str, cancelled: &AtomicBool) -> Result<ureq::Body, String> {
                     .ok_or(INVALID_URL)?;
                 url = trusted(url.join(location).map_err(|_| INVALID_URL)?)?;
             }
-            status => return Err(format!("下载失败，服务器返回 HTTP {status}")),
+            status => return Err(trf!("下载失败，服务器返回 HTTP {}", status)),
         }
     }
     Err("更新包下载重定向次数过多".into())

@@ -4,7 +4,7 @@ mod search;
 
 use super::library::{COLUMNS, Shelf, tool_item};
 use super::startup::{new_history, new_index, scan};
-use super::{Launcher, Msg, OptionKey, Page, Section, TITLE, after, library, smoke};
+use super::{Launcher, Msg, OptionKey, Page, Section, after, library, search_title, smoke};
 use crate::{history, monitor, pictures, toolkit};
 use iced::keyboard::{Key, key::Named};
 use iced::{Task, keyboard, window};
@@ -16,9 +16,19 @@ impl Launcher {
         let old_size = self.window_size();
         let was_panel = self.page == Page::Super;
         let work = self.handle(msg);
+        #[cfg(windows)]
+        if was_panel != (self.page == Page::Super && self.visible) && self.smoke.is_none() {
+            let session = if was_panel {
+                None
+            } else {
+                self.panel.opening = self.panel.opening.wrapping_add(1);
+                Some(self.panel.opening)
+            };
+            desktop::watch_panel(search_title(), session);
+        }
         let (width, height) = self.window_size();
         if self.visible && (width, height) != old_size && (was_panel || self.page != Page::Super) {
-            desktop::resize(TITLE, width, height);
+            desktop::resize(search_title(), width, height);
         }
         work
     }
@@ -158,6 +168,15 @@ impl Launcher {
     fn native(&mut self, event: desktop::Event) -> Task<Msg> {
         match event {
             desktop::Event::SuperPanel if !self.capturing => self.request_panel(),
+            #[cfg(windows)]
+            desktop::Event::PanelFrom(source) if !self.capturing => self.panel_from(source),
+            #[cfg(windows)]
+            desktop::Event::OutsidePanel(opening)
+                if self.visible && self.page == Page::Super && self.panel.opening == opening =>
+            {
+                self.hide();
+                Task::none()
+            }
             desktop::Event::PanelError(reason) => {
                 self.notice = Some(reason.into());
                 Task::none()
@@ -187,7 +206,10 @@ impl Launcher {
     }
 
     fn focus_changed(&mut self, focused: bool) -> Task<Msg> {
-        let lost = self.visible && self.focused && !focused;
+        // Windows 置顶显示并不保证先收到 Focused。超级面板必须响应首次 Unfocused。
+        let lost = self.visible
+            && (self.focused || (cfg!(windows) && self.page == Page::Super))
+            && !focused;
         self.focused = self.visible && focused;
         // 授权定位或钥匙串时，系统对话框会暂时拿走键盘焦点。
         let authorizing = self.page == Page::Tool("qr-code") && self.tools.wifi_pending();
@@ -201,12 +223,14 @@ impl Launcher {
 
     pub(super) fn select(&mut self, index: usize) -> Task<Msg> {
         self.selected = index.min(self.items.len().saturating_sub(1));
-        self.offset = self.selected / self.capacity() * self.capacity();
+        self.offset = self.pages().range.start;
         self.load_icons()
     }
 
     fn lengths(&self) -> Vec<usize> {
-        if self.page == Page::Home && !self.searching() {
+        if self.searching() {
+            library::result_lengths(&self.items)
+        } else if self.page == Page::Home {
             self.library
                 .home(&self.state)
                 .into_iter()
@@ -214,7 +238,7 @@ impl Launcher {
                 .collect()
         } else {
             self.items
-                .chunks(if self.searching() { 1 } else { COLUMNS })
+                .chunks(COLUMNS)
                 .map(|chunk| chunk.len())
                 .collect()
         }
@@ -260,7 +284,9 @@ impl Launcher {
                 };
                 self.select(library::step(&self.lengths(), self.selected, dir))
             }
-            Key::Named(Named::ArrowRight | Named::ArrowLeft) if self.query.is_empty() => {
+            Key::Named(Named::ArrowRight | Named::ArrowLeft)
+                if self.query.is_empty() || (self.searching() && mods.is_empty()) =>
+            {
                 let dir = if key == Key::Named(Named::ArrowRight) {
                     1
                 } else {
@@ -269,7 +295,16 @@ impl Launcher {
                 if mods.shift() && self.page == Page::Shelf(Shelf::Pinned) {
                     return self.handle(Msg::Shift(self.selected, dir));
                 }
-                self.select((self.selected as i32 + dir).rem_euclid(len as i32) as usize)
+                let selected =
+                    self.select((self.selected as i32 + dir).rem_euclid(len as i32) as usize);
+                if self.searching() {
+                    // 搜索框仍有焦点，导航时不能让光标跟着移动，影响下一次输入。
+                    return Task::batch([
+                        selected,
+                        iced::widget::operation::move_cursor_to_end(super::SEARCH),
+                    ]);
+                }
+                selected
             }
             Key::Named(Named::PageDown) => self.handle(Msg::Turn(1)),
             Key::Named(Named::PageUp) => self.handle(Msg::Turn(-1)),
@@ -301,6 +336,19 @@ impl Launcher {
         let settings = &mut self.state.settings;
         match key {
             OptionKey::Appearance(value) => settings.theme = value.to_owned(),
+            OptionKey::Language(value) => {
+                settings.language = value.to_owned();
+                rtools_i18n::select(value);
+                #[cfg(target_os = "macos")]
+                desktop::refresh_language();
+                self.library.reload_language();
+                self.persist();
+                return if self.is_launcher() {
+                    self.refresh()
+                } else {
+                    Task::none()
+                };
+            }
             OptionKey::Alt => match desktop::set_double_alt(!settings.double_alt) {
                 Ok(()) => settings.double_alt = !settings.double_alt,
                 Err(e) => self.notice = Some(e),

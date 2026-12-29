@@ -68,6 +68,7 @@ fn panel() -> Panel {
         receipt: None,
         utools: false,
         commands: vec![],
+        extension: Default::default(),
     };
     Panel::with_plugins(vec![
         plugin(Runtime::Js, "plugin:demo"),
@@ -110,6 +111,7 @@ fn bundled_wasm_produces_a_preview_without_touching_the_clipboard() {
         receipt: None,
         utools: false,
         commands: vec![],
+        extension: Default::default(),
     };
     let output = plugin.execute("你好，RTools!", None).unwrap();
     let mut panel = Panel::with_plugins(vec![plugin]);

@@ -37,6 +37,29 @@ fn found(trigger: Trigger, settings: &Settings, version: &str) -> Updates {
 }
 
 #[test]
+fn status_templates_keep_the_package_size_version_and_local_reminder_time() {
+    let mut settings = Settings::default();
+    let mut checks = found(Trigger::Startup, &settings, "1.2.3");
+    let release = checks.available.as_mut().unwrap();
+    release.download.as_mut().unwrap().size = 12_300_000;
+    assert_eq!(
+        checks.status(&settings, NOW),
+        "12.3 MB  ·  下载后需手动安装"
+    );
+    assert!(checks.remind(&mut settings, Reminder::Skip, NOW));
+    assert_eq!(checks.status(&settings, NOW), "已跳过 1.2.3，仍可手动检查");
+
+    let mut checks = found(Trigger::Manual, &settings, "1.2.3");
+    assert!(checks.remind(&mut settings, Reminder::Later, NOW));
+    let until = std::time::UNIX_EPOCH + Duration::from_secs(NOW + DAY);
+    let local = chrono::DateTime::<chrono::Local>::from(until);
+    assert_eq!(
+        checks.status(&settings, NOW),
+        format!("已暂停提醒至 {}", local.format("%m 月 %d 日 %H:%M"))
+    );
+}
+
+#[test]
 fn disabled_checks_allow_manual_use_and_ignore_late_automatic_results() {
     let mut checks = Updates::default();
     assert!(!checks.start(Trigger::Startup, false));

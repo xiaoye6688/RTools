@@ -1,13 +1,15 @@
 mod grid;
+mod results;
 mod settings;
 
-use super::library::{Shelf, tool_item};
+use super::library::{Match, Shelf, tool_item};
 use super::{LOGO, Launcher, Msg, Page, SEARCH, context_menu};
 use crate::style::{self, BOLD, glyph, key, line, pill, secondary, soft};
 use iced::widget::image::Handle;
 use iced::widget::{Space, button, column, container, image, mouse_area, row, text, text_input};
 use iced::{Center, Element, Fill, window};
 use rtools_desktop as desktop;
+use rtools_i18n::tr;
 
 pub(super) fn shorten(s: &str, units: usize) -> String {
     let mut used = 0;
@@ -54,7 +56,7 @@ impl Launcher {
                 self.search_bar(),
                 line(),
                 container(if self.searching() {
-                    self.list()
+                    self.result_grid()
                 } else if let Page::Shelf(section) = self.page {
                     self.grid(section)
                 } else {
@@ -79,7 +81,7 @@ impl Launcher {
                     "qr-code"
                         if !self.focused && self.smoke.is_none() && self.tools.private_qr() =>
                     {
-                        container(hint("返回此窗口查看 Wi-Fi 二维码"))
+                        container(hint(tr("返回此窗口查看 Wi-Fi 二维码")))
                             .center(Fill)
                             .into()
                     }
@@ -137,7 +139,7 @@ impl Launcher {
         };
         let mut bar = row![
             lead,
-            text_input("搜索应用、文件或工具，输入算式直接计算", &self.query)
+            text_input(tr("搜索应用、文件或工具，输入算式直接计算"), &self.query)
                 .id(SEARCH)
                 .on_input(Msg::Query)
                 .on_submit_maybe(self.menu.is_none().then_some(Msg::Submit))
@@ -153,7 +155,7 @@ impl Launcher {
         }
         bar = bar.push(
             button(
-                row![glyph("grid", 16), text("主窗口").size(13)]
+                row![glyph("grid", 16), text(tr("主窗口")).size(13)]
                     .spacing(6)
                     .align_y(Center),
             )
@@ -190,9 +192,9 @@ impl Launcher {
                 title,
                 pill(
                     if pinned {
-                        "取消固定"
+                        tr("取消固定")
                     } else {
-                        "固定到首页"
+                        tr("固定到首页")
                     },
                     Msg::Pin(item)
                 ),
@@ -209,7 +211,7 @@ impl Launcher {
 
     fn footer(&self) -> Element<'_, Msg> {
         if self.pin_drag.is_some() {
-            return container(hint("拖到另一项上松开即可排序，移出固定区可取消"))
+            return container(hint(tr("拖到另一项上松开即可排序，移出固定区可取消")))
                 .center_y(37)
                 .padding([0, 15])
                 .into();
@@ -218,17 +220,14 @@ impl Launcher {
             return self.notice_bar();
         }
         let mut bar = row![].align_y(Center).spacing(6);
-        if self.items.len() > self.capacity() {
+        let pages = self.pages();
+        if pages.total > 1 {
             bar = bar
                 .push(icon_button("back", Msg::Turn(-1)))
                 .push(
-                    text(format!(
-                        "{} / {}",
-                        self.offset / self.capacity() + 1,
-                        self.items.len().div_ceil(self.capacity())
-                    ))
-                    .size(12)
-                    .style(secondary),
+                    text(format!("{} / {}", pages.current + 1, pages.total))
+                        .size(12)
+                        .style(secondary),
                 )
                 .push(icon_button("next", Msg::Turn(1)))
         }
@@ -237,13 +236,16 @@ impl Launcher {
                 .push(text(shorten(&item.name, 27)).size(12).style(secondary))
                 .push(space());
             if self.page == Page::Shelf(Shelf::Recent) && !self.searching() {
-                bar = bar.push(pill("移除记录", Msg::Forget(item.clone())));
+                bar = bar.push(pill(tr("移除记录"), Msg::Forget(item.clone())));
             }
-            if !item.target.starts_with("copy:") {
+            if self.searching() && std::path::Path::new(&item.target).is_absolute() {
+                bar = bar.push(icon_button("folder", Msg::Reveal(item.clone())));
+            }
+            if !item.target.starts_with("copy:") && Match::parse(&item.target).is_none() {
                 let label = if self.state.is_pinned(&item.target) {
-                    "取消固定"
+                    tr("取消固定")
                 } else {
-                    "固定"
+                    tr("固定")
                 };
                 bar = bar.push(pill(label, Msg::Pin(item.clone()))).push(key(
                     if cfg!(target_os = "macos") {
@@ -255,21 +257,21 @@ impl Launcher {
             }
             bar = bar
                 .push(hint(if item.target.starts_with("copy:") {
-                    "复制"
+                    tr("复制")
                 } else {
-                    "打开"
+                    tr("打开")
                 }))
                 .push(key("Enter"));
         } else {
             bar = bar
-                .push(hint("右键查看操作  ·  拖入文件添加"))
+                .push(hint(tr("右键查看操作  ·  拖入文件添加")))
                 .push(space());
         }
         bar = bar
             .push(hint(if self.page == Page::Home {
-                "隐藏"
+                tr("隐藏")
             } else {
-                "返回"
+                tr("返回")
             }))
             .push(key("Esc"));
         container(bar)

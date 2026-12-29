@@ -1,6 +1,6 @@
 #[cfg(feature = "legacy-js")]
 use crate::launcher::Section;
-use crate::launcher::{Launcher, Msg, OptionKey, Page, TITLE, after};
+use crate::launcher::{Launcher, Msg, OptionKey, Page, after, search_title};
 use crate::{organizer, plugins, productivity, task::run_blocking};
 use iced::Task;
 use rtools_desktop as desktop;
@@ -27,9 +27,15 @@ impl Launcher {
         let changed = msg.changes_catalog();
         let task = self.plugin.update(msg).map(Msg::Plugins);
         #[cfg(feature = "legacy-js")]
-        if self.plugin.auto_update != self.state.settings.plugin_auto_update && self.smoke.is_none()
+        if self.smoke.is_none()
+            && (self.plugin.auto_update != self.state.settings.plugin_auto_update
+                || self.plugin.file_menu != self.state.settings.file_plugins)
         {
             self.state.settings.plugin_auto_update = self.plugin.auto_update;
+            self.state
+                .settings
+                .file_plugins
+                .clone_from(&self.plugin.file_menu);
             self.persist();
         }
         #[cfg(feature = "legacy-js")]
@@ -113,7 +119,7 @@ impl Launcher {
         self.capturing = true;
         self.visible = false;
         self.focused = false;
-        desktop::hide(TITLE);
+        desktop::hide(search_title());
         Task::perform(
             async move {
                 // 取色和截图都需要等待系统完成隐藏动画，以免读到快捷窗本身。

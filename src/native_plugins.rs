@@ -9,6 +9,7 @@ use iced::{
     Task,
     widget::{operation, text_editor},
 };
+use rtools_i18n::{tr, trf};
 use rtools_store::Item;
 use rtools_wasm::Plugin;
 use std::{
@@ -28,17 +29,17 @@ fn root() -> PathBuf {
 }
 
 fn ensure_root(path: &Path) -> Result<(), String> {
-    fs::create_dir_all(path).map_err(|e| format!("无法创建插件目录，{e}"))?;
-    let meta = fs::symlink_metadata(path).map_err(|e| format!("无法检查插件目录，{e}"))?;
+    fs::create_dir_all(path).map_err(|e| trf!("无法创建插件目录，{}", e))?;
+    let meta = fs::symlink_metadata(path).map_err(|e| trf!("无法检查插件目录，{}", e))?;
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         if meta.file_attributes() & 0x400 != 0 {
-            return Err("插件目录不能是目录联接或重解析点".into());
+            return Err(tr("插件目录不能是目录联接或重解析点").into());
         }
     }
     if !meta.is_dir() || meta.is_symlink() {
-        return Err("请选择普通的本地插件目录".into());
+        return Err(tr("请选择普通的本地插件目录").into());
     }
     Ok(())
 }
@@ -50,9 +51,9 @@ fn install_sample(path: &Path) -> Result<(), String> {
     let dir = path.join(SAMPLE);
     fs::create_dir(&dir).map_err(|err| {
         if err.kind() == io::ErrorKind::AlreadyExists {
-            "示例目录已存在，请刷新列表或检查该目录，现有文件已保留".to_owned()
+            tr("示例目录已存在，请刷新列表或检查该目录，现有文件已保留").to_owned()
         } else {
-            format!("无法新建示例目录，{err}")
+            trf!("无法新建示例目录，{}", err)
         }
     })?;
     let files: [(&str, &[u8]); 2] = [
@@ -81,7 +82,7 @@ fn install_sample(path: &Path) -> Result<(), String> {
             let _ = fs::remove_file(file);
         }
         let _ = fs::remove_dir(&dir);
-        return Err(format!("无法写入示例，{err}"));
+        return Err(trf!("无法写入示例，{}", err));
     }
     Ok(())
 }
@@ -150,7 +151,10 @@ pub struct Panel {
 
 impl Default for Panel {
     fn default() -> Self {
-        Self::new(rtools_wasm::discover(&root()))
+        Self::new(rtools_wasm::discover_installed(
+            &rtools_store::data_dir().join("plugins"),
+            &root(),
+        ))
     }
 }
 
@@ -201,9 +205,9 @@ impl Panel {
         }
         if let Some(target) = id {
             self.notice = Some(if target.starts_with("wasm:") {
-                "插件不存在、已停用或状态异常，请检查后刷新。".into()
+                tr("插件不存在、已停用或状态异常，请检查后刷新。").into()
             } else {
-                "当前版本仅支持 WASM 文本插件。".into()
+                tr("当前版本仅支持 WASM 文本插件。").into()
             });
         }
         operation::focus(FILTER)
@@ -222,7 +226,7 @@ impl Panel {
                     || {
                         let path = root();
                         ensure_root(&path)?;
-                        rtools_catalog::open(path.to_str().ok_or("目录路径无法显示")?)
+                        rtools_catalog::open(path.to_str().ok_or(tr("目录路径无法显示"))?)
                     },
                     Msg::FolderOpened,
                 );
@@ -248,8 +252,11 @@ impl Panel {
                         } else {
                             ensure_root(&path)?;
                         }
-                        fs::read_dir(&path).map_err(|e| format!("无法读取插件目录，{e}"))?;
-                        Ok(rtools_wasm::discover(&path))
+                        fs::read_dir(&path).map_err(|e| trf!("无法读取插件目录，{}", e))?;
+                        Ok(rtools_wasm::discover_installed(
+                            &rtools_store::data_dir().join("plugins"),
+                            &path,
+                        ))
                     },
                     Msg::Catalog,
                 );
@@ -294,7 +301,7 @@ impl Panel {
                 let availability = plugin.availability.clone();
                 let input = self.input.text();
                 if input.len() > LIMIT {
-                    self.notice = Some("输入超过 64 KiB，请缩短文本后再试。".into());
+                    self.notice = Some(tr("输入超过 64 KiB，请缩短文本后再试。").into());
                     return Task::none();
                 }
                 self.revision += 1;
@@ -319,7 +326,7 @@ impl Panel {
             Msg::Copy => {
                 if let Some(text) = self.output.as_deref().filter(|s| !s.is_empty()) {
                     self.notice = Some(match rtools_clipboard::copy_text(text) {
-                        Ok(()) => "已复制全部结果".into(),
+                        Ok(()) => tr("已复制全部结果").into(),
                         Err(e) => e,
                     });
                 }

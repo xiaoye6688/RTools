@@ -124,6 +124,19 @@ fn stale_targets_and_repeated_confirmations_cannot_submit_twice() {
 }
 
 #[test]
+fn end_notice_keeps_the_confirmed_pid_for_localized_display() {
+    let mut panel = simulated();
+    let _ = panel.update(Msg::MenuAt(123, 100, iced::Point::ORIGIN));
+    let _ = panel.update(Msg::AskEnd);
+    let ticket = panel.ticket;
+    // 仅验证界面状态，不轮询任务或向真实进程发送结束请求。
+    let _ = panel.update(Msg::ConfirmEnd(ticket));
+    let _ = panel.update(Msg::Ended(ticket, Ok(())));
+    assert_eq!(panel.outcome, Some(Ok(123)));
+    let _ = panel.view();
+}
+
+#[test]
 fn right_click_hits_only_a_visible_row_and_opens_confirmation() {
     use iced::{
         Event, Point, Rectangle, Renderer, Size,

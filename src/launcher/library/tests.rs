@@ -94,6 +94,101 @@ fn navigation_skips_empty_grid_rows() {
     assert_eq!(step(&[0, 0], 0, 1), 0);
     assert_eq!(step(&[3, 4, 1], 0, -1), 7);
 }
+
+#[test]
+fn search_tiles_keep_direct_results_and_context_actions_on_separate_rows() {
+    let mut library = Library::default();
+    // 隔离本机的系统快捷方式，按跨平台名称与入口模拟匹配。
+    library.system.clear();
+    library.tools.clear();
+    library.apps = Entry::apps(
+        ["QQ影音", "QQ", "其他"]
+            .map(|name| rtools_catalog::App {
+                name: name.into(),
+                target: format!("test-{name}"),
+            })
+            .into(),
+        Shelf::Apps,
+    );
+    let items = library.results(&State::default(), "qq", None);
+    assert_eq!(items[0].name, "QQ");
+    assert_eq!(items[1].name, "QQ影音");
+    assert_eq!(result_lengths(&items), [2, 6]);
+    for item in &items[2..] {
+        assert!(Match::parse(&item.target).is_some());
+        assert!(!is_external(&item.target));
+        assert!(!item.target.contains("qq"));
+        assert!(!item.name.contains("qq"));
+    }
+    assert_eq!(step(&result_lengths(&items), 1, 1), 3);
+    assert_eq!(step(&result_lengths(&items), 7, -1), 1);
+}
+
+#[test]
+fn async_files_fill_first_page_then_page_by_whole_grid_rows() {
+    let mut items = vec![tool_item("clipboard")];
+    Match::insert(&mut items, "sample", true);
+    let first_action = items[1].clone();
+    let files = (0..48)
+        .map(|i| {
+            std::env::temp_dir()
+                .join(format!("sample-{i}"))
+                .join("sample.txt")
+        })
+        .collect::<Vec<_>>();
+    add_files(&mut items, files.clone());
+    add_files(&mut items, files);
+    assert_eq!(items.len(), 1 + 48 + 6);
+    assert_eq!(items[16], first_action);
+    assert_eq!(result_lengths(&items), [8, 8, 6, 8, 8, 8, 8, 1]);
+    let first = Pages::search(&items, 0);
+    assert_eq!(first.total, 3);
+    assert_eq!(first.range, 0..22);
+    assert_eq!(first.turn(-1), None);
+    assert_eq!(first.turn(1), Some(22));
+    let second = Pages::search(&items, 45);
+    assert_eq!(second.range, 22..46);
+    assert_eq!(second.turn(-1), Some(0));
+    assert_eq!(second.turn(1), Some(46));
+    let last = Pages::search(&items, 54);
+    assert_eq!(last.range, 46..55);
+    assert_eq!(last.turn(1), None);
+    assert_eq!(last.turn(-1), Some(22));
+}
+
+#[test]
+fn file_filters_direct_links_and_calculations_keep_their_own_actions() {
+    let library = Library::default();
+    for query in [
+        "ext:pdf",
+        "file: sample",
+        "QQ EXT:PNG",
+        "gh example",
+        "https://example.org",
+        "=1+2",
+    ] {
+        let items = library.results(&State::default(), query, None);
+        assert!(items.iter().all(|i| Match::parse(&i.target).is_none()));
+    }
+    let actions = library.results(&State::default(), "test__no__local__hit", None);
+    assert_eq!(result_lengths(&actions), [6]);
+    assert_eq!(Pages::search(&[], 0).range, 0..0);
+}
+
+#[test]
+fn disabled_index_omits_file_search_and_keeps_next_page_aligned() {
+    let mut results = (0..20).map(|n| tool_item(&n.to_string())).collect();
+    Match::insert(&mut results, "QQ", false);
+    assert!(
+        results
+            .iter()
+            .all(|i| Match::parse(&i.target) != Some(Match::Files))
+    );
+    assert_eq!(result_lengths(&results), [8, 8, 5, 4]);
+    assert_eq!(Pages::search(&results, 20).turn(1), Some(21));
+    assert_eq!(Pages::search(&results, 21).range, 21..25);
+}
+
 #[test]
 fn recents_pins_and_search_share_ids() {
     let l = Library::default();

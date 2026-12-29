@@ -6,27 +6,28 @@ use iced::{
     Center, Element, Fill,
     widget::{button, column, container, row, space, text, toggler},
 };
+use rtools_i18n::{tr, trf};
 
 impl Panel {
     pub(super) fn update_settings(&self) -> Element<'_, Msg> {
         let enabled = !self.busy();
         let controls = row![
             toggler(self.auto_update)
-                .label("自动更新")
+                .label(tr("自动更新"))
                 .size(18)
                 .text_size(13)
                 .on_toggle_maybe(enabled.then_some(Msg::AutoUpdate)),
-            text("仅更新已启用的 RTools 市场插件，新增权限需确认。")
+            text(tr("仅更新已启用的 RTools 市场插件，新增权限需确认。"))
                 .size(12)
                 .style(secondary)
                 .width(Fill),
             button(
                 text(if !self.updating.is_empty() {
-                    "正在更新…"
+                    tr("正在更新…")
                 } else if self.checking {
-                    "更新检查中…"
+                    tr("更新检查中…")
                 } else {
-                    "检查全部更新"
+                    tr("检查全部更新")
                 })
                 .size(13)
             )
@@ -50,16 +51,16 @@ impl Panel {
     pub(super) fn local_entry<'a>(&'a self, plugin: &'a Plugin) -> Element<'a, Msg> {
         let enabled = !self.busy();
         let status = match plugin.state {
-            State::Disabled => "已停用",
-            State::Invalid => "状态异常",
-            _ => "打开",
+            State::Disabled => tr("已停用"),
+            State::Invalid => tr("状态异常"),
+            _ => tr("打开"),
         };
         let by = if let Some(receipt) = &plugin.receipt {
             format!("RTools · {} · v{}", plugin.runtime.label(), receipt.version)
         } else if plugin.utools {
-            "uTools · 本地 JS".into()
+            tr("uTools · 本地 JS").into()
         } else {
-            format!("本地 · {}", plugin.runtime.label())
+            trf!("本地 · {}", plugin.label())
         };
         let mut item = row![entry(
             &plugin.item.name,
@@ -79,28 +80,28 @@ impl Panel {
         };
         if plugin.state.manageable() {
             let label = if plugin.state == State::Disabled {
-                "启用"
+                tr("启用")
             } else {
-                "停用"
+                tr("停用")
             };
             item = item.push(cmd(label, Msg::Toggle(plugin.dir.clone())));
         }
         if let Some(receipt) = &plugin.receipt {
             let label = if self.pending_details.as_ref() == Some(&plugin.dir) {
-                "查询中…"
+                tr("查询中…")
             } else if self
                 .market
                 .iter()
                 .flatten()
                 .any(|item| item.updates(receipt))
             {
-                "查看更新"
+                tr("查看更新")
             } else {
-                "检查更新"
+                tr("检查更新")
             };
             item = item
                 .push(cmd(label, Msg::ShowUpdate(plugin.dir.clone())))
-                .push(cmd("卸载", Msg::Remove(plugin.dir.clone())));
+                .push(cmd(tr("卸载"), Msg::Remove(plugin.dir.clone())));
         }
         item.into()
     }
@@ -111,15 +112,15 @@ impl Panel {
             .iter()
             .find(|p| self.removing.as_ref() == Some(&p.dir));
         let Some((p, receipt)) = selected.and_then(|p| Some((p, p.receipt.as_ref()?))) else {
-            return container(pill("返回我的插件", Msg::CancelRemove))
+            return container(pill(tr("返回我的插件"), Msg::CancelRemove))
                 .center(Fill)
                 .into();
         };
         let title = row![
             mark(&p.item.name),
             column![
-                text("确认卸载插件？").font(BOLD).size(17),
-                text("卸载后将无法从启动器打开此插件。")
+                text(tr("确认卸载插件？")).font(BOLD).size(17),
+                text(tr("卸载后将无法从启动器打开此插件。"))
                     .size(13)
                     .style(secondary)
             ]
@@ -129,8 +130,8 @@ impl Panel {
         .align_y(Center);
         let buttons = row![
             space::horizontal(),
-            pill("取消", Msg::CancelRemove),
-            button(text("确认卸载").size(13))
+            pill(tr("取消"), Msg::CancelRemove),
+            button(text(tr("确认卸载")).size(13))
                 .style(style::primary)
                 .padding([7, 14])
                 .on_press_maybe((!self.busy()).then_some(Msg::ConfirmRemove)),
@@ -140,13 +141,13 @@ impl Panel {
         let content = column![
             title,
             line(),
-            fact("插件名称", &p.item.name),
-            fact("插件 ID", &receipt.id),
+            fact(tr("插件名称"), &p.item.name),
+            fact(tr("插件 ID"), &receipt.id),
             fact(
-                "安装版本",
+                tr("安装版本"),
                 format!("{} · v{}", p.runtime.label(), receipt.version)
             ),
-            text("将删除插件文件，保留已保存的插件数据。").size(13),
+            text(tr("将删除插件文件，保留已保存的插件数据。")).size(13),
             buttons,
         ]
         .spacing(11);
@@ -160,7 +161,11 @@ impl Panel {
             button(
                 row![
                     glyph("folder", 15),
-                    text(format!("{} 目录", runtime.label())).size(12)
+                    text(match runtime {
+                        Runtime::Js => tr("插件目录"),
+                        Runtime::Wasm => tr("WASM 目录"),
+                    })
+                    .size(12)
                 ]
                 .spacing(5)
                 .align_y(Center),
@@ -170,10 +175,10 @@ impl Panel {
             .on_press(Msg::Folder(runtime))
         };
         row![
-            text("将本地插件放入对应目录后，点击刷新。")
+            text(tr("每个插件使用独立文件夹，放入插件目录后点击刷新。"))
                 .size(12)
-                .style(secondary),
-            space::horizontal(),
+                .style(secondary)
+                .width(Fill),
             folder(Runtime::Js),
             folder(Runtime::Wasm),
         ]

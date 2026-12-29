@@ -11,6 +11,7 @@ use crate::task::blocking;
 use draft::Draft;
 use iced::{Task, widget::operation};
 use job::{Job, run_job};
+use rtools_i18n::{tr, trf};
 use std::path::{Path, PathBuf};
 
 const SOURCE: &str = "archive-source";
@@ -21,9 +22,14 @@ pub struct Panel {
     unpack: bool,
     form: Draft,
     other: Draft,
-    replacing: bool,
+    replacement: Option<Selection>,
     confirming: bool,
     running: Option<Job>,
+}
+
+pub(crate) struct Selection {
+    unpack: bool,
+    draft: Draft,
 }
 
 #[derive(Clone, Debug)]
@@ -45,23 +51,35 @@ pub enum Msg {
 }
 
 impl Panel {
-    /// 整批选区有效时才替换压缩草稿，不影响解压草稿。
-    pub(crate) fn use_selection(&mut self, paths: &[PathBuf]) -> Result<(), String> {
+    /// 打开工具前验证整批选区。正在操作或路径无效时保留两页现有草稿。
+    pub(crate) fn prepare_selection(
+        &self,
+        paths: &[PathBuf],
+        unpack: bool,
+    ) -> Result<Selection, String> {
         if self.running.is_some() {
-            return Err("请等当前任务结束后再操作".into());
+            return Err(tr("请等当前任务结束后再操作").into());
         }
-        let mut fresh = Draft::default();
+        let mut draft = Draft::default();
         for path in paths {
-            fresh.add(path.clone(), false)?;
+            draft.add(path.clone(), unpack)?;
         }
-        self.select(false);
-        self.form = fresh;
-        Ok(())
+        Ok(Selection { unpack, draft })
+    }
+
+    /// 选中 ZIP 时直接在解压页处理替换确认，保留压缩页的列表和手填输出。
+    pub(crate) fn use_selection(&mut self, selected: Selection) {
+        self.select(selected.unpack);
+        if selected.unpack {
+            self.offer_replacement(selected);
+        } else {
+            self.form = selected.draft;
+        }
     }
 
     pub fn open(&mut self) -> Task<Msg> {
         self.confirming = false;
-        self.replacing = false;
+        self.replacement = None;
         operation::focus(SOURCE)
     }
 
@@ -75,7 +93,7 @@ impl Panel {
 
     fn select(&mut self, unpack: bool) {
         self.confirming = false;
-        self.replacing = false;
+        self.replacement = None;
         if self.unpack != unpack {
             self.unpack = unpack;
             std::mem::swap(&mut self.form, &mut self.other);
@@ -83,7 +101,7 @@ impl Panel {
     }
 
     // 先在新草稿里验证来源。反向操作只填表，不能跳过检查、确认或文件系统验证。
-    fn transfer(&mut self, replace: bool) -> Task<Msg> {
+    fn transfer(&mut self) -> Task<Msg> {
         let Some(path) = self.form.transfer_path(self.unpack) else {
             return Task::none();
         };
@@ -92,19 +110,34 @@ impl Panel {
             self.form.result = Some(Err(error));
             return Task::none();
         }
-        if self.other.sources != next.sources || !self.other.source.is_empty() {
-            if !replace && !self.other.empty() {
-                self.replacing = true;
-                return Task::none();
-            }
-            if self.unpack {
-                // 解压结果一定是目录，保留目录名里的点和版本号。
-                next.output = format!("{}.zip", path.display());
-            }
-            self.other = next;
+        if self.unpack {
+            // 解压结果一定是目录，保留目录名里的点和版本号。
+            next.output = format!("{}.zip", path.display());
         }
-        self.select(!self.unpack);
+        self.offer_replacement(Selection {
+            unpack: !self.unpack,
+            draft: next,
+        });
+        if self.replacement.is_some() {
+            return Task::none();
+        }
         self.open()
+    }
+
+    fn offer_replacement(&mut self, selected: Selection) {
+        let target = if self.unpack == selected.unpack {
+            &self.form
+        } else {
+            &self.other
+        };
+        if target.sources == selected.draft.sources && target.source.is_empty() {
+            self.select(selected.unpack);
+        } else if target.empty() {
+            self.select(selected.unpack);
+            self.form = selected.draft;
+        } else {
+            self.replacement = Some(selected);
+        }
     }
 
     fn start(&mut self) -> Task<Msg> {
@@ -114,7 +147,7 @@ impl Panel {
         let target = PathBuf::from(&self.form.output);
         let unpack = self.unpack;
         blocking(
-            move || run_job(unpack, &inputs, &target, &job).map_err(|e| format!("未完成，{e}")),
+            move || run_job(unpack, &inputs, &target, &job).map_err(|e| trf!("未完成，{}", e)),
             Msg::Finished,
         )
     }
@@ -132,19 +165,25 @@ impl Panel {
             return Task::none();
         }
         let confirmed = std::mem::take(&mut self.confirming);
-        let replacing = std::mem::take(&mut self.replacing);
+        let replacement = self.replacement.take();
         match msg {
             Msg::Mode(unpack) => {
                 // 空白解压页可沿用刚选中的单个 ZIP，已有草稿始终优先。
                 if unpack && !self.unpack && self.other.empty() && self.form.single_zip().is_some()
                 {
-                    return self.transfer(false);
+                    return self.transfer();
                 }
                 self.select(unpack);
                 return self.open();
             }
-            Msg::Transfer => return self.transfer(false),
-            Msg::ReplaceDraft if replacing => return self.transfer(true),
+            Msg::Transfer => return self.transfer(),
+            Msg::ReplaceDraft => {
+                if let Some(selected) = replacement {
+                    self.select(selected.unpack);
+                    self.form = selected.draft;
+                    return self.open();
+                }
+            }
             Msg::Source(value) => {
                 self.form.source = value;
                 self.form.result = None;
@@ -182,12 +221,7 @@ impl Panel {
                     self.form.result = Some(Err(e));
                 }
             }
-            Msg::Cancel
-            | Msg::Confirm
-            | Msg::Finished(_)
-            | Msg::Reveal
-            | Msg::Remove(_)
-            | Msg::ReplaceDraft => {}
+            Msg::Cancel | Msg::Confirm | Msg::Finished(_) | Msg::Reveal | Msg::Remove(_) => {}
         }
         Task::none()
     }

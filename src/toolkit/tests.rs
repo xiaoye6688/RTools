@@ -119,7 +119,9 @@ fn keypad_edits_the_focused_expression_and_examples_are_valid() {
     for (sample, mode) in [
         ("sqrt(144) + 2^3", 0),
         ("5斤转公斤", 0),
+        ("5 kg to lb", 0),
         ("2024-01-31 + 1 个月", 0),
+        ("2024-01-31 + 1 month", 0),
         ("255 to hex", 0),
         ("sin(30)", 1),
         ("一万二千三百四十五点六七", 2),

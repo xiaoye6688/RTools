@@ -21,7 +21,7 @@ impl Panel {
         for group in Group::ALL {
             tabs = tabs.push(
                 action(group.label(), Msg::Mode(group.select(self.mode)))
-                    .padding([5, 11])
+                    .padding([5, 7])
                     .style(style::selectable(group == active)),
             );
         }

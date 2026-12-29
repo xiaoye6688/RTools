@@ -17,6 +17,7 @@ use iced::{
         text_editor::{Action, Content, Motion},
     },
 };
+use rtools_i18n::{tr, trf};
 use rtools_tools::{color_rgba, qr_png_for, run};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
@@ -111,8 +112,8 @@ impl Output {
 
     fn png(bytes: Vec<u8>, thumbnail: bool) -> Result<Self, String> {
         let decoded = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
-            .map_err(|_| "无法读取图片".to_string())?;
-        let size = format!(
+            .map_err(|_| tr("无法读取图片").to_owned())?;
+        let size = trf!(
             "{} × {} 像素 · {} KiB",
             decoded.width(),
             decoded.height(),
@@ -228,7 +229,7 @@ impl Panel {
             "system-info" => self.compute(false),
             _ => {
                 if query.len() > MAX_INPUT {
-                    self.feedback = Some(Err("输入不能超过 1 MiB".into()));
+                    self.feedback = Some(Err(tr("输入不能超过 1 MiB").into()));
                     return operation::focus(INPUT_IDS[0]);
                 }
                 self.inputs[0].replace(query, None);
@@ -362,7 +363,7 @@ impl Panel {
                 return Task::none();
             }
             if input.len() + extra.len() > LIVE_LIMIT {
-                self.feedback = Some(Ok("内容较长，点击右上角按钮开始处理".into()));
+                self.feedback = Some(Ok(tr("内容较长，点击右上角按钮开始处理").into()));
                 return Task::none();
             }
         }

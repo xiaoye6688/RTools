@@ -1,5 +1,6 @@
 //! 翻译在后台执行。协议与地址共同确定访问凭据，失败不转发到其他服务。
 use super::{Arc, AtomicBool, Event, Launcher, Msg, Ordering, Panel, Task, Translator, blocking};
+use rtools_i18n::tr;
 use rtools_store::AiProfile;
 use rtools_translate::{Provider, ai};
 use rtools_utilities::credentials;
@@ -47,8 +48,8 @@ impl Language {
 impl fmt::Display for Language {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Smart => "智能互译",
-            Self::Target(_, name) => name,
+            Self::Smart => tr("智能互译"),
+            Self::Target(_, name) => tr(name),
         })
     }
 }
@@ -131,15 +132,15 @@ impl Service {
 impl fmt::Display for Service {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Google => "Google 翻译",
+            Self::Google => tr("Google 翻译"),
             Self::Memory => "MyMemory",
             Self::Libre => "LibreTranslate",
-            Self::Custom => "自定义 JSON",
-            Self::Chat => "OpenAI 兼容",
+            Self::Custom => tr("自定义 JSON"),
+            Self::Chat => tr("OpenAI 兼容"),
             Self::Responses => "OpenAI Responses",
             Self::Claude => "Claude Messages",
             Self::Gemini => "Google Gemini",
-            Self::Ollama => "Ollama 本地",
+            Self::Ollama => tr("Ollama 本地"),
         })
     }
 }
@@ -154,7 +155,7 @@ impl<'a> Adapter<'a> {
         use Service::*;
         let s = Service::from(config);
         if s.id() != config.service {
-            return Err("请重新选择翻译服务".into());
+            return Err(tr("请重新选择翻译服务").into());
         }
         Ok(match s {
             Google => Self::Standard(Provider::Google, ""),
@@ -162,12 +163,12 @@ impl<'a> Adapter<'a> {
             Libre => Self::Standard(Provider::LibreTranslate, &config.libre_url),
             Custom => Self::Standard(Provider::Custom, &config.custom_url),
             _ => {
-                let profile = config.ai.get(s.id()).ok_or("请先填写模型和接口地址")?;
+                let profile = config.ai.get(s.id()).ok_or(tr("请先填写模型和接口地址"))?;
                 if s == Ollama {
                     rtools_translate::require_local(&profile.endpoint)?;
                 }
                 Self::Ai(ai::Config {
-                    format: s.format().ok_or("未知接口格式")?,
+                    format: s.format().ok_or(tr("未知接口格式"))?,
                     endpoint: &profile.endpoint,
                     model: &profile.model,
                     instruction: &profile.instruction,
@@ -205,17 +206,17 @@ fn request_key(
     cancelled: &AtomicBool,
 ) -> Result<Option<String>, String> {
     if cancelled.load(Ordering::Acquire) {
-        return Err("已取消".into());
+        return Err(tr("已取消").into());
     }
     let key = if !override_key.is_empty() {
         Some(override_key.to_owned())
     } else if config.accounts.iter().any(|account| account == id) {
-        Some(credentials::read(id)?.ok_or("未找到凭据，请在超级面板中重新保存密钥")?)
+        Some(credentials::read(id)?.ok_or(tr("未找到凭据，请在超级面板中重新保存密钥"))?)
     } else {
         None
     };
     if cancelled.load(Ordering::Acquire) {
-        return Err("已取消".into());
+        return Err(tr("已取消").into());
     }
     Ok(key)
 }
@@ -226,7 +227,7 @@ pub(super) fn models(
     cancelled: &AtomicBool,
 ) -> Result<Vec<String>, String> {
     let Adapter::Ai(ai) = Adapter::new(config)? else {
-        return Err("请选择 AI 翻译服务".into());
+        return Err(tr("请选择 AI 翻译服务").into());
     };
     let id = ai::model_account(ai.format, ai.endpoint)?;
     let key = request_key(config, &id, override_key, cancelled)?;
@@ -256,30 +257,54 @@ pub(in crate::launcher) fn after_command(query: &str) -> Option<&str> {
 }
 
 pub(super) fn web_url(input: &str, language: Language) -> Result<String, String> {
-    let mut url = url::Url::parse("https://translate.google.com/").map_err(|_| "网址无效")?;
+    let mut url = url::Url::parse("https://translate.google.com/").map_err(|_| tr("网址无效"))?;
     url.query_pairs_mut()
         .append_pair("sl", "auto")
         .append_pair("tl", language.target(input))
         .append_pair("text", input)
         .append_pair("op", "translate");
     if url.as_str().len() > 4096 {
-        return Err("网页翻译网址过长，请缩短选文或切换到 API 服务".into());
+        return Err(tr("网页翻译网址过长，请缩短选文或切换到 API 服务").into());
     }
     Ok(url.into())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum TranslationMode {
+    Automatic,
+    Configured,
+    Quick,
+}
+
+// 只有默认的网页模式才提供独立的免密钥操作。点击后仅本次使用 MyMemory。
+pub(super) fn can_quick_translate(input: &str, language: Language) -> bool {
+    input.len() <= 500
+        && rtools_translate::source_hint(input).is_some_and(|src| src != language.target(input))
+}
+
 impl Launcher {
-    pub(super) fn translate(&mut self, automatic: bool) -> Task<Msg> {
+    pub(super) fn translate(&mut self, mode: TranslationMode) -> Task<Msg> {
         let s = &mut self.panel.session;
         let input = s.input.text();
         if s.translating || input.trim().is_empty() || !s.files.is_empty() {
             return Task::none();
         }
-        let mut c = self.state.settings.super_panel.translator.clone();
+        let saved = &self.state.settings.super_panel.translator;
+        let mut c = if mode == TranslationMode::Quick {
+            if !Service::from(saved).web(saved) || !can_quick_translate(&input, s.language) {
+                return Task::none();
+            }
+            Translator {
+                service: Service::Memory.id().into(),
+                ..Translator::default()
+            }
+        } else {
+            saved.clone()
+        };
         c.target = s.language.code().into();
         if Service::from(&c).web(&c) {
             // 只有用户主动点击网页翻译才会向外部浏览器传递文本。
-            if automatic {
+            if mode == TranslationMode::Automatic {
                 return Task::none();
             }
             match web_url(&input, s.language) {
