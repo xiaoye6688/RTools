@@ -7,9 +7,11 @@ RTools 在一个 Cargo 工作区中维护桌面程序和 13 个功能库。先�
 ```text
 src/
 ├── main.rs                   进程入口与插件运行时选择
+├── app_update.rs             查询 GitHub 正式版、比较版本和校验当前架构的下载地址
 ├── launcher.rs               Launcher 状态、页面和跨窗口消息
 ├── launcher/
 │   ├── startup.rs            初始化、订阅、应用扫描和图标线程
+│   ├── updates.rs            应用更新检查调度、状态与用户确认后的浏览器跳转
 │   ├── hub.rs                主窗口与快捷窗的协调、工作台
 │   ├── navigation.rs         显示、隐藏、刷新和启动目标
 │   ├── actions.rs            消息分发、焦点、键盘和设置
