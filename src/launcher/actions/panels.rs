@@ -18,6 +18,12 @@ impl Launcher {
     }
 
     pub(super) fn update_plugins(&mut self, msg: plugins::Msg) -> Task<Msg> {
+        #[cfg(feature = "legacy-js")]
+        if let plugins::Msg::Removed(Ok((_, target))) = &msg {
+            self.state.pins.retain(|item| item.target != *target);
+            self.state.recent.retain(|item| item.target != *target);
+            self.persist();
+        }
         let changed = msg.changes_catalog();
         let task = self.plugin.update(msg).map(Msg::Plugins);
         #[cfg(feature = "legacy-js")]

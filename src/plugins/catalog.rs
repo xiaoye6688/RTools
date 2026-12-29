@@ -1,6 +1,10 @@
 //! 本地插件目录、启停标记和运行前的状态验证。
 
 use super::Output;
+use rtools_market::{
+    Runtime,
+    managed::{self, Receipt},
+};
 use rtools_plugins::View;
 use rtools_store::{Item, data_dir};
 use std::{
@@ -14,26 +18,11 @@ use std::{
 pub(super) const MANAGED: &str = ".ztools-market-v1";
 pub(super) const DISABLED: &str = "disabled";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Runtime {
-    Js,
-    Wasm,
-}
-
-impl Runtime {
-    pub(super) fn root(self) -> PathBuf {
-        data_dir().join(match self {
-            Self::Js => "plugins",
-            Self::Wasm => "wasm-plugins",
-        })
-    }
-
-    pub(super) fn label(self) -> &'static str {
-        match self {
-            Self::Js => "JS",
-            Self::Wasm => "WASM",
-        }
-    }
+pub(super) fn root(runtime: Runtime) -> PathBuf {
+    data_dir().join(match runtime {
+        Runtime::Js => "plugins",
+        Runtime::Wasm => "wasm-plugins",
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,16 +75,22 @@ pub(super) fn register(dir: &Path) -> Result<(), String> {
     fs::create_dir(dir.join(MANAGED)).map_err(|e| format!("未能创建管理标记 · {e}"))
 }
 
-fn managed_state(dir: &Path) -> Result<State, String> {
+fn status(dir: &Path, runtime: Runtime, id: &str) -> Result<(State, Option<Receipt>), String> {
     check_dir(dir)?;
-    let marker = dir.join(MANAGED);
-    if !plain_dir(&marker)? {
-        Ok(State::Manual)
-    } else if plain_dir(&marker.join(DISABLED))? {
-        Ok(State::Disabled)
+    let receipt = managed::receipt(dir)?;
+    let legacy = runtime == Runtime::Js && plain_dir(&dir.join(MANAGED))?;
+    let marker = match &receipt {
+        Some(r) if !legacy && r.id == id && r.runtime == runtime => managed::MARKER,
+        Some(_) => return Err("插件安装来源冲突".into()),
+        None if legacy => MANAGED,
+        None => return Ok((State::Manual, None)),
+    };
+    let state = if plain_dir(&dir.join(marker).join(DISABLED))? {
+        State::Disabled
     } else {
-        Ok(State::Enabled)
-    }
+        State::Enabled
+    };
+    Ok((state, receipt))
 }
 
 #[derive(Debug, Clone)]
@@ -105,18 +100,45 @@ pub struct Plugin {
     pub(super) dir: PathBuf,
     pub(super) description: String,
     pub(super) state: State,
+    pub(super) receipt: Option<Receipt>,
 }
 
 impl Plugin {
-    // 只增删我们自己的空标记目录。插件本体和独立数据目录一律保留。
+    fn new(runtime: Runtime, dir: PathBuf, id: String, name: String, description: String) -> Self {
+        let (state, receipt) = status(&dir, runtime, &id).unwrap_or((State::Invalid, None));
+        let prefix = match runtime {
+            Runtime::Js => "plugin",
+            Runtime::Wasm => "wasm",
+        };
+        Self {
+            item: Item {
+                name,
+                target: format!("{prefix}:{id}"),
+            },
+            runtime,
+            dir,
+            description,
+            state,
+            receipt,
+        }
+    }
+
+    fn unchanged(&self) -> Result<bool, String> {
+        let id = self.item.target.split_once(':').ok_or("插件 ID 无效")?.1;
+        let (state, receipt) = status(&self.dir, self.runtime, id)?;
+        Ok(self.state == state && self.receipt == receipt)
+    }
+
     pub(super) fn toggle(&self) -> Result<(), String> {
-        if self.runtime != Runtime::Js
-            || !self.state.manageable()
-            || managed_state(&self.dir)? != self.state
-        {
+        if !self.state.manageable() || !self.unchanged()? {
             return Err("插件状态已变化，请刷新".into());
         }
-        let flag = self.dir.join(MANAGED).join(DISABLED);
+        let marker = if self.receipt.is_some() {
+            managed::MARKER
+        } else {
+            MANAGED
+        };
+        let flag = self.dir.join(marker).join(DISABLED);
         if self.state == State::Disabled {
             fs::remove_dir(flag)
         } else {
@@ -127,7 +149,8 @@ impl Plugin {
 
     pub(super) fn execute(&self, input: &str, action: Option<&str>) -> Result<Arc<Output>, String> {
         if !self.state.available()
-            || (self.runtime == Runtime::Js && managed_state(&self.dir)? != self.state)
+            || !self.unchanged()?
+            || (self.receipt.is_some() && managed::inspect(&self.dir)? != self.receipt)
         {
             return Err("插件已停用或状态已变化，请刷新".into());
         }
@@ -143,34 +166,23 @@ impl Plugin {
 }
 
 pub(super) fn discover() -> Vec<Plugin> {
-    discover_in(&Runtime::Js.root(), &Runtime::Wasm.root())
+    discover_in(&root(Runtime::Js), &root(Runtime::Wasm))
+}
+
+pub(super) fn recover() -> Result<(), String> {
+    for runtime in [Runtime::Js, Runtime::Wasm] {
+        managed::recover(&root(runtime))?;
+    }
+    Ok(())
 }
 
 pub(super) fn discover_in(js_root: &Path, wasm_root: &Path) -> Vec<Plugin> {
     let js = rtools_plugins::discover(js_root)
         .into_iter()
-        .map(|p| Plugin {
-            item: Item {
-                name: p.name,
-                target: format!("plugin:{}", p.id),
-            },
-            runtime: Runtime::Js,
-            state: managed_state(&p.dir).unwrap_or(State::Invalid),
-            dir: p.dir,
-            description: p.description,
-        });
+        .map(|p| Plugin::new(Runtime::Js, p.dir, p.id, p.name, p.description));
     let wasm = rtools_wasm::discover(wasm_root)
         .into_iter()
-        .map(|p| Plugin {
-            item: Item {
-                name: p.name,
-                target: format!("wasm:{}", p.id),
-            },
-            runtime: Runtime::Wasm,
-            state: State::Manual,
-            dir: p.dir,
-            description: p.description,
-        });
+        .map(|p| Plugin::new(Runtime::Wasm, p.dir, p.id, p.name, p.description));
     let mut plugins: Vec<_> = js.chain(wasm).collect();
     plugins.sort_by(|a, b| {
         a.item

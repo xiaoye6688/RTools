@@ -1,196 +1,83 @@
-use super::{Msg, Panel, Runtime, State, entry, folder};
+//! 目录索引始终指向未排序的数据。筛选和排序都不改变详情页、安装操作绑定的条目。
+
+use super::{Feed, Listing, Msg, Panel, Source, State, entry, same_source};
 use crate::{
-    plugins::{LIST, SEARCH},
-    style::{self, card, glyph, line, pill, secondary, selectable},
+    plugins::LIST,
+    style::{self, glyph, line, pill, secondary},
 };
 use iced::{
     Center, Element, Fill,
-    widget::{button, column, container, row, scrollable, space, text, text_input},
+    widget::{button, column, container, row, scrollable, space, text},
 };
 
 impl Panel {
     pub(super) fn browser(&self, market: bool) -> Element<'_, Msg> {
-        let toolbar = self.browser_toolbar(market);
         let (count, body) = self.plugin_list(market);
-        let footer = if market {
-            row![
-                text(format!("{count} 个结果   ·   来源  cdn.ztools.cn"))
-                    .size(12)
-                    .style(secondary),
-                space::horizontal(),
-                text("安装前请核对来源和权限").size(12).style(secondary),
-            ]
+        let (filters, footer) = if market {
+            (self.market_filters(), self.market_footer(count))
         } else {
-            row![
-                text("每个插件使用独立目录，放入后点击刷新")
-                    .size(12)
-                    .style(secondary),
-                space::horizontal(),
-                folder(Runtime::Js),
-                folder(Runtime::Wasm),
-            ]
-        }
-        .spacing(6)
-        .align_y(Center);
-        column![toolbar, line(), body, line(), footer]
-            .spacing(7)
-            .height(Fill)
-            .into()
+            (self.update_settings(), self.local_footer())
+        };
+        column![
+            self.browser_toolbar(market),
+            filters,
+            line(),
+            body,
+            line(),
+            footer
+        ]
+        .spacing(9)
+        .height(Fill)
+        .into()
     }
 
-    fn browser_toolbar(&self, market: bool) -> Element<'_, Msg> {
-        let placeholder = if market {
-            "搜索名称、作者或描述"
+    fn market_footer(&self, count: usize) -> Element<'_, Msg> {
+        let origin = if self.listing {
+            "正在读取目录…"
         } else {
-            "搜索本地插件"
-        };
-        let search = container(
-            row![
-                glyph("search", 15),
-                text_input(placeholder, &self.filter)
-                    .id(SEARCH)
-                    .on_input(Msg::Filter)
-                    .style(style::search)
-                    .size(13)
-                    .padding([6, 0]),
-            ]
-            .spacing(7)
-            .align_y(Center),
-        )
-        .padding([1, 9])
-        .width(214)
-        .style(card);
-        let busy = if market {
-            self.listing
-        } else {
-            self.refreshing
-        };
-        // 主窗口侧栏已经区分市场和本地，工具栏只保留当前列表的筛选操作。
-        let filter: Element<'_, Msg> = if market {
-            let choice = |label, active| {
-                button(text(label).size(14))
-                    .padding([7, 14])
-                    .style(selectable(active))
-                    .on_press_maybe((!active).then_some(Msg::Compatible))
-            };
-            row![
-                choice("通过预检", self.compatible),
-                choice("全部插件", !self.compatible)
-            ]
-            .spacing(6)
-            .into()
-        } else {
-            text(format!("已安装 {} 个插件", self.local.len()))
-                .size(14)
-                .style(secondary)
-                .into()
+            self.source_name()
         };
         row![
-            filter,
+            text(format!("{count} 个结果    ·    {origin}"))
+                .size(12)
+                .style(secondary),
             space::horizontal(),
-            search,
-            button(text(if busy { "刷新中" } else { "刷新" }).size(13))
-                .style(style::soft)
-                .padding([7, 10])
-                .on_press_maybe(
-                    (!busy && (market || self.installing.is_none())).then_some(Msg::Refresh)
-                ),
+            button(
+                row![text("如何发布插件").size(13), glyph("open", 14)]
+                    .spacing(6)
+                    .align_y(Center)
+            )
+            .padding([6, 9])
+            .style(style::soft)
+            .on_press(Msg::Publish),
         ]
-        .spacing(6)
         .align_y(Center)
         .into()
     }
 
     fn plugin_list(&self, market: bool) -> (usize, Element<'_, Msg>) {
         let keyword = self.filter.trim().to_lowercase();
-        let mut list = column![].spacing(2);
-        let mut count = 0;
-        // 市场可能包含几千个条目。搜索覆盖整个目录，只为当前批次创建控件。
-        if market {
-            for (index, item) in self.market.iter().flatten().enumerate() {
-                let ok = item.download_url().is_some();
-                if (self.compatible && !ok)
-                    || !matches_query(
-                        &keyword,
-                        &[&item.name, &item.id, &item.author, &item.description],
-                    )
-                {
-                    continue;
-                }
-                count += 1;
-                if count > self.shown {
-                    continue;
-                }
-                let status = if let Some(plugin) = self.local_plugin(&item.id) {
-                    if plugin.state.available() {
-                        "已安装"
-                    } else {
-                        "已停用"
-                    }
-                } else if self.installing.as_ref() == Some(&item.id) {
-                    "安装中"
-                } else if ok {
-                    "查看详情"
-                } else {
-                    "不兼容"
-                };
-                let author = if item.author.is_empty() {
-                    &item.id
-                } else {
-                    &item.author
-                };
-                list = list.push(entry(
-                    &item.name,
-                    &item.description,
-                    author,
-                    status,
-                    Msg::Details(index),
-                ));
+        let mut list = column![].spacing(3);
+        // 搜索整个目录，只为当前批次创建控件。
+        let count = if market {
+            let items = self.market_results(&keyword);
+            let count = items.len();
+            for (index, item) in items.into_iter().take(self.shown) {
+                list = list.push(self.market_entry(index, item));
             }
+            count
         } else {
+            let mut count = 0;
             for p in &self.local {
-                if !matches_query(&keyword, &[&p.item.name, &p.item.target, &p.description]) {
-                    continue;
+                if matches_query(&keyword, &[&p.item.name, &p.item.target, &p.description]) {
+                    count += 1;
+                    if count <= self.shown {
+                        list = list.push(self.local_entry(p));
+                    }
                 }
-                count += 1;
-                if count > self.shown {
-                    continue;
-                }
-                let status = match p.state {
-                    State::Disabled => "已停用",
-                    State::Invalid => "状态异常",
-                    _ => "打开",
-                };
-                let mut item = row![entry(
-                    &p.item.name,
-                    &p.description,
-                    p.runtime.label(),
-                    status,
-                    Msg::Open(p.item.target.clone()),
-                )]
-                .align_y(Center)
-                .spacing(5);
-                if p.state.manageable() {
-                    let label = if p.state == State::Disabled {
-                        "启用"
-                    } else {
-                        "停用"
-                    };
-                    item = item.push(
-                        button(text(label).size(13))
-                            .padding([6, 10])
-                            .style(style::soft)
-                            .on_press_maybe(
-                                (!self.refreshing
-                                    && self.installing.is_none()
-                                    && !self.runner.busy)
-                                    .then(|| Msg::Toggle(p.dir.clone())),
-                            ),
-                    );
-                }
-                list = list.push(item);
             }
-        }
+            count
+        };
         if count > self.shown {
             list = list.push(
                 container(pill("加载更多", Msg::More))
@@ -209,10 +96,132 @@ impl Panel {
         };
         (count, body)
     }
+
+    fn market_results(&self, query: &str) -> Vec<(usize, &Listing)> {
+        let mut items: Vec<_> = self
+            .market
+            .iter()
+            .flatten()
+            .enumerate()
+            .filter(|(_, item)| {
+                item.source == self.source
+                    && (!self.compatible || item.compatibility().is_ok())
+                    && (self.category.is_empty() || self.category == item.category)
+                    && matches_query(
+                        query,
+                        &[
+                            &item.name,
+                            &item.id,
+                            &item.author,
+                            &item.description,
+                            &item.category,
+                        ],
+                    )
+                    && match self.feed {
+                        Feed::All | Feed::Latest => true,
+                        Feed::Featured => item.featured,
+                        Feed::Updates => self.update_available(item),
+                    }
+            })
+            .collect();
+        // 已核准目录按上架时间倒序。仅在“全部”中把推荐项稳定地排到前面。
+        if self.feed == Feed::All {
+            items.sort_by_key(|(_, item)| !item.featured);
+        }
+        items
+    }
+
+    fn market_entry(&self, index: usize, item: &Listing) -> Element<'static, Msg> {
+        let status = if self.installing.as_ref() == Some(&item.id) {
+            "处理中…"
+        } else if let Some(plugin) = self.local_plugin(item) {
+            if plugin.state == State::Invalid {
+                "状态异常"
+            } else if !same_source(plugin, item) {
+                "其他来源"
+            } else if self.update_available(item) {
+                "可更新"
+            } else if plugin.state.available() {
+                "已安装"
+            } else {
+                "已停用"
+            }
+        } else if item.compatibility().is_err() {
+            "不兼容"
+        } else {
+            "查看详情"
+        };
+        let author = if item.author.is_empty() {
+            &item.id
+        } else {
+            &item.author
+        };
+        let by = if item.source == Source::RTools {
+            let badge = if item.featured { "推荐 · " } else { "" };
+            format!("{badge}{} · {author} · v{}", item.category, item.version)
+        } else {
+            format!("{author} · v{}", item.version)
+        };
+        entry(
+            &item.name,
+            &item.description,
+            &by,
+            status,
+            (!self.listing).then_some(Msg::Details(index)),
+        )
+    }
 }
 
 fn matches_query(query: &str, fields: &[&str]) -> bool {
     query.is_empty() || fields.iter().any(|s| s.to_lowercase().contains(query))
 }
 
-// 只截断列表预览。完整的输入、操作令牌与待复制内容始终原样传递。
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugins::Page;
+
+    // 同一目录内的两个推荐项保留原顺序，详情索引必须指向原始清单。
+    #[test]
+    fn filtering_never_reassigns_the_details_index() {
+        let mut panel = Panel::with_plugins(vec![]);
+        let mut seed = rtools_market::bundled().unwrap().remove(0);
+        seed.category = "转换".into();
+        seed.featured = false;
+        let mut pick = seed.clone();
+        pick.category = "文本".into();
+        pick.author = "ExampleAuthor".into();
+        pick.featured = true;
+        let mut other = pick.clone();
+        other.source = Source::ZTools;
+        panel.market = Some(vec![seed, pick.clone(), other, pick]);
+        panel.page = Page::Market;
+        panel.source = Source::RTools;
+        panel.offline = true;
+        let indices = |panel: &Panel, q: &str| {
+            panel
+                .market_results(q)
+                .into_iter()
+                .map(|(i, _)| i)
+                .collect::<Vec<_>>()
+        };
+        panel.feed = Feed::All;
+        assert_eq!(indices(&panel, ""), [1, 3, 0]);
+        panel.feed = Feed::Latest;
+        assert_eq!(indices(&panel, ""), [0, 1, 3]);
+        panel.feed = Feed::Featured;
+        assert_eq!(indices(&panel, "exampleauthor"), [1, 3]);
+        panel.category = "转换".into();
+        assert!(indices(&panel, "").is_empty());
+        let _ = panel.view();
+        panel.category.clear();
+        panel.feed = Feed::Updates;
+        assert!(indices(&panel, "").is_empty());
+        let _ = panel.view();
+        panel.feed = Feed::All;
+        panel.source = Source::ZTools;
+        panel.offline = false;
+        assert_eq!(indices(&panel, ""), [2]);
+        let _ = panel.view();
+    }
+}

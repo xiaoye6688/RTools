@@ -74,6 +74,7 @@ fn panel() -> Panel {
         runtime,
         description: String::new(),
         state: State::Manual,
+        receipt: None,
     };
     Panel::with_plugins(vec![
         plugin(Runtime::Js, "plugin:demo"),
@@ -113,6 +114,7 @@ fn bundled_wasm_produces_a_preview_without_touching_the_clipboard() {
         dir,
         description: String::new(),
         state: State::Manual,
+        receipt: None,
     };
     let output = plugin.execute("你好，RTools!", None).unwrap();
     let mut panel = Panel::with_plugins(vec![plugin]);
@@ -220,4 +222,67 @@ fn browsing_offline_cannot_install_or_request_market() {
     assert_eq!(panel.shown, BATCH_SIZE);
     assert!(panel.installing.is_none());
     assert!(!panel.listing);
+}
+
+#[test]
+fn manual_plugins_cannot_be_uninstalled_or_checked_by_the_market() {
+    let mut panel = panel();
+    let _ = panel.update(Msg::Remove(panel.local[0].dir.clone()));
+    assert!(panel.removing.is_none());
+    let _ = panel.update(Msg::ConfirmRemove);
+    assert!(!panel.refreshing);
+    let _ = panel.update(Msg::CheckUpdates);
+    assert!(!panel.checking);
+    assert!(panel.report.unwrap().contains("没有"));
+}
+
+#[test]
+fn both_market_runtimes_honor_disable_and_cancelled_uninstalls() {
+    let scratch = tempfile::tempdir().unwrap();
+    let js = scratch.path().join("plugins");
+    let wasm = scratch.path().join("wasm-plugins");
+    for item in rtools_market::bundled().unwrap() {
+        let root = match item.runtime {
+            Runtime::Wasm => &wasm,
+            Runtime::Js => &js,
+        };
+        let installed = rtools_market::install(&item, root).unwrap();
+        let mut panel = Panel::with_plugins(discover_in(&js, &wasm));
+        let dir = panel.local_plugin(&item).unwrap().dir.clone();
+        assert_eq!(
+            dir.canonicalize().unwrap(),
+            installed.canonicalize().unwrap()
+        );
+        let _ = panel.update(Msg::Remove(dir.clone()));
+        assert_eq!(panel.removing.as_ref(), Some(&dir));
+        let _ = panel.update(Msg::CancelRemove);
+        let _ = panel.update(Msg::ConfirmRemove);
+        assert!(!panel.refreshing);
+        let plugin = panel.local_plugin(&item).unwrap();
+        assert_eq!(plugin.receipt.as_ref().unwrap().id, item.id);
+        assert!(!panel.can_install(&item));
+        plugin.toggle().unwrap();
+        assert!(plugin.execute("", None).is_err());
+        let after = Panel::with_plugins(discover_in(&js, &wasm));
+        assert_eq!(after.local_plugin(&item).unwrap().state, State::Disabled);
+        assert!(after.entries().is_empty());
+    }
+}
+
+#[test]
+fn switching_market_clears_filters_and_guards_the_pending_source() {
+    let mut panel = panel();
+    panel.market = Some(rtools_market::bundled().unwrap());
+    let _ = panel.update(Msg::Market);
+    let _ = panel.update(Msg::Category("文本".into()));
+    let _ = panel.update(Msg::Feed(Feed::Featured));
+    let _ = panel.update(Msg::Source(Source::ZTools));
+    assert_eq!(panel.feed, Feed::All);
+    assert!(panel.category.is_empty() && panel.market.is_none() && panel.listing);
+    let _ = panel.update(Msg::Source(Source::RTools));
+    assert_eq!(panel.source, Source::ZTools);
+    let _ = panel.update(Msg::Installed);
+    let _ = panel.update(Msg::Listed(Err("读取失败".into())));
+    assert!(!panel.listing && panel.message.is_none());
+    assert!(matches!(panel.page, Page::Local));
 }

@@ -11,12 +11,16 @@ use rtools_store::{Item, State};
 use std::fs;
 use std::path::PathBuf;
 
+#[cfg(feature = "legacy-js")]
+mod market;
 mod pins;
 
 #[derive(Debug, Clone)]
 pub enum Step {
     Inspect,
     Focused(bool),
+    #[cfg(feature = "legacy-js")]
+    WaitInstall,
     #[cfg(feature = "legacy-js")]
     WaitMarket,
     WaitOcr,
@@ -89,9 +93,15 @@ impl Run {
             let pos = pages.iter().position(|&x| x == "query").unwrap();
             pages.splice(pos..pos, ["app-search", "search-menu"]);
         }
-        if cfg!(feature = "legacy-js") && std::env::args().any(|a| a == "--smoke-market") {
+        #[cfg(feature = "legacy-js")]
+        if std::env::args().any(|a| a == "--smoke-market") {
+            // 市场自检会在临时配置中安装随附插件，禁止复用已有目录。
+            assert!(
+                fs::read_dir(&dir).ok()?.next().is_none(),
+                "市场自检需要全新的空目录"
+            );
             let pos = pages.iter().position(|&x| x == "workspace-dark").unwrap();
-            pages.insert(pos, "market");
+            pages.splice(pos..pos, market::PAGES.iter().copied());
         }
         Some(Self {
             dir,
@@ -143,6 +153,8 @@ impl Launcher {
                 run.focus.extend([self.focused, yes]);
                 after(60, Msg::Smoke(Step::Capture))
             }
+            #[cfg(feature = "legacy-js")]
+            Step::WaitInstall => self.wait_for_sample(),
             #[cfg(feature = "legacy-js")]
             Step::WaitMarket => {
                 if self.plugin.loading_market() {
@@ -281,13 +293,7 @@ impl Launcher {
                 self.update(Msg::Launch(tool_item("plugins")))
             }
             #[cfg(feature = "legacy-js")]
-            Some("market") => {
-                assert_eq!(self.section, Section::Plugins);
-                return Task::batch([
-                    self.update(Msg::Section(Section::Market)),
-                    after(150, Msg::Smoke(Step::WaitMarket)),
-                ]);
-            }
+            Some(page) if market::PAGES.contains(&page) => return self.smoke_market(page),
             Some("workspace-dark") => {
                 #[cfg(feature = "legacy-js")]
                 if self.section == Section::Market {

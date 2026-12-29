@@ -1,4 +1,4 @@
-use super::{BATCH_SIZE, FIELD, INPUT, LIST, Msg, Page, Panel, SEARCH};
+use super::{BATCH_SIZE, FIELD, Feed, INPUT, LIST, Msg, Page, Panel, SEARCH};
 use crate::task::blocking;
 use iced::{
     Task,
@@ -8,6 +8,32 @@ use iced::{
 impl Panel {
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::Publish => return Self::publish_guide(),
+            Msg::Source(source) => {
+                if matches!(self.page, Page::Market) && self.source != source && !self.busy() {
+                    self.source = source;
+                    self.market = None;
+                    self.offline = false;
+                    self.feed = Feed::All;
+                    self.category.clear();
+                    return self.open_market();
+                }
+            }
+            Msg::Feed(feed) => {
+                self.feed = feed;
+                return self.reset_list();
+            }
+            Msg::Category(name) => {
+                self.category = name;
+                return self.reset_list();
+            }
+            Msg::CheckUpdates => return self.check(None),
+            Msg::ShowUpdate(dir) => return self.check(Some(dir)),
+            Msg::Checked(result) => self.checked(result),
+            Msg::Remove(dir) => self.remove(dir),
+            Msg::ConfirmRemove => return self.uninstall_confirmed(),
+            Msg::CancelRemove => self.removing = None,
+            Msg::Removed(result) => self.finish_remove(result),
             Msg::Installed => return self.open(None),
             Msg::Market => return self.open_market(),
             Msg::Back => {
@@ -19,30 +45,22 @@ impl Panel {
                 return self.select(None);
             }
             Msg::Refresh => return self.refresh(),
-            Msg::Folder(runtime) => {
-                return blocking(
-                    move || {
-                        let root = runtime.root();
-                        std::fs::create_dir_all(&root)
-                            .map_err(|e| format!("无法创建插件目录 · {e}"))?;
-                        rtools_catalog::open(&root.to_string_lossy())
-                    },
-                    Msg::FolderResult,
-                );
-            }
+            Msg::Folder(runtime) => return Self::open_folder(runtime),
             Msg::FolderResult(result) => self.message = result.err(),
             Msg::Filter(value) => {
                 self.filter = value;
-                self.shown = BATCH_SIZE;
-                return operation::snap_to(LIST, scrollable::RelativeOffset::START);
+                return self.reset_list();
             }
             Msg::Compatible => {
                 self.compatible = !self.compatible;
-                self.shown = BATCH_SIZE;
-                return operation::snap_to(LIST, scrollable::RelativeOffset::START);
+                return self.reset_list();
             }
             Msg::More => self.shown += BATCH_SIZE,
-            Msg::Details(index) if !self.listing && self.listing(index).is_some() => {
+            Msg::Details(index)
+                if matches!(self.page, Page::Market)
+                    && !self.listing
+                    && self.listing(index).is_some() =>
+            {
                 self.page = Page::Details(index);
                 self.message = None;
             }
@@ -51,16 +69,7 @@ impl Panel {
             Msg::InstalledResult(result) => self.finish_install(result),
             Msg::Toggle(dir) => return self.toggle(dir),
             Msg::Discovered(result) => self.apply_catalog(result),
-            Msg::Listed(result) => {
-                self.listing = false;
-                match result {
-                    Ok(items) => self.market = Some(items),
-                    Err(e) if matches!(self.page, Page::Market) => {
-                        self.message = Some(format!("获取市场目录失败 · {e}"))
-                    }
-                    Err(_) => {}
-                }
-            }
+            Msg::Listed(result) => self.listed(result),
             Msg::Open(id) if matches!(self.page, Page::Details(_)) => return self.open(Some(&id)),
             Msg::Open(id) => return self.select(Some(&id)),
             Msg::Input(value) => {
@@ -68,46 +77,14 @@ impl Panel {
                 self.message = None;
             }
             Msg::Run(row) => return self.run(row),
-            Msg::EditField(index) if !self.runner.busy => {
-                if let Some(field) = self
-                    .runner
-                    .row(index)
-                    .filter(|r| r.editable && r.action.is_some())
-                {
-                    self.runner.editing =
-                        Some((index, text_editor::Content::with_text(&field.value)));
-                    self.message = None;
-                    return operation::focus(FIELD);
-                }
-            }
-            Msg::EditField(_) => {}
-            Msg::Edit(action) => {
-                if let Some((_, editor)) = &mut self.runner.editing {
-                    if matches!(&action, text_editor::Action::Edit(text_editor::Edit::Paste(value)) if value.len() > 32 * 1024)
-                    {
-                        self.message = Some("字段内容不能超过 32 KiB".into());
-                        return Task::none();
-                    }
-                    editor.perform(action);
-                }
-            }
+            Msg::EditField(index) => return self.edit_field(index),
+            Msg::Edit(action) => self.edit(action),
             Msg::CancelEdit => {
                 self.runner.editing = None;
                 self.message = None;
                 return operation::focus(INPUT);
             }
-            Msg::Rendered(revision, result) => {
-                self.runner.busy = false;
-                if revision == self.runner.revision {
-                    match result {
-                        Ok(output) => {
-                            self.runner.result = Some(output);
-                            self.runner.editing = None;
-                        }
-                        Err(e) => self.message = Some(format!("运行失败 · {e}")),
-                    }
-                }
-            }
+            Msg::Rendered(revision, result) => self.rendered(revision, result),
             Msg::Copy => return self.copy(false),
             Msg::CopyImage => return self.copy(true),
             Msg::Copied(revision, result) => {
@@ -120,7 +97,90 @@ impl Panel {
         Task::none()
     }
 
+    fn publish_guide() -> Task<Msg> {
+        blocking(
+            || {
+                webbrowser::open("https://github.com/xiaoye6688/RTools/tree/main/marketplace")
+                    .map_err(|e| format!("无法打开发布指南 · {e}"))
+            },
+            Msg::FolderResult,
+        )
+    }
+
+    fn open_folder(runtime: super::Runtime) -> Task<Msg> {
+        blocking(
+            move || {
+                let root = super::catalog::root(runtime);
+                std::fs::create_dir_all(&root).map_err(|e| format!("无法创建插件目录 · {e}"))?;
+                rtools_catalog::open(&root.to_string_lossy())
+            },
+            Msg::FolderResult,
+        )
+    }
+
+    fn listed(&mut self, result: Result<(Vec<super::Listing>, bool), String>) {
+        self.listing = false;
+        match result {
+            Ok((items, offline)) => {
+                if !items.iter().any(|item| item.category == self.category) {
+                    self.category.clear();
+                }
+                self.market = Some(items);
+                self.offline = offline;
+            }
+            Err(e) if matches!(self.page, Page::Market) => {
+                self.message = Some(format!("获取市场目录失败 · {e}"))
+            }
+            Err(_) => {}
+        }
+    }
+
+    fn reset_list(&mut self) -> Task<Msg> {
+        self.shown = BATCH_SIZE;
+        operation::snap_to(LIST, scrollable::RelativeOffset::START)
+    }
+
+    fn edit_field(&mut self, index: usize) -> Task<Msg> {
+        if !self.runner.busy
+            && let Some(field) = self
+                .runner
+                .row(index)
+                .filter(|r| r.editable && r.action.is_some())
+        {
+            self.runner.editing = Some((index, text_editor::Content::with_text(&field.value)));
+            self.message = None;
+            return operation::focus(FIELD);
+        }
+        Task::none()
+    }
+
+    fn edit(&mut self, action: text_editor::Action) {
+        if let Some((_, editor)) = &mut self.runner.editing {
+            if matches!(&action,text_editor::Action::Edit(text_editor::Edit::Paste(value)) if value.len() > 32 * 1024)
+            {
+                self.message = Some("字段内容不能超过 32 KiB".into());
+                return;
+            }
+            editor.perform(action);
+        }
+    }
+
+    fn rendered(&mut self, revision: u64, result: Result<std::sync::Arc<super::Output>, String>) {
+        self.runner.busy = false;
+        if revision == self.runner.revision {
+            match result {
+                Ok(output) => {
+                    self.runner.result = Some(output);
+                    self.runner.editing = None;
+                }
+                Err(e) => self.message = Some(format!("运行失败 · {e}")),
+            }
+        }
+    }
+
     fn open_market(&mut self) -> Task<Msg> {
+        self.removing = None;
+        self.pending_details = None;
         self.page = Page::Market;
         self.filter.clear();
         self.shown = BATCH_SIZE;

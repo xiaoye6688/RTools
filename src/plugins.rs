@@ -2,16 +2,18 @@
 
 mod catalog;
 mod management;
+mod smoke;
 mod update;
+mod upgrades;
 mod view;
 
 use ::image::{ImageFormat, ImageReader, Limits};
-use catalog::{Plugin, Runtime, State, discover};
+use catalog::{Plugin, State, discover};
 use iced::{
     Task,
     widget::{image, operation, text_editor},
 };
-use rtools_market::Listing;
+use rtools_market::{Listing, Runtime, Source};
 use rtools_plugins::View;
 use rtools_store::Item;
 use std::{io::Cursor, path::PathBuf, sync::Arc};
@@ -22,8 +24,28 @@ const FIELD: &str = "plugin-field";
 const LIST: &str = "plugin-list";
 const BATCH_SIZE: usize = 32;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Feed {
+    #[default]
+    All,
+    Featured,
+    Latest,
+    Updates,
+}
+
 #[derive(Debug, Clone)]
 pub enum Msg {
+    Source(Source),
+    Feed(Feed),
+    Category(String),
+    Publish,
+    CheckUpdates,
+    Checked(Result<upgrades::Report, String>),
+    ShowUpdate(PathBuf),
+    Remove(PathBuf),
+    CancelRemove,
+    ConfirmRemove,
+    Removed(Result<(Vec<Plugin>, String), String>),
     Installed,
     Market,
     Refresh,
@@ -45,8 +67,8 @@ pub enum Msg {
     CopyImage,
     Copied(u64, Result<(), String>),
     Discovered(Result<Vec<Plugin>, String>),
-    Listed(Result<Vec<Listing>, String>),
-    InstalledResult(Result<(Vec<Plugin>, Option<String>), String>),
+    Listed(Result<(Vec<Listing>, bool), String>),
+    InstalledResult(Result<(Vec<Plugin>, String), String>),
     FolderResult(Result<(), String>),
     Rendered(u64, Result<Arc<Output>, String>),
 }
@@ -92,7 +114,7 @@ enum Page {
     Local,
     Market,
     Details(usize),
-    Runner(Plugin),
+    Runner(Box<Plugin>),
 }
 
 #[derive(Default)]
@@ -135,12 +157,26 @@ impl Runner {
 
 impl Msg {
     pub fn changes_catalog(&self) -> bool {
-        matches!(self, Self::Discovered(Ok(_)) | Self::InstalledResult(Ok(_)))
+        matches!(
+            self,
+            Self::Discovered(Ok(_))
+                | Self::InstalledResult(Ok(_))
+                | Self::Removed(Ok(_))
+                | Self::Checked(Ok(_))
+        )
     }
 }
 
 pub struct Panel {
     local: Vec<Plugin>,
+    source: Source,
+    category: String,
+    feed: Feed,
+    offline: bool,
+    removing: Option<PathBuf>,
+    report: Option<String>,
+    checking: bool,
+    pending_details: Option<PathBuf>,
     market: Option<Vec<Listing>>,
     page: Page,
     filter: String,
@@ -156,7 +192,10 @@ pub struct Panel {
 
 impl Default for Panel {
     fn default() -> Self {
-        Self::with_plugins(discover())
+        let error = catalog::recover().err();
+        let mut panel = Self::with_plugins(discover());
+        panel.report = error;
+        panel
     }
 }
 
@@ -164,6 +203,14 @@ impl Panel {
     fn with_plugins(local: Vec<Plugin>) -> Self {
         Self {
             local,
+            source: Source::RTools,
+            category: String::new(),
+            feed: Feed::All,
+            offline: false,
+            report: None,
+            checking: false,
+            removing: None,
+            pending_details: None,
             market: None,
             page: Page::Local,
             filter: String::new(),
@@ -217,17 +264,24 @@ impl Panel {
     }
 
     fn select(&mut self, id: Option<&str>) -> Task<Msg> {
+        self.removing = None;
+        self.pending_details = None;
         self.runner.reset(String::new());
         self.message = None;
         if let Some(target) = id {
             let reason = match self.local.iter().find(|p| p.item.target == target) {
+                Some(p)
+                    if p.receipt.is_some() && (self.refreshing || self.installing.is_some()) =>
+                {
+                    "正在更改插件，请稍候。"
+                }
                 Some(p) if self.toggling.as_ref() == Some(&p.dir) => "正在更改插件状态，请稍候。",
                 Some(p) if p.state == State::Disabled => {
                     "这个插件已停用，可在「我的插件」中重新启用。"
                 }
                 Some(p) if p.state == State::Invalid => "插件管理标记异常，请检查目录后刷新。",
                 Some(p) => {
-                    self.page = Page::Runner(p.clone());
+                    self.page = Page::Runner(Box::new(p.clone()));
                     return operation::focus(INPUT);
                 }
                 None => "找不到这个插件，请检查插件目录后刷新。",
@@ -238,14 +292,34 @@ impl Panel {
         operation::focus(SEARCH)
     }
 
-    fn installed(&self, id: &str) -> bool {
-        self.local_plugin(id).is_some()
+    fn local_plugin(&self, item: &Listing) -> Option<&Plugin> {
+        self.local.iter().find(|p| {
+            p.runtime == item.runtime
+                && p.item
+                    .target
+                    .split_once(':')
+                    .is_some_and(|(_, id)| id == item.id)
+        })
     }
 
-    fn local_plugin(&self, id: &str) -> Option<&Plugin> {
-        self.local
-            .iter()
-            .find(|p| p.item.target.strip_prefix("plugin:") == Some(id))
+    fn busy(&self) -> bool {
+        self.listing
+            || self.refreshing
+            || self.installing.is_some()
+            || self.runner.busy
+            || self.checking
+    }
+
+    fn update_available(&self, item: &Listing) -> bool {
+        self.local_plugin(item)
+            .and_then(|p| p.receipt.as_ref())
+            .is_some_and(|r| item.updates(r))
+    }
+
+    fn permission_change(&self, item: &Listing) -> bool {
+        self.local_plugin(item)
+            .and_then(|p| p.receipt.as_ref())
+            .is_some_and(|r| item.requests_more(r))
     }
 
     fn listing(&self, index: usize) -> Option<&Listing> {
@@ -253,10 +327,9 @@ impl Panel {
     }
 
     fn can_install(&self, item: &Listing) -> bool {
-        !self.listing
-            && !self.refreshing
-            && self.installing.is_none()
-            && !self.installed(&item.id)
+        !self.busy()
+            && self.source == item.source
+            && (self.local_plugin(item).is_none() || self.update_available(item))
             && item.compatibility().is_ok()
             && item.download_url().is_some()
     }
