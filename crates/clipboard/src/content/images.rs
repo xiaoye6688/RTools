@@ -6,6 +6,7 @@ use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::{
     DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, Limits,
 };
+use rtools_i18n::tr;
 use std::io::Cursor;
 
 const MAX_SIDE: usize = 8192;
@@ -64,9 +65,9 @@ pub(crate) fn encode_image(image: ImageData<'_>) -> Option<Content> {
 
 pub(crate) fn decode_png(data: &[u8]) -> Result<ImageData<'static>, String> {
     if data.len() > MAX_PNG {
-        return Err("PNG 超过 8 MiB".into());
+        return Err(tr("PNG 超过 8 MiB").into());
     }
-    decode_image(data, ImageFormat::Png).ok_or_else(|| "图片无效或过大".into())
+    decode_image(data, ImageFormat::Png).ok_or_else(|| tr("图片无效或过大").into())
 }
 
 fn image_limits() -> Limits {

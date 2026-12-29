@@ -1,13 +1,15 @@
+use rtools_i18n::{tr, trf};
 use serde_json::Value;
 mod model;
 
 const MAX_FORMATTED: usize = 2 * 1024 * 1024;
 
 fn error(err: serde_json::Error) -> String {
-    format!(
-        "JSON 格式错误，第 {} 行，第 {} 列\n{err}",
+    trf!(
+        "JSON 格式错误，第 {} 行，第 {} 列\n{}",
         err.line(),
-        err.column()
+        err.column(),
+        err
     )
 }
 
@@ -26,7 +28,7 @@ pub(crate) fn run(input: &str, mode: usize) -> Result<String, String> {
     }
     let source = input.trim_start_matches('\u{feff}');
     if mode >= 7 && source.len() > 128 * 1024 {
-        return Err("生成数据模型的 JSON 样本请控制在 128 KiB 以内".into());
+        return Err(tr("生成数据模型的 JSON 样本请控制在 128 KiB 以内").into());
     }
     // These operations need only the JSON grammar. IgnoredAny skips allocating an
     // object model, including serde_json's special treatment of private number keys.
@@ -42,7 +44,7 @@ pub(crate) fn run(input: &str, mode: usize) -> Result<String, String> {
     // Structural tools need a bounded tree; do not silently collapse repeated keys.
     let mut root = serde_json::from_str::<Value>(source).map_err(error)?;
     if key_count(source) != object_members(&root) {
-        return Err("对象含有重复键，请先消除重复后再执行此操作".into());
+        return Err(tr("对象含有重复键，请先消除重复后再执行此操作").into());
     }
     match mode {
         5 => {
@@ -53,7 +55,7 @@ pub(crate) fn run(input: &str, mode: usize) -> Result<String, String> {
         7 => model::generate(&root, model::Language::TypeScript),
         8 => model::generate(&root, model::Language::Rust),
         9 => model::generate(&root, model::Language::Go),
-        _ => Err("不支持的 JSON 模式".into()),
+        _ => Err(tr("不支持的 JSON 模式").into()),
     }
 }
 
@@ -89,7 +91,7 @@ fn list_paths(root: &Value) -> Result<String, String> {
     let mut paths = Vec::new();
     fn walk(value: &Value, path: String, paths: &mut Vec<String>) -> Result<(), String> {
         if path.len() > 4096 {
-            return Err("JSON 路径超过 4096 字节".into());
+            return Err(tr("JSON 路径超过 4096 字节").into());
         }
         paths.push(path.clone());
         match value {
@@ -127,7 +129,7 @@ fn list_paths(root: &Value) -> Result<String, String> {
     }
     walk(root, "$".into(), &mut paths)?;
     if paths.len() > LIMIT {
-        paths[LIMIT] = format!("… 仅显示前 {LIMIT} 条路径");
+        paths[LIMIT] = trf!("… 仅显示前 {} 条路径", LIMIT);
     }
     Ok(paths.join("\n"))
 }
@@ -172,7 +174,7 @@ fn format_validated(source: &str, pretty: bool) -> Result<String, String> {
         out.push(ch);
         previous = Some(ch);
         if out.len() > MAX_FORMATTED {
-            return Err("格式化结果超过 2 MiB，请缩小输入范围".into());
+            return Err(tr("格式化结果超过 2 MiB，请缩小输入范围").into());
         }
     }
     Ok(out)

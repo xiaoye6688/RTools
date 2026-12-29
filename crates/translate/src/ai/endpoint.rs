@@ -1,6 +1,7 @@
 //! 翻译和模型列表共用同一个服务地址。凭据始终按用户填写的地址分隔。
 use super::Format;
 use crate::{Provider, service_url};
+use rtools_i18n::tr;
 use sha2::{Digest, Sha256};
 use url::Url;
 
@@ -42,7 +43,7 @@ impl Endpoint {
     pub(super) fn validate_model<'a>(&self, model: &'a str) -> Result<&'a str, String> {
         let model = model_id(self.format, model)?;
         if self.fixed_model.as_deref().is_some_and(|id| id != model) {
-            return Err(MISMATCH.into());
+            return Err(tr(MISMATCH).into());
         }
         Ok(model)
     }
@@ -76,15 +77,15 @@ fn split_path(format: Format, path: &str) -> Result<(String, Option<String>), St
     ] {
         if let Some(prefix) = path.strip_suffix(suffix) {
             if format != expected {
-                return Err(MISMATCH.into());
+                return Err(tr(MISMATCH).into());
             }
             return Ok((prefix.into(), None));
         }
     }
     if let Some(route) = path.strip_suffix(":generateContent") {
-        let (prefix, model) = route.rsplit_once("/models/").ok_or(MISMATCH)?;
+        let (prefix, model) = route.rsplit_once("/models/").ok_or_else(|| tr(MISMATCH))?;
         if format != Format::Gemini || model.contains('/') {
-            return Err(MISMATCH.into());
+            return Err(tr(MISMATCH).into());
         }
         return Ok((prefix.into(), Some(model_id(format, model)?.into())));
     }
@@ -105,7 +106,7 @@ fn split_path(format: Format, path: &str) -> Result<(String, Option<String>), St
 pub(super) fn model_id(format: Format, model: &str) -> Result<&str, String> {
     let model = model.trim();
     if model.is_empty() || model.len() > 256 || model.chars().any(char::is_control) {
-        return Err("请填写有效的模型 ID，最多 256 字节".into());
+        return Err(tr("请填写有效的模型 ID，最多 256 字节").into());
     }
     if format != Format::Gemini {
         return Ok(model);
@@ -118,7 +119,7 @@ pub(super) fn model_id(format: Format, model: &str) -> Result<&str, String> {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b"_-.".contains(&c))
     {
-        return Err("请填写 Gemini 模型名称，不要包含路径或参数".into());
+        return Err(tr("请填写 Gemini 模型名称，不要包含路径或参数").into());
     }
     Ok(model)
 }

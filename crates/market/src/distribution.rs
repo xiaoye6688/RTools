@@ -4,6 +4,7 @@ use crate::{
     managed::{self, Receipt},
     registry, verify_bytes,
 };
+use rtools_i18n::tr;
 use std::path::{Path, PathBuf};
 
 const SEED: &[u8] = include_bytes!("../seed/catalog.json");
@@ -16,7 +17,7 @@ pub fn check_updates() -> Result<Vec<Listing>, String> {
 /// 解析 RTools 发布工具生成的目录，只检查格式。安装时仍须从固定来源再验证。
 pub fn parse_catalog(bytes: &[u8]) -> Result<Vec<Listing>, String> {
     if bytes.len() as u64 > CATALOG_LIMIT {
-        return Err("插件市场目录过大".into());
+        return Err(tr("插件市场目录过大").into());
     }
     registry::parse(bytes, false)
 }
@@ -35,7 +36,7 @@ fn builtin_package(id: &str) -> Result<&'static [u8], String> {
         "tag-dedupe" => Ok(include_bytes!("../seed/tag-dedupe.zip")),
         "text-stats" => Ok(include_bytes!("../seed/text-stats.zip")),
         "ascii-uppercase" => Ok(include_bytes!("../seed/ascii-uppercase.zip")),
-        _ => Err("无对应的随附插件".into()),
+        _ => Err(tr("无对应的随附插件").into()),
     }
 }
 
@@ -76,7 +77,7 @@ fn ensure_enabled(root: &Path, id: &str) -> Result<(), String> {
         .symlink_metadata()
     {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        _ => Err("插件已停用或状态异常，已跳过自动更新".into()),
+        _ => Err(tr("插件已停用或状态异常，已跳过自动更新").into()),
     }
 }
 
@@ -87,17 +88,17 @@ fn apply_with(
     mut fetch: impl FnMut(&str, u64) -> Result<Vec<u8>, String>,
 ) -> Result<PathBuf, String> {
     if !registry::valid_id(&item.id) {
-        return Err("插件标识无效".into());
+        return Err(tr("插件标识无效").into());
     }
-    let package = item.package.as_ref().map_err(Clone::clone)?;
+    let package = item.checked_package()?;
     let automatic = matches!(update, Some((_, UpdateMode::Automatic)));
     if let Some((old, _)) = update {
         if !item.updates(old) {
-            return Err("更新要求同一插件的较新在线版本".into());
+            return Err(tr("更新要求同一插件的较新在线版本").into());
         }
         if automatic {
             if item.requests_more(old) {
-                return Err("新增权限需要手动确认".into());
+                return Err(tr("新增权限需要手动确认").into());
             }
             ensure_enabled(root, &item.id)?;
         }
@@ -109,7 +110,7 @@ fn apply_with(
         parse_catalog(&index(&mut fetch)?)?
     };
     if !current.contains(item) {
-        return Err("插件已变更或下架，请刷新并重新确认".into());
+        return Err(tr("插件已变更或下架，请刷新并重新确认").into());
     }
     let bytes = if package.bundled {
         builtin_package(&item.id)?.to_vec()

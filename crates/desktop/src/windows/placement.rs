@@ -1,5 +1,5 @@
 use super::wide;
-use std::ptr::null;
+use std::ptr::{null, null_mut};
 use windows_sys::Win32::{
     Foundation::{HWND, POINT, RECT},
     Graphics::Gdi::{
@@ -8,23 +8,38 @@ use windows_sys::Win32::{
     UI::{HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::SetFocus, WindowsAndMessaging::*},
 };
 
-fn launcher_window(title: &str) -> Option<HWND> {
+pub(super) fn launcher_window(title: &str) -> Option<HWND> {
     if title.is_empty() || title.contains('\0') {
         return None;
     }
-    // SAFETY: do not operate on a window from another process, even if its
-    // caption happens to match our launcher.
+    let title = wide(title);
+    let mut after = null_mut();
+    // 隔离自检和正式实例可同时拥有同名快捷窗，首个匹配项不一定属于本进程。
+    // SAFETY: 标题缓冲区在整个查找期间有效，返回前校验 HWND 所属进程。
     unsafe {
-        let hwnd = FindWindowW(null(), wide(title).as_ptr());
-        let mut pid = 0;
-        if !hwnd.is_null()
-            && GetWindowThreadProcessId(hwnd, &mut pid) != 0
-            && pid == std::process::id()
-        {
-            Some(hwnd)
-        } else {
-            None
+        loop {
+            after = FindWindowExW(null_mut(), after, null(), title.as_ptr());
+            if after.is_null() {
+                return None;
+            }
+            let mut pid = 0;
+            if GetWindowThreadProcessId(after, &mut pid) != 0 && pid == std::process::id() {
+                return Some(after);
+            }
         }
+    }
+}
+
+/// 隔离自检使用。窗口不可见、不能激活或仍带任务栏样式时返回 false。
+pub fn launcher_is_tool_window(title: &str) -> bool {
+    let Some(hwnd) = launcher_window(title) else {
+        return false;
+    };
+    // SAFETY: 只同步查询当前进程快捷窗的可见性和扩展样式。
+    unsafe {
+        let style = GetWindowLongW(hwnd, GWL_EXSTYLE) as WINDOW_EX_STYLE;
+        IsWindowVisible(hwnd) != 0
+            && style & (WS_EX_TOOLWINDOW | WS_EX_APPWINDOW | WS_EX_NOACTIVATE) == WS_EX_TOOLWINDOW
     }
 }
 
@@ -139,10 +154,38 @@ pub fn show_panel(title: &str, width: u32, height: u32) {
     reveal(title, width, height, Placement::Panel);
 }
 
+fn floating_style(style: WINDOW_EX_STYLE) -> WINDOW_EX_STYLE {
+    (style & !WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW
+}
+
+fn prepare_floating_window(hwnd: HWND) {
+    // winit 的 skip_taskbar 通过 ITaskbarList 移除按钮，窗口仍带有 WS_EX_APPWINDOW。
+    // 在原生 ShowWindow 前修正这个样式，避免重新显示时 Shell 又创建按钮。
+    // SAFETY: 调用方已确认 HWND 为本进程的快捷窗，所有样式操作在窗口线程同步执行。
+    unsafe {
+        let current = GetWindowLongW(hwnd, GWL_EXSTYLE) as WINDOW_EX_STYLE;
+        let style = floating_style(current);
+        if style == current || IsWindowVisible(hwnd) != 0 {
+            return;
+        }
+        SetWindowLongW(hwnd, GWL_EXSTYLE, style as i32);
+        SetWindowPos(
+            hwnd,
+            null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
 fn reveal(title: &str, width: u32, height: u32, mode: Placement) {
     let Some(hwnd) = launcher_window(title) else {
         return;
     };
+    prepare_floating_window(hwnd);
     // SAFETY: only called from the UI thread for its own launcher. Respect
     // foreground restrictions; never synthesize input or retry after blur.
     unsafe {
@@ -173,6 +216,15 @@ pub fn hide(title: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn floating_window_stays_activatable_without_a_taskbar_button() {
+        let preserved = WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_ACCEPTFILES;
+        let style = floating_style(preserved | WS_EX_APPWINDOW);
+        assert_eq!(style, preserved | WS_EX_TOOLWINDOW);
+        assert_eq!(style & WS_EX_NOACTIVATE, 0);
+        assert_eq!(floating_style(style), style);
+    }
 
     #[test]
     fn panel_follows_mouse_flips_near_edges_and_clamps_on_small_monitors() {

@@ -1,6 +1,7 @@
 //! 翻译服务的系统凭据。只在工作线程调用，系统可能要求用户授权。
 //! 调用方使用服务标识和端点摘要作为账户名，不要传入完整网址或密钥。
 
+use rtools_i18n::{tr, trf};
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
@@ -17,17 +18,17 @@ const MAX_BYTES: usize = 2560;
 
 fn check_account(account: &str) -> Result<(), String> {
     if account.is_empty() || account.len() > 128 || !account.bytes().all(|c| c.is_ascii_graphic()) {
-        return Err("翻译服务凭据标识无效".into());
+        return Err(tr("翻译服务凭据标识无效").into());
     }
     Ok(())
 }
 
 fn check_value(value: &str) -> Result<(), String> {
     if value.len() > MAX_BYTES {
-        return Err(format!("翻译密钥不能超过 {MAX_BYTES} 字节"));
+        return Err(trf!("翻译密钥不能超过 {} 字节", MAX_BYTES));
     }
     if value.trim().is_empty() || value.chars().any(char::is_control) {
-        return Err("翻译密钥不能为空或包含控制字符".into());
+        return Err(tr("翻译密钥不能为空或包含控制字符").into());
     }
     Ok(())
 }
@@ -38,7 +39,7 @@ pub fn read(account: &str) -> Result<Option<String>, String> {
     let Some(bytes) = platform::read(account)? else {
         return Ok(None);
     };
-    let value = String::from_utf8(bytes).map_err(|_| "翻译密钥编码无效，请重新保存")?;
+    let value = String::from_utf8(bytes).map_err(|_| tr("翻译密钥编码无效，请重新保存"))?;
     check_value(&value)?;
     Ok(Some(value))
 }
@@ -58,16 +59,18 @@ pub fn remove(account: &str) -> Result<(), String> {
 
 #[cfg(not(any(windows, target_os = "macos")))]
 mod platform {
+    use rtools_i18n::tr;
+
     const UNAVAILABLE: &str = "当前平台不支持保存翻译密钥";
 
     pub(super) fn read(_: &str) -> Result<Option<Vec<u8>>, String> {
-        Err(UNAVAILABLE.into())
+        Err(tr(UNAVAILABLE).into())
     }
     pub(super) fn write(_: &str, _: &[u8]) -> Result<(), String> {
-        Err(UNAVAILABLE.into())
+        Err(tr(UNAVAILABLE).into())
     }
     pub(super) fn remove(_: &str) -> Result<(), String> {
-        Err(UNAVAILABLE.into())
+        Err(tr(UNAVAILABLE).into())
     }
 }
 

@@ -10,19 +10,27 @@ use windows as platform;
 
 /// 只在 Wi-Fi 分享模式尝试填入名称。未连接或无权限时保留手填入口。
 pub fn current_ssid() -> Result<String, String> {
-    platform::current_ssid().and_then(validate_name)
+    platform::current_ssid()
+        .and_then(validate_name)
+        .map_err(crate::localize_error)
 }
 
 /// 用户主动点击读取后，允许系统显示获取当前网络名称所需的授权提示。
 pub fn request_ssid() -> Result<String, String> {
     #[cfg(target_os = "macos")]
-    return platform::request_ssid().and_then(validate_name);
+    return platform::request_ssid()
+        .and_then(validate_name)
+        .map_err(crate::localize_error);
     #[cfg(windows)]
     current_ssid()
 }
 
 /// 用户主动请求后才能调用。只接受与当前连接精确一致的名称，失败时可改为手填。
 pub fn current_password(ssid: &str) -> Result<String, String> {
+    read_password(ssid).map_err(crate::localize_error)
+}
+
+fn read_password(ssid: &str) -> Result<String, String> {
     validate_name(ssid.to_owned())?;
     let password = platform::current_password(ssid)?;
     if password.is_empty() || password.len() > 64 || password.contains(['\0', '\r', '\n']) {

@@ -1,6 +1,7 @@
 //! 各服务的请求和响应契约。不要为请求实现 Debug，地址、请求头和正文均可能包含隐私数据。
 
 use super::Provider;
+use rtools_i18n::tr;
 use serde_json::{Value, json};
 use url::Url;
 
@@ -18,18 +19,19 @@ pub(super) fn prepare(
     target: &str,
 ) -> Result<Request, String> {
     if !matches!(target, "zh-CN" | "en" | "ja" | "ko" | "fr" | "de" | "es") {
-        return Err("请选择支持的目标语言".into());
+        return Err(tr("请选择支持的目标语言").into());
     }
     if text.trim().is_empty() {
-        return Err("请先选择要翻译的文字".into());
+        return Err(tr("请先选择要翻译的文字").into());
     }
     if provider == Provider::MyMemory {
         if text.len() > 500 {
-            return Err("MyMemory 单次最多 500 字节，请缩短选文或更换服务".into());
+            return Err(tr("MyMemory 单次最多 500 字节，请缩短选文或更换服务").into());
         }
-        let source = guess_source(text).ok_or("MyMemory 无法判断原文语言，请使用其他翻译服务")?;
+        let source = guess_source(text)
+            .ok_or_else(|| tr("MyMemory 无法判断原文语言，请使用其他翻译服务"))?;
         if source == target {
-            return Err("MyMemory 推测原文与目标语言相同，请切换语言或服务".into());
+            return Err(tr("MyMemory 推测原文与目标语言相同，请切换语言或服务").into());
         }
         url.query_pairs_mut()
             .append_pair("q", text)
@@ -41,16 +43,16 @@ pub(super) fn prepare(
         });
     }
     if text.chars().count() > 5000 {
-        return Err("单次翻译最多 5000 个字符，请分段翻译".into());
+        return Err(tr("单次翻译最多 5000 个字符，请分段翻译").into());
     }
     let key = key.map(str::trim).filter(|k| !k.is_empty());
     if key.is_some_and(|k| k.len() > 2560 || !k.bytes().all(|c| c.is_ascii_graphic())) {
-        return Err("密钥过长或含有无效字符，请检查翻译设置".into());
+        return Err(tr("密钥过长或含有无效字符，请检查翻译设置").into());
     }
     let mut header = None;
     let body = match provider {
         Provider::Google => {
-            let key = key.ok_or("请在超级面板设置中添加 Google Cloud 翻译密钥")?;
+            let key = key.ok_or_else(|| tr("请在超级面板设置中添加 Google Cloud 翻译密钥"))?;
             header = Some(("X-Goog-Api-Key", key.into()));
             json!({"q":text, "target":target, "format":"text"})
         }
@@ -104,20 +106,20 @@ pub(super) fn guess_source(text: &str) -> Option<&'static str> {
 }
 
 pub(super) fn read(provider: Provider, bytes: &[u8]) -> Result<String, String> {
-    let invalid = "翻译服务未返回有效译文，请检查接口配置";
+    let invalid = tr("翻译服务未返回有效译文，请检查接口配置");
     let data: Value = serde_json::from_slice(bytes).map_err(|_| invalid)?;
     if !data["error"].is_null() && data["error"] != false {
-        return Err("翻译服务报告错误，请检查密钥和服务配置".into());
+        return Err(tr("翻译服务报告错误，请检查密钥和服务配置").into());
     }
     let value = match provider {
         Provider::Google => &data["data"]["translations"][0]["translatedText"],
         Provider::MyMemory => {
             let status = &data["responseStatus"];
             if data["quotaFinished"] == true || status == 429 || status == "429" {
-                return Err("MyMemory 今日额度已用完，请稍后重试或更换服务".into());
+                return Err(tr("MyMemory 今日额度已用完，请稍后重试或更换服务").into());
             }
             if status != 200 && status != "200" {
-                return Err("MyMemory 未能翻译这段文字，请检查语言或更换服务".into());
+                return Err(tr("MyMemory 未能翻译这段文字，请检查语言或更换服务").into());
             }
             &data["responseData"]["translatedText"]
         }
@@ -133,7 +135,7 @@ pub(super) fn read(provider: Provider, bytes: &[u8]) -> Result<String, String> {
         .filter(|s| !s.trim().is_empty())
         .ok_or(invalid)?;
     if text.chars().count() > 20_000 {
-        return Err("译文过长，请分段翻译".into());
+        return Err(tr("译文过长，请分段翻译").into());
     }
     Ok(text.to_owned())
 }

@@ -1,5 +1,6 @@
 //! 自营目录协议。来源和下载路径由客户端固定，清单无法改写。
 use crate::{DOWNLOAD_LIMIT, Listing, Package, archive, managed::Receipt};
+use rtools_i18n::tr;
 use serde::Deserialize;
 use std::collections::HashSet;
 
@@ -89,7 +90,7 @@ impl Record {
             || !self.sha256.bytes().all(|b| b.is_ascii_hexdigit())
             || !archive::safe_path(&self.entry)
         {
-            return Err(INVALID.into());
+            return Err(tr(INVALID).into());
         }
         let supported = match self.runtime {
             Runtime::Js => {
@@ -126,9 +127,9 @@ impl Record {
 }
 
 pub(super) fn parse(bytes: &[u8], bundled: bool) -> Result<Vec<Listing>, String> {
-    let index: Index = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+    let index: Index = serde_json::from_slice(bytes).map_err(|_| tr(INVALID))?;
     if index.schema != 1 || index.plugins.len() > 4096 {
-        return Err(INVALID.into());
+        return Err(tr(INVALID).into());
     }
     let mut ids = HashSet::new();
     index
@@ -136,7 +137,7 @@ pub(super) fn parse(bytes: &[u8], bundled: bool) -> Result<Vec<Listing>, String>
         .into_iter()
         .map(|item| {
             if !ids.insert(item.id.clone()) {
-                return Err("RTools 目录中有重复的插件标识".into());
+                return Err(tr("RTools 目录中有重复的插件标识").into());
             }
             item.listing(bundled)
         })
@@ -201,7 +202,7 @@ pub(super) fn verify_manifest(
         }),
     };
     if !matches {
-        return Err("安装包清单与 RTools 审核的条目不匹配".into());
+        return Err(tr("安装包清单与 RTools 审核的条目不匹配").into());
     }
     Ok(())
 }

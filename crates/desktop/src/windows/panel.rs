@@ -1,8 +1,9 @@
 //! 超级面板的独立快捷键和可选鼠标手势。状态仅由托盘消息线程访问。
 use super::{DESKTOP, Event, PanelTrigger};
+use rtools_i18n::{tr, trf};
 use std::{cell::Cell, io, ptr};
 use windows_sys::Win32::{
-    Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+    Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     System::LibraryLoader::GetModuleHandleW,
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
@@ -12,11 +13,30 @@ const MODIFIERS: u32 = MOD_ALT | MOD_SHIFT;
 const HOLD_MS: u32 = 450;
 const DRAG_THRESHOLD: f64 = 6.0;
 
+#[derive(Clone, Copy)]
+pub(super) struct Watch {
+    pub window: usize,
+    pub id: u64,
+}
+
+fn outside(rect: RECT, point: POINT) -> bool {
+    point.x < rect.left || point.x >= rect.right || point.y < rect.top || point.y >= rect.bottom
+}
+
+fn pressed_button(msg: u32) -> bool {
+    matches!(
+        msg,
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN
+    )
+}
+
 pub(super) struct Bindings {
     registered: Cell<bool>,
     hook: Cell<HHOOK>,
     trigger: Cell<PanelTrigger>,
     pressed: Cell<Option<Press>>,
+    hold_timer: Cell<usize>,
+    watch: Cell<Option<Watch>>,
 }
 
 fn disabled() -> bool {
@@ -30,6 +50,8 @@ impl Bindings {
             hook: Cell::new(ptr::null_mut()),
             trigger: Cell::new(PanelTrigger::Off),
             pressed: Cell::new(None),
+            hold_timer: Cell::new(0),
+            watch: Cell::new(None),
         }
     }
 
@@ -41,7 +63,7 @@ impl Bindings {
         let ok =
             unsafe { RegisterHotKey(hwnd, PANEL_KEY, MODIFIERS | MOD_NOREPEAT, VK_SPACE.into()) };
         if ok == 0 {
-            return Err("无法注册 Alt+Shift+空格，可通过托盘菜单打开超级面板");
+            return Err(tr("无法注册 Alt+Shift+空格，可通过托盘菜单打开超级面板"));
         }
         self.registered.set(true);
         Ok(())
@@ -55,31 +77,61 @@ impl Bindings {
     }
 
     pub(super) fn configure(&self, trigger: PanelTrigger) -> Result<(), String> {
-        if disabled() || trigger == PanelTrigger::Off {
+        if disabled() || (trigger == PanelTrigger::Off && self.watch.get().is_none()) {
             self.stop_mouse();
             return Ok(());
         }
+        self.ensure_mouse()?;
+        self.cancel_press();
+        self.trigger.set(trigger);
+        Ok(())
+    }
+
+    fn ensure_mouse(&self) -> Result<(), String> {
         if self.hook.get().is_null() {
             // SAFETY: 回调和主模块在消息循环期间一直有效，所有回调都由该线程接收。
             let hook = unsafe {
                 SetWindowsHookExW(WH_MOUSE_LL, Some(mouse), GetModuleHandleW(ptr::null()), 0)
             };
             if hook.is_null() {
-                return Err(format!(
-                    "无法监听超级面板鼠标手势，{}",
-                    io::Error::last_os_error()
-                ));
+                let error = io::Error::last_os_error();
+                return Err(trf!("无法监听超级面板鼠标手势，{}", error));
             }
             self.hook.set(hook);
         }
-        self.pressed.set(None);
-        self.trigger.set(trigger);
         Ok(())
     }
 
+    pub(super) fn watch(&self, watch: Option<Watch>) {
+        self.cancel_press();
+        if watch.is_some() {
+            if !disabled() && self.ensure_mouse().is_ok() {
+                self.watch.set(watch);
+            }
+        } else {
+            self.watch.set(None);
+            if self.trigger.get() == PanelTrigger::Off {
+                self.stop_mouse();
+            }
+        }
+    }
+
+    fn outside_press(&self, msg: u32, point: POINT) -> Option<u64> {
+        if !pressed_button(msg) {
+            return None;
+        }
+        let watch = self.watch.get()?;
+        let hwnd = watch.window as HWND;
+        let mut rect = RECT::default();
+        // SAFETY: 只查询本进程浮窗当前的屏幕坐标。句柄销毁或窗口隐藏时忽略本次事件。
+        let visible = unsafe { IsWindowVisible(hwnd) != 0 && GetWindowRect(hwnd, &mut rect) != 0 };
+        (visible && outside(rect, point)).then_some(watch.id)
+    }
+
     fn stop_mouse(&self) {
+        self.watch.set(None);
         self.trigger.set(PanelTrigger::Off);
-        self.pressed.set(None);
+        self.cancel_press();
         let hook = self.hook.replace(ptr::null_mut());
         if !hook.is_null() {
             // SAFETY: 只释放当前对象成功安装、尚未移除的监听句柄。
@@ -93,6 +145,62 @@ impl Bindings {
             // SAFETY: hwnd 是注册面板热键的同一个托盘窗口。
             unsafe { UnregisterHotKey(hwnd, PANEL_KEY) };
         }
+    }
+
+    fn stop_timer(&self) {
+        let id = self.hold_timer.take();
+        if id != 0 {
+            // SAFETY: 无窗口定时器由当前托盘线程创建，使用系统返回的 ID 注销。
+            unsafe { KillTimer(ptr::null_mut(), id) };
+        }
+    }
+
+    fn cancel_press(&self) {
+        self.pressed.set(None);
+        self.stop_timer();
+    }
+
+    fn schedule_hold(&self, delay: u32) {
+        self.stop_timer();
+        // SAFETY: 回调在同一消息线程分派，不捕获借用。切换手势或退出时撤销。
+        // 如果分配失败，保留按键状态，由松开事件检查本次是否已达到阈值。
+        let id = unsafe { SetTimer(ptr::null_mut(), 0, delay, Some(hold_timer)) };
+        self.hold_timer.set(id);
+    }
+
+    fn on_mouse(&self, msg: u32, event: &MSLLHOOKSTRUCT) -> bool {
+        let fire = self.observe(msg, event);
+        if self.trigger.get() == PanelTrigger::RightHold {
+            if self.pressed.get().is_none() {
+                self.stop_timer();
+            } else if msg == WM_RBUTTONDOWN {
+                self.schedule_hold(HOLD_MS);
+            }
+        }
+        fire
+    }
+
+    fn on_timer(&self, id: usize, now: u32) -> bool {
+        // KillTimer 不会清除已经在消息队列中的旧通知，ID 也可能被系统复用。
+        if id == 0 || self.hold_timer.get() != id {
+            return false;
+        }
+        let Some(start) = self.pressed.get() else {
+            self.stop_timer();
+            return false;
+        };
+        let elapsed = now.wrapping_sub(start.time);
+        if elapsed > i32::MAX as u32 {
+            // 上次手势的时间戳早于当前按下，保留当前计时器。
+            return false;
+        }
+        if elapsed < HOLD_MS {
+            self.schedule_hold(HOLD_MS - elapsed);
+            return false;
+        }
+        // 消费当前按下记录，之后的松开不能再次触发或收起面板。
+        self.cancel_press();
+        true
     }
 
     fn observe(&self, msg: u32, event: &MSLLHOOKSTRUCT) -> bool {
@@ -143,15 +251,33 @@ struct Press {
     time: u32,
 }
 
+unsafe extern "system" fn hold_timer(_: HWND, _: u32, id: usize, now: u32) {
+    DESKTOP.with(|cell| {
+        if let Some(d) = cell.get()
+            && d.panel.on_timer(id, now)
+        {
+            d.trigger_panel();
+        }
+    });
+}
+
+fn dispatch_mouse(d: &super::Desktop, message: u32, input: &MSLLHOOKSTRUCT) {
+    if let Some(id) = d.panel.outside_press(message, input.pt) {
+        // 外部按下只触发收起，不能在中键松开时马上又弹出。
+        d.panel.cancel_press();
+        d.emit(Event::OutsidePanel(id));
+    } else if d.panel.on_mouse(message, input) {
+        d.trigger_panel();
+    }
+}
+
 unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 && l != 0 {
         // SAFETY: HC_ACTION 时 l 指向当前回调期间有效的 MSLLHOOKSTRUCT，不保存此引用。
         let input = unsafe { &*(l as *const MSLLHOOKSTRUCT) };
         DESKTOP.with(|cell| {
-            if let Some(d) = cell.get()
-                && d.panel.observe(w as u32, input)
-            {
-                d.emit(Event::SuperPanel);
+            if let Some(d) = cell.get() {
+                dispatch_mouse(d, w as u32, input);
             }
         });
     }
@@ -160,65 +286,4 @@ unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use windows_sys::Win32::Foundation::POINT;
-
-    fn input(time: u32, x: i32) -> MSLLHOOKSTRUCT {
-        MSLLHOOKSTRUCT {
-            pt: POINT { x, y: -100 },
-            time,
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn registered_hotkey_works_independently_of_mouse_and_launcher() {
-        let panel = Bindings::new();
-        let keys = ((u32::from(VK_SPACE) << 16) | MODIFIERS) as LPARAM;
-        assert!(!panel.matches(PANEL_KEY as usize, keys));
-        panel.registered.set(true);
-        assert!(panel.matches(PANEL_KEY as usize, keys));
-        assert!(!panel.matches(super::super::HOTKEY_ID as usize, keys));
-        assert!(!panel.matches(PANEL_KEY as usize, keys & !(MOD_SHIFT as LPARAM)));
-        assert!(!panel.observe(WM_MBUTTONDOWN, &input(1, 0)));
-        assert!(!panel.observe(WM_MBUTTONUP, &input(25, 0)));
-    }
-
-    #[test]
-    fn hold_needs_release_and_survives_clock_wrap() {
-        let panel = Bindings::new();
-        panel.trigger.set(PanelTrigger::RightHold);
-        assert!(!panel.observe(WM_RBUTTONDOWN, &input(0, 0)));
-        assert!(!panel.observe(WM_RBUTTONUP, &input(HOLD_MS - 1, 0)));
-        let start = u32::MAX - 25;
-        assert!(!panel.observe(WM_RBUTTONDOWN, &input(start, -1)));
-        assert!(!panel.observe(WM_MOUSEMOVE, &input(100, -2)));
-        assert!(panel.observe(WM_RBUTTONUP, &input(start.wrapping_add(HOLD_MS), 1)));
-        assert!(!panel.observe(WM_RBUTTONUP, &input(600, 0)));
-    }
-
-    #[test]
-    fn middle_click_ignores_drags_chords_wheels_and_injected_input() {
-        let panel = Bindings::new();
-        panel.trigger.set(PanelTrigger::Middle);
-        for msg in [WM_MOUSEWHEEL, WM_LBUTTONDOWN, WM_RBUTTONDOWN] {
-            assert!(!panel.observe(WM_MBUTTONDOWN, &input(0, 0)));
-            assert!(!panel.observe(msg, &input(25, 0)));
-            assert!(!panel.observe(WM_MBUTTONUP, &input(50, 0)));
-        }
-        let mut diagonal = input(25, 5);
-        diagonal.pt.y += 5;
-        assert!(!panel.observe(WM_MBUTTONDOWN, &input(0, 0)));
-        assert!(!panel.observe(WM_MOUSEMOVE, &diagonal));
-        assert!(!panel.observe(WM_MBUTTONUP, &input(50, 0)));
-        assert!(!panel.observe(WM_MBUTTONDOWN, &input(0, 0)));
-        assert!(!panel.observe(WM_MBUTTONUP, &input(HOLD_MS + 1, 0)));
-        let mut injected = input(0, 0);
-        injected.flags = LLMHF_INJECTED;
-        assert!(!panel.observe(WM_MBUTTONDOWN, &injected));
-        assert!(!panel.observe(WM_MBUTTONUP, &input(5, 0)));
-        assert!(!panel.observe(WM_MBUTTONDOWN, &input(0, -10)));
-        assert!(panel.observe(WM_MBUTTONUP, &input(50, -10)));
-    }
-}
+mod tests;

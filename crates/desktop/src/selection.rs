@@ -4,6 +4,8 @@
 mod macos;
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+pub use windows::SelectionSource;
 
 #[derive(Clone, Default, PartialEq, Eq)]
 pub enum Selection {
@@ -11,6 +13,8 @@ pub enum Selection {
     Empty,
     Text(String),
     Files(Vec<std::path::PathBuf>),
+    /// Shell 确认选区含文件夹。此时不能只看路径后缀来推荐文件转换。
+    WithFolder(Vec<std::path::PathBuf>),
 }
 
 // 避免在界面消息的调试输出中泄露选区内容。
@@ -19,13 +23,21 @@ impl std::fmt::Debug for Selection {
         match self {
             Self::Empty => f.write_str("Empty"),
             Self::Text(_) => f.write_str("Text(…)"),
-            Self::Files(paths) => f.debug_tuple("Files").field(&paths.len()).finish(),
+            Self::Files(paths) | Self::WithFolder(paths) => {
+                f.debug_tuple("Files").field(&paths.len()).finish()
+            }
         }
     }
 }
 
 /// 在面板获得焦点前从工作线程调用。无权限时返回可供用户处理的提示。
 pub fn read_selection() -> Result<Selection, String> {
+    read_with_timeout(read).map_err(crate::localize_error)
+}
+
+fn read_with_timeout(
+    work: impl FnOnce() -> Result<Selection, String> + Send + 'static,
+) -> Result<Selection, String> {
     use std::{
         sync::{
             atomic::{AtomicBool, Ordering},
@@ -50,7 +62,7 @@ pub fn read_selection() -> Result<Selection, String> {
         .name("selection".into())
         .spawn(move || {
             let _guard = guard;
-            let _ = sender.send(read());
+            let _ = sender.send(work());
         })
         .map_err(|_| "选区读取暂不可用，请直接粘贴文字")?;
     receiver

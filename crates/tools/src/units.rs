@@ -1,5 +1,6 @@
 //! Inline unit conversions, matching the legacy launcher's Chinese and English syntax.
 use crate::calculator::format_number;
+use rtools_i18n::tr;
 use std::f64::consts::PI;
 
 #[derive(PartialEq)]
@@ -149,7 +150,7 @@ fn convert(raw: &str, from: &str, to: &str) -> Option<Result<String, String>> {
     let (category, factor) = unit(from)?;
     let (target, scale) = unit(to)?;
     if category != target {
-        return Some(Err("这两个单位的类型不同，无法换算".into()));
+        return Some(Err(tr("这两个单位的类型不同，无法换算").into()));
     }
     let amount = raw.parse::<f64>().ok()?;
     let (result, suffix, digits) = match category {
@@ -158,7 +159,7 @@ fn convert(raw: &str, from: &str, to: &str) -> Option<Result<String, String>> {
             let (name, end) = temperature(to);
             let celsius = (amount - start) * factor;
             if celsius < -273.15 - 1e-10 {
-                return Some(Err("温度不能低于绝对零度".into()));
+                return Some(Err(tr("温度不能低于绝对零度").into()));
             }
             (celsius / scale + end, name.to_string(), 2)
         }
@@ -170,7 +171,7 @@ fn convert(raw: &str, from: &str, to: &str) -> Option<Result<String, String>> {
         _ => (amount * (factor / scale), to.to_string(), 4),
     };
     if !result.is_finite() {
-        return Some(Err("换算结果超出数值范围".into()));
+        return Some(Err(tr("换算结果超出数值范围").into()));
     }
     let rounded = format!("{result:.digits$}").parse::<f64>().ok()?;
     let value = if rounded == 0.0 && digits != 2 {

@@ -9,6 +9,7 @@ mod transport;
 #[cfg(test)]
 mod tests;
 
+use rtools_i18n::tr;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use url::{Host, Url};
@@ -63,7 +64,7 @@ fn service_url(provider: Provider, endpoint: &str) -> Result<Url, String> {
         Provider::MyMemory => MEMORY,
         _ => endpoint.trim(),
     };
-    let invalid = "请填写完整的翻译接口地址，不含账号、密码、查询参数或片段";
+    let invalid = tr("请填写完整的翻译接口地址，不含账号、密码、查询参数或片段");
     let (_, rest) = address.split_once("://").ok_or(invalid)?;
     let authority = rest.split('/').next().ok_or(invalid)?;
     if address.len() > 2048
@@ -79,7 +80,7 @@ fn service_url(provider: Provider, endpoint: &str) -> Result<Url, String> {
         return Err(invalid.into());
     }
     if !url.has_host() || (url.scheme() != "https" && !(is_local(&url) && url.scheme() == "http")) {
-        return Err("翻译接口必须使用 HTTPS，仅本机回环地址允许 HTTP".into());
+        return Err(tr("翻译接口必须使用 HTTPS，仅本机回环地址允许 HTTP").into());
     }
     Ok(url)
 }
@@ -98,7 +99,7 @@ pub fn require_local(endpoint: &str) -> Result<(), String> {
     if is_local(&service_url(Provider::Custom, endpoint)?) {
         Ok(())
     } else {
-        Err("Ollama 本地仅支持本机地址，远程服务请选择 OpenAI 兼容".into())
+        Err(tr("Ollama 本地仅支持本机地址，远程服务请选择 OpenAI 兼容").into())
     }
 }
 

@@ -1,15 +1,16 @@
 //! 只认各协议的最终文本字段。服务端错误正文可能包含用户原文或凭据，不能回显。
 
 use super::Format;
+use rtools_i18n::tr;
 use serde_json::Value;
 
 const INVALID: &str = "没有收到有效译文，请核对接口格式、模型和服务状态";
 const INCOMPLETE: &str = "模型未完成翻译，请缩短原文或检查服务限制";
 
 pub(super) fn read(format: Format, data: &[u8]) -> Result<String, String> {
-    let value: Value = serde_json::from_slice(data).map_err(|_| INVALID)?;
+    let value: Value = serde_json::from_slice(data).map_err(|_| tr(INVALID))?;
     if !value["error"].is_null() {
-        return Err(INVALID.into());
+        return Err(tr(INVALID).into());
     }
     let mut text = String::new();
     match format {
@@ -18,7 +19,7 @@ pub(super) fn read(format: Format, data: &[u8]) -> Result<String, String> {
             complete(&choice["finish_reason"], &["stop"])?;
             let message = &choice["message"];
             if message["refusal"].is_string() {
-                return Err(INCOMPLETE.into());
+                return Err(tr(INCOMPLETE).into());
             }
             let content = &message["content"];
             match content.as_str() {
@@ -71,17 +72,17 @@ fn visible_text(text: &str) -> Result<String, String> {
         .iter()
         .find_map(|(start, end)| result.strip_prefix(start).map(|body| (body, end)))
     {
-        let (_, tail) = body.split_once(end).ok_or(INCOMPLETE)?;
+        let (_, tail) = body.split_once(end).ok_or_else(|| tr(INCOMPLETE))?;
         result = tail.trim_start();
     }
     if tags
         .iter()
         .any(|(start, end)| result.contains(start) || result.contains(end))
     {
-        return Err(INCOMPLETE.into());
+        return Err(tr(INCOMPLETE).into());
     }
     if result.is_empty() {
-        return Err(INVALID.into());
+        return Err(tr(INVALID).into());
     }
     Ok(result.to_owned())
 }
@@ -90,7 +91,7 @@ fn complete(reason: &Value, allowed: &[&str]) -> Result<(), String> {
     if reason.is_null() || reason.as_str().is_some_and(|s| allowed.contains(&s)) {
         Ok(())
     } else {
-        Err(INCOMPLETE.into())
+        Err(tr(INCOMPLETE).into())
     }
 }
 

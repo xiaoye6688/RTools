@@ -10,6 +10,7 @@ pub use models::{list_models, model_account};
 
 use super::{protocol::Request, transport};
 use endpoint::Endpoint;
+use rtools_i18n::tr;
 use serde_json::json;
 
 /// 服务的请求和响应格式。OpenAI 兼容服务也可按实际支持的接口选择 Chat 或 Responses。
@@ -47,7 +48,7 @@ impl Config<'_> {
 
     fn validate(&self, endpoint: &Endpoint) -> Result<&str, String> {
         if self.instruction.chars().count() > 2000 {
-            return Err("附加翻译要求最多 2000 个字符".into());
+            return Err(tr("附加翻译要求最多 2000 个字符").into());
         }
         endpoint.validate_model(self.model)
     }
@@ -57,7 +58,7 @@ impl Config<'_> {
         let model = self.validate(&endpoint)?;
         let url = endpoint.generation(model);
         if text.trim().is_empty() || text.chars().count() > 5000 {
-            return Err("请选择 1 至 5000 个字符进行 AI 翻译".into());
+            return Err(tr("请选择 1 至 5000 个字符进行 AI 翻译").into());
         }
         let header = self.format.header(key)?;
         let system = prompt(target, self.instruction)?;
@@ -90,7 +91,7 @@ impl Format {
     fn header(self, key: Option<&str>) -> Result<Option<(&'static str, String)>, String> {
         let key = key.map(str::trim).filter(|k| !k.is_empty());
         if key.is_some_and(|k| k.len() > 2560 || !k.bytes().all(|c| c.is_ascii_graphic())) {
-            return Err("密钥过长或含有无效字符，请检查翻译设置".into());
+            return Err(tr("密钥过长或含有无效字符，请检查翻译设置").into());
         }
         Ok(key.map(|key| match self {
             Self::Chat | Self::Responses => ("authorization", format!("Bearer {key}")),
@@ -109,7 +110,7 @@ fn prompt(target: &str, instruction: &str) -> Result<String, String> {
         "fr" => "French",
         "de" => "German",
         "es" => "Spanish",
-        _ => return Err("请选择支持的目标语言".into()),
+        _ => return Err(tr("请选择支持的目标语言").into()),
     };
     let mut prompt = format!(
         "Translate the entire user message into {language}. Detect the source language. \

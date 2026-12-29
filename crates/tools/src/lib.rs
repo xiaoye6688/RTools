@@ -1,6 +1,8 @@
 //! Local, side-effect-free tools shared by the launcher and workbench.
 #![forbid(unsafe_code)]
 
+use rtools_i18n::tr;
+
 mod calculator;
 mod codec;
 mod color;
@@ -80,10 +82,10 @@ pub fn hint(id: &str) -> &'static str {
 /// Wi-Fi password, or HMAC key. Hosts should keep secrets out of history.
 pub fn run(id: &str, input: &str, extra: &str, mode: usize) -> Result<String, String> {
     if mode >= modes(id).len() {
-        return Err("不支持的工具或模式".into());
+        return Err(tr("不支持的工具或模式").into());
     }
     if input.len() > 1_048_576 || extra.len() > 1_048_576 {
-        return Err("单段输入不能超过 1 MiB".into());
+        return Err(tr("单段输入不能超过 1 MiB").into());
     }
     match id {
         "calculator" if mode >= 2 => numerals::run(input, mode == 2),
@@ -94,7 +96,7 @@ pub fn run(id: &str, input: &str, extra: &str, mode: usize) -> Result<String, St
         "timestamp" => timestamp::run(input, extra, mode),
         "qr-code" => qr::summary(input, extra, mode),
         "file-compare" => compare(input, extra, mode == 1),
-        _ => Err("不支持的工具".into()),
+        _ => Err(tr("不支持的工具").into()),
     }
 }
 
@@ -107,7 +109,7 @@ fn compare(before: &str, after: &str, ignore_spaces: bool) -> Result<String, Str
         .iter()
         .any(|s| s.lines().take(20_001).count() > 20_000)
     {
-        return Err("每段文本最多比较 20,000 行".into());
+        return Err(tr("每段文本最多比较 20,000 行").into());
     }
     let prepare = |s: &str| {
         let text = s.replace("\r\n", "\n");
@@ -126,7 +128,10 @@ fn compare(before: &str, after: &str, ignore_spaces: bool) -> Result<String, Str
     let diff = TextDiff::configure()
         .timeout(Duration::from_millis(80))
         .diff_lines(&old, &new);
-    Ok(diff.unified_diff().header("原始文本", "修改后").to_string())
+    Ok(diff
+        .unified_diff()
+        .header(tr("原始文本"), tr("修改后"))
+        .to_string())
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 //! 按当前 Windows 用户保存通用凭据，持久化范围仅为本机。
 
 use super::{MAX_BYTES, SERVICE};
+use rtools_i18n::{tr, trf};
 use std::ptr::null_mut;
 use windows_sys::Win32::{
     Foundation::{ERROR_ACCESS_DENIED, ERROR_NOT_FOUND, GetLastError},
@@ -21,9 +22,9 @@ fn target(account: &str) -> Vec<u16> {
 
 fn failure(code: u32) -> String {
     if code == ERROR_ACCESS_DENIED {
-        return "Windows 凭据管理器拒绝了请求，请检查访问权限".into();
+        return tr("Windows 凭据管理器拒绝了请求，请检查访问权限").into();
     }
-    format!("无法访问 Windows 凭据管理器（{code}）")
+    trf!("无法访问 Windows 凭据管理器（{}）", code)
 }
 
 fn missing(code: u32) -> Result<(), String> {
@@ -43,10 +44,10 @@ pub(super) fn read(account: &str) -> Result<Option<Vec<u8>>, String> {
         return missing(unsafe { GetLastError() }).map(|()| None);
     }
     // SAFETY: CredReadW 成功后各字段由 result 指向的同一内存块持有，直至 CredFree。
-    let item = unsafe { result.as_ref() }.ok_or("系统凭据读取失败")?;
+    let item = unsafe { result.as_ref() }.ok_or(tr("系统凭据读取失败"))?;
     let len = item.CredentialBlobSize as usize;
     let saved = if item.CredentialBlob.is_null() || !(1..=MAX_BYTES).contains(&len) {
-        Err("翻译密钥大小异常，请重新保存".into())
+        Err(tr("翻译密钥大小异常，请重新保存").into())
     } else {
         // SAFETY: 已检查非空和系统报告的长度，仅在缓冲区释放前复制该范围。
         Ok(Some(

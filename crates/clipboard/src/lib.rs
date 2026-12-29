@@ -6,6 +6,7 @@ mod storage;
 
 use content::Content;
 pub use content::{Entry, Kind, copy_png, copy_text, read_text};
+use rtools_i18n::{tr, trf};
 use std::path::PathBuf;
 use std::thread::{self, JoinHandle};
 
@@ -75,7 +76,7 @@ impl History {
                 false
             }
             Err(_) => {
-                self.error = Some("剪贴板读取失败，已略过这一项".into());
+                self.error = Some(tr("剪贴板读取失败，已略过这一项").into());
                 true
             }
         }
@@ -99,7 +100,7 @@ impl History {
             Ok(task) => self.capture = Some(task),
             Err(_) => {
                 self.sequence = Some(previous);
-                self.error = Some("无法启动剪贴板读取任务".into());
+                self.error = Some(tr("无法启动剪贴板读取任务").into());
             }
         }
     }
@@ -109,7 +110,7 @@ impl History {
         self.entries
             .iter()
             .find(|entry| entry.id == id)
-            .ok_or_else(|| "剪贴板记录不存在".to_string())?
+            .ok_or_else(|| tr("剪贴板记录不存在").to_string())?
             .restore()
     }
 
@@ -119,7 +120,7 @@ impl History {
             return false;
         };
         if !self.entries[pos].pinned && self.pinned_len() >= MAX_PINS {
-            self.error = Some(format!("最多固定 {MAX_PINS} 条剪贴板记录"));
+            self.error = Some(trf!("最多固定 {} 条剪贴板记录", MAX_PINS));
             return false;
         }
         let mut entry = self.entries.remove(pos);

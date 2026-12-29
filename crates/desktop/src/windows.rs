@@ -6,10 +6,11 @@ mod panel;
 mod placement;
 mod tray;
 
-pub use placement::{hide, resize, show, show_panel};
+pub use placement::{hide, launcher_is_tool_window, resize, show, show_panel};
 
 use super::{Event, PanelTrigger};
 use hotkey::{DoubleAlt, Shortcut};
+use rtools_i18n::{tr, trf};
 use std::{
     cell::{Cell, OnceCell},
     io,
@@ -61,6 +62,7 @@ thread_local! {
 enum Command {
     ChangeShortcut(bool, mpsc::Sender<Result<(), String>>),
     PanelTrigger(PanelTrigger, mpsc::Sender<Result<(), String>>),
+    WatchPanel(Option<panel::Watch>),
     Stop(mpsc::Sender<()>),
 }
 
@@ -106,7 +108,7 @@ pub fn start(title: &str, double_alt: bool) -> Result<mpsc::Receiver<Event>, Str
                     desktop.emit(Event::PanelError(reason));
                 }
                 if let Err(reason) = desktop.configure(window, double_alt) {
-                    eprintln!("启动快捷键不可用：{reason}");
+                    eprintln!("{}", trf!("启动快捷键不可用：{}", reason));
                     if !double_alt || desktop.configure(window, false).is_err() {
                         // Keep the tray and second-launch path working even if
                         // another program already owns the shortcut.
@@ -143,7 +145,7 @@ pub fn set_double_alt(enabled: bool) -> Result<(), String> {
     dispatch(Command::ChangeShortcut(enabled, ack))?;
     result
         .recv_timeout(Duration::from_secs(2))
-        .map_err(|_| "切换快捷键未收到响应".to_string())?
+        .map_err(|_| tr("切换快捷键未收到响应").to_owned())?
 }
 
 /// 在托盘线程切换超级面板的鼠标手势。监听安装失败时保留原设置和键盘快捷键。
@@ -152,7 +154,19 @@ pub fn set_panel_trigger(trigger: PanelTrigger) -> Result<(), String> {
     dispatch(Command::PanelTrigger(trigger, ack))?;
     result
         .recv_timeout(Duration::from_secs(2))
-        .map_err(|_| "切换超级面板手势未收到响应".to_string())?
+        .map_err(|_| tr("切换超级面板手势未收到响应").to_owned())?
+}
+
+/// 在超级面板显示期间捕获外部按下。传入 None 停止观察，选择关闭手势时也适用。
+/// 仅由 UI 线程调用。桌面服务不可用时仍保留窗口自身的失焦处理。
+pub fn watch_panel(title: &str, session: Option<u64>) {
+    let watch = session.and_then(|id| {
+        placement::launcher_window(title).map(|window| panel::Watch {
+            window: window as usize,
+            id,
+        })
+    });
+    let _ = dispatch(Command::WatchPanel(watch));
 }
 
 /// Remove the notification icon and release the hotkey before exiting.
@@ -164,7 +178,7 @@ pub fn stop() {
 }
 
 fn dispatch(command: Command) -> Result<(), String> {
-    let handle = HANDLE.get().ok_or("桌面服务未启动")?;
+    let handle = HANDLE.get().ok_or_else(|| tr("桌面服务未启动"))?;
     handle.commands.send(command).map_err(|e| e.to_string())?;
     // The message carries no pointers or command arguments: only the local
     // channel can authorize a shortcut change or a shutdown.
@@ -203,7 +217,7 @@ fn instance_lock() -> Result<OwnedHandle, String> {
             thread::sleep(Duration::from_millis(25));
         }
     }
-    Err("已有 RTools 进程，但其托盘窗口未就绪".into())
+    Err(tr("已有 RTools 进程，但其托盘窗口未就绪").into())
 }
 
 fn create_broker() -> HWND {
@@ -241,12 +255,17 @@ impl Desktop {
         let _ = self.events.send(event);
     }
 
+    fn trigger_panel(&self) {
+        // 只在快捷键或鼠标触发时确认来源。托盘菜单已在展开前完成这一步。
+        self.emit(crate::SelectionSource::capture().map_or(Event::SuperPanel, Event::PanelFrom));
+    }
+
     fn on_message(&self, hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> bool {
         match msg {
             ACTIVATE => self.emit(Event::Main),
             WM_CLOSE => self.emit(Event::Quit),
             WM_HOTKEY if w == HOTKEY_ID as usize => self.emit(Event::Toggle),
-            WM_HOTKEY if self.panel.matches(w, l) => self.emit(Event::SuperPanel),
+            WM_HOTKEY if self.panel.matches(w, l) => self.trigger_panel(),
             NOTIFY_ICON => self.tray.on_click(self, hwnd, l),
             COMMAND => {
                 while let Ok(request) = self.commands.try_recv() {
@@ -257,6 +276,7 @@ impl Desktop {
                         Command::PanelTrigger(trigger, reply) => {
                             let _ = reply.send(self.panel.configure(trigger));
                         }
+                        Command::WatchPanel(watch) => self.panel.watch(watch),
                         Command::Stop(reply) => {
                             // SAFETY: this synchronously runs WM_DESTROY on the owner thread.
                             unsafe { DestroyWindow(hwnd) };

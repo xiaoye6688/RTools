@@ -6,6 +6,7 @@ use base64::{
 };
 use hmac::{Hmac, Mac};
 use md5::Md5;
+use rtools_i18n::tr;
 use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha512};
 use std::fmt::Write;
@@ -23,7 +24,7 @@ pub(crate) fn run(input: &str, key: &str, mode: usize) -> Result<String, String>
             let bytes = STANDARD
                 .decode(&compact)
                 .or_else(|_| STANDARD_NO_PAD.decode(&compact))
-                .map_err(|_| "不是有效的 Base64 文本")?;
+                .map_err(|_| tr("不是有效的 Base64 文本"))?;
             utf8(bytes)
         }
         6 => {
@@ -49,11 +50,11 @@ pub(crate) fn run(input: &str, key: &str, mode: usize) -> Result<String, String>
             Ok(text)
         }
         11 => decode_unicode(input),
-        12 | 13 if key.is_empty() => Err("请输入 HMAC 密钥".into()),
+        12 | 13 if key.is_empty() => Err(tr("请输入 HMAC 密钥").into()),
         12 => authenticate(Hmac::<Sha256>::new_from_slice(key.as_bytes()), bytes),
         13 => authenticate(Hmac::<Sha512>::new_from_slice(key.as_bytes()), bytes),
         14 | 15 => generate_ids(input.trim(), mode == 15),
-        _ => Err("不支持的编码模式".into()),
+        _ => Err(tr("不支持的编码模式").into()),
     }
 }
 
@@ -66,7 +67,7 @@ fn generate_ids(input: &str, ordered: bool) -> Result<String, String> {
             .parse::<usize>()
             .ok()
             .filter(|n| (1..=1000).contains(n))
-            .ok_or("请输入 1 到 1000 之间的生成数量")?
+            .ok_or_else(|| tr("请输入 1 到 1000 之间的生成数量"))?
     };
     let generate = if ordered { Uuid::now_v7 } else { Uuid::new_v4 };
     let mut out = String::with_capacity(count * 37);
@@ -83,7 +84,7 @@ fn authenticate(
     mac: Result<impl Mac, hmac::digest::InvalidLength>,
     bytes: &[u8],
 ) -> Result<String, String> {
-    let mut mac = mac.map_err(|_| "HMAC 密钥长度无效")?;
+    let mut mac = mac.map_err(|_| tr("HMAC 密钥长度无效"))?;
     mac.update(bytes);
     Ok(encode_hex(&mac.finalize().into_bytes()))
 }
@@ -97,14 +98,14 @@ fn encode_hex(bytes: &[u8]) -> String {
 }
 
 fn utf8(bytes: Vec<u8>) -> Result<String, String> {
-    String::from_utf8(bytes).map_err(|_| "解码结果不是有效的 UTF-8 文本".into())
+    String::from_utf8(bytes).map_err(|_| tr("解码结果不是有效的 UTF-8 文本").into())
 }
 
 fn hex(b: u8) -> Result<u8, String> {
     char::from(b)
         .to_digit(16)
         .map(|v| v as u8)
-        .ok_or_else(|| "包含无效的十六进制字符".into())
+        .ok_or_else(|| tr("包含无效的十六进制字符").into())
 }
 
 fn decode_bytes(input: &str, url: bool) -> Result<String, String> {
@@ -116,14 +117,16 @@ fn decode_bytes(input: &str, url: bool) -> Result<String, String> {
             continue;
         }
         let hi = if url {
-            bytes.next().ok_or("不完整的 URL 转义")?
+            bytes.next().ok_or_else(|| tr("不完整的 URL 转义"))?
         } else {
             byte
         };
-        let lo = bytes.next().ok_or(if url {
-            "不完整的 URL 转义"
-        } else {
-            "十六进制编码须成对出现"
+        let lo = bytes.next().ok_or_else(|| {
+            if url {
+                tr("不完整的 URL 转义")
+            } else {
+                tr("十六进制编码须成对出现")
+            }
         })?;
         decoded.push((hex(hi)? << 4) | hex(lo)?);
     }
@@ -143,16 +146,20 @@ fn decode_unicode(input: &str) -> Result<String, String> {
             encoded.next();
             let mut value = 0u16;
             for _ in 0..4 {
-                let b = encoded.next().ok_or("Unicode 转义须有四位十六进制数")?;
+                let b = encoded
+                    .next()
+                    .ok_or_else(|| tr("Unicode 转义须有四位十六进制数"))?;
                 value = (value << 4)
-                    | u16::from(hex(u8::try_from(b).map_err(|_| "Unicode 转义格式错误")?)?);
+                    | u16::from(hex(
+                        u8::try_from(b).map_err(|_| tr("Unicode 转义格式错误"))?
+                    )?);
             }
             units.push(value);
         } else {
             units.push(unit);
         }
     }
-    String::from_utf16(&units).map_err(|_| "Unicode 代理项缺失或顺序错误".into())
+    String::from_utf16(&units).map_err(|_| tr("Unicode 代理项缺失或顺序错误").into())
 }
 
 #[cfg(test)]

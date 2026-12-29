@@ -1,6 +1,7 @@
 //! Infer data models from all array elements, including missing and nullable fields.
 //! This module only emits text. No user-provided code is executed.
 
+use rtools_i18n::tr;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 
@@ -123,7 +124,7 @@ impl Language {
 impl Generator {
     fn infer(&mut self, samples: &[&Value], name: &str, depth: usize) -> Result<String, String> {
         if depth > 24 {
-            return Err("结构嵌套超过 24 层，请缩小样本".into());
+            return Err(tr("结构嵌套超过 24 层，请缩小样本").into());
         }
         let lang = self.language;
         let values: Vec<_> = samples.iter().copied().filter(|v| !v.is_null()).collect();
@@ -176,7 +177,7 @@ impl Generator {
         for object in values.iter().filter_map(|v| v.as_object()) {
             for (key, value) in object {
                 if key.len() > 256 {
-                    return Err("字段名超过 256 字节，请缩小样本".into());
+                    return Err(tr("字段名超过 256 字节，请缩小样本").into());
                 }
                 if lang == Go
                     && (key.is_empty()
@@ -193,7 +194,7 @@ impl Generator {
         self.fields_left = self
             .fields_left
             .checked_sub(fields.len())
-            .ok_or("生成模型最多支持 2048 个字段")?;
+            .ok_or_else(|| tr("生成模型最多支持 2048 个字段"))?;
         let name = fresh(&mut self.names, name.to_string());
         let mut body = match lang {
             TypeScript => format!("export interface {name} {{\n"),

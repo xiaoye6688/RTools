@@ -1,0 +1,300 @@
+//! 本机文件选择与受限读取。文件名筛选用于展示，读取时重新检查路径和句柄。
+use crate::{FILE_DIALOG, platform};
+use rtools_i18n::{tr, trf};
+use std::{
+    fs::{self, Metadata, OpenOptions},
+    io::Read,
+    path::{Component, Path, PathBuf},
+};
+
+/// 用户一次最多可以交给插件的文件数。
+pub const MAX_INPUT_FILES: usize = 64;
+/// 单次输入中所有原始文件与截图的总字节预算。
+pub const MAX_INPUT_BYTES: usize = 8 * 1024 * 1024;
+const TOO_LARGE: &str = "文件和截图合计不能超过 8 MiB";
+const INVALID: &str = "请选择本机的普通文件，不能使用目录、链接或网络位置";
+const UNAVAILABLE: &str = "无法读取所选文件，请检查文件是否仍然存在并允许访问";
+
+/// 在工作线程调用。按扩展名筛选本机文件，空列表允许全部类型，取消返回空列表。
+/// 对话框忙、系统调用失败或选择不符合限制时返回错误。此处不读取文件内容。
+pub fn choose_plugin_files(extensions: &[String]) -> Result<Vec<PathBuf>, String> {
+    if extensions.len() > 128
+        || extensions.iter().any(|s| {
+            s.is_empty()
+                || s.len() > 64
+                || !s
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        })
+    {
+        return Err(tr("插件的文件类型筛选无效").into());
+    }
+    let _dialog = FILE_DIALOG
+        .try_lock()
+        .map_err(|_| tr("文件选择窗口已打开，请先完成选择"))?;
+    let paths = platform::choose_plugin_files(extensions)?;
+    if paths.len() > MAX_INPUT_FILES {
+        return Err(trf!("一次最多选择 {} 个文件", crate::MAX_INPUT_FILES));
+    }
+    for path in &paths {
+        if !matches_extension(path, extensions) {
+            return Err(tr("请选择插件支持的文件类型").into());
+        }
+        validate(path)?;
+    }
+    Ok(paths)
+}
+
+pub(crate) fn matches_extension(path: &Path, extensions: &[String]) -> bool {
+    extensions.is_empty()
+        || path
+            .extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|ext| extensions.iter().any(|s| ext.eq_ignore_ascii_case(s)))
+}
+
+/// 在工作线程只读用户授权的本地文件，超过剩余预算、路径含链接或文件发生变化时失败。
+/// 不在错误中包含本机路径，不跟随重解析点，不会截断结果。
+pub fn read_selected_file(path: &Path, remaining: usize) -> Result<Vec<u8>, String> {
+    let limit = remaining.min(MAX_INPUT_BYTES);
+    let (file, actual) = open_local(path, limit as u64)?;
+    let mut bytes = Vec::with_capacity(actual.len() as usize);
+    file.take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| tr(UNAVAILABLE))?;
+    if bytes.len() > limit {
+        return Err(tr(TOO_LARGE).into());
+    }
+    if bytes.len() as u64 != actual.len() {
+        return Err(tr("读取期间文件发生变化，请重新选择").into());
+    }
+    Ok(bytes)
+}
+
+/// 确认用户选择的本机文件可读，返回长度。用于已获路径授权的大文件，不加载文件内容。
+pub fn selected_file_size(path: &Path) -> Result<u64, String> {
+    open_local(path, u64::MAX).map(|(_, meta)| meta.len())
+}
+
+fn open_local(path: &Path, limit: u64) -> Result<(fs::File, Metadata), String> {
+    let meta = validate(path)?;
+    if meta.len() > limit {
+        return Err(tr(TOO_LARGE).into());
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK);
+    }
+    let file = options.open(path).map_err(|_| tr(UNAVAILABLE))?;
+    let actual = file.metadata().map_err(|_| tr(UNAVAILABLE))?;
+    if !regular(&actual) || meta.len() != actual.len() {
+        return Err(tr(UNAVAILABLE).into());
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    verify_location(&file, path)?;
+    Ok((file, actual))
+}
+
+fn regular(meta: &Metadata) -> bool {
+    meta.is_file() && !is_link(meta)
+}
+
+fn is_link(meta: &Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    meta.is_symlink()
+}
+
+fn validate(path: &Path) -> Result<Metadata, String> {
+    if !path.is_absolute()
+        || path.file_name().is_none()
+        || path
+            .components()
+            .any(|part| matches!(part, Component::ParentDir))
+    {
+        return Err(tr(INVALID).into());
+    }
+    #[cfg(windows)]
+    check_drive(path)?;
+    #[cfg(unix)]
+    if path.as_os_str().as_encoded_bytes().starts_with(b"//") {
+        return Err(tr(INVALID).into());
+    }
+    // 从根向下检查，先拒绝目录链接，避免访问链接指向的远程目录。
+    let mut current = PathBuf::new();
+    for part in path.components() {
+        current.push(part);
+        if matches!(part, Component::Normal(_)) {
+            let meta = fs::symlink_metadata(&current).map_err(|_| tr(UNAVAILABLE))?;
+            if current == path && regular(&meta) {
+                return Ok(meta);
+            }
+            if !meta.is_dir() || is_link(&meta) {
+                return Err(tr(INVALID).into());
+            }
+        }
+    }
+    Err(tr(INVALID).into())
+}
+
+#[cfg(windows)]
+fn check_drive(path: &Path) -> Result<(), String> {
+    use std::path::Prefix;
+    use windows_sys::Win32::{
+        Storage::FileSystem::GetDriveTypeW,
+        System::WindowsProgramming::{DRIVE_CDROM, DRIVE_FIXED, DRIVE_RAMDISK, DRIVE_REMOVABLE},
+    };
+    let mut parts = path.components();
+    let Some(Component::Prefix(prefix)) = parts.next() else {
+        return Err(tr(INVALID).into());
+    };
+    let Prefix::Disk(drive) = prefix.kind() else {
+        return Err(tr(INVALID).into());
+    };
+    // 拒绝 NTFS 备用数据流及系统对结尾空格和点的隐式归一化。
+    if parts.any(|p| {
+        let s = p.as_os_str().as_encoded_bytes();
+        s.contains(&b':') || matches!(s.last(), Some(b' ' | b'.'))
+    }) {
+        return Err(tr(INVALID).into());
+    }
+    let root = [drive as u16, b':' as u16, b'\\' as u16, 0];
+    // SAFETY: 根目录缓冲区以 NUL 结尾，系统调用期间保持存活，没有所有权转移。
+    match unsafe { GetDriveTypeW(root.as_ptr()) } {
+        DRIVE_FIXED | DRIVE_REMOVABLE | DRIVE_CDROM | DRIVE_RAMDISK => Ok(()),
+        _ => Err(tr(INVALID).into()),
+    }
+}
+
+#[cfg(windows)]
+fn verify_location(file: &fs::File, path: &Path) -> Result<(), String> {
+    use std::{
+        ffi::OsString,
+        os::windows::{ffi::OsStringExt, io::AsRawHandle},
+    };
+    use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
+    let mut buffer = vec![0u16; 32_768];
+    // SAFETY: File 在整个调用期间拥有句柄，输出长度按 UTF-16 单元提供，指针不被保存。
+    let len = unsafe {
+        GetFinalPathNameByHandleW(
+            file.as_raw_handle(),
+            buffer.as_mut_ptr(),
+            buffer.len() as u32,
+            0,
+        )
+    } as usize;
+    let prefix = [b'\\' as u16, b'\\' as u16, b'?' as u16, b'\\' as u16];
+    if len < 4 || len >= buffer.len() || !buffer.starts_with(&prefix) {
+        return Err(tr(INVALID).into());
+    }
+    // 若打开前目录被替换为联接，句柄解析出的最终位置与用户选中的路径不同。
+    let resolved = PathBuf::from(OsString::from_wide(&buffer[4..len]));
+    let selected = path.components().collect::<PathBuf>();
+    if resolved
+        .as_os_str()
+        .eq_ignore_ascii_case(selected.as_os_str())
+    {
+        Ok(())
+    } else {
+        Err(tr(INVALID).into())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn verify_location(file: &fs::File, _path: &Path) -> Result<(), String> {
+    use std::{mem::MaybeUninit, os::fd::AsRawFd};
+    let mut info = MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: 句柄从 File 借用，fstatfs 成功时完整初始化输出，系统不会保存指针。
+    let local = unsafe {
+        libc::fstatfs(file.as_raw_fd(), info.as_mut_ptr()) == 0
+            && info.assume_init().f_flags & libc::MNT_LOCAL as u32 != 0
+    };
+    if !local {
+        return Err(tr(INVALID).into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_types_are_exact_case_insensitive_extensions() {
+        let filters = ["png".to_owned(), "jpg".to_owned()];
+        assert!(matches_extension(Path::new("图片.PnG"), &filters));
+        assert!(!matches_extension(Path::new("图片.png.txt"), &filters));
+        assert!(!matches_extension(Path::new("png"), &filters));
+        assert!(matches_extension(Path::new("无扩展名"), &[]));
+        for pattern in ["", "*", "jpg;*.*", ".png", "a\0png"] {
+            assert!(choose_plugin_files(&[pattern.into()]).is_err());
+        }
+    }
+
+    #[test]
+    fn reads_only_existing_files_within_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        #[cfg(unix)]
+        let root = root.canonicalize().unwrap();
+        let file = root.join("测试 文件.bin");
+        let missing = read_selected_file(&file, 4).unwrap_err();
+        assert!(!missing.contains("测试 文件.bin"));
+        fs::write(&file, [0, 1, 0, 255]).unwrap();
+        assert_eq!(read_selected_file(&file, 4).unwrap(), [0, 1, 0, 255]);
+        assert_eq!(read_selected_file(&file, 3).unwrap_err(), TOO_LARGE);
+        assert!(read_selected_file(&root.join("."), 100).is_err());
+        assert!(read_selected_file(&root.join("x/../测试 文件.bin"), 4).is_err());
+        assert!(read_selected_file(Path::new("relative"), 4).is_err());
+        assert_eq!(fs::read(&file).unwrap(), [0, 1, 0, 255]);
+        let oversized = fs::File::create(&file).unwrap();
+        oversized.set_len(MAX_INPUT_BYTES as u64 + 1).unwrap();
+        assert_eq!(
+            read_selected_file(&file, usize::MAX).unwrap_err(),
+            TOO_LARGE
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_non_local_paths_and_alternate_streams_before_disk_access() {
+        for path in [
+            r"\\invalid\share\file",
+            r"\\?\UNC\invalid\share\file",
+            r"\\.\pipe\name",
+            r"C:\data\a.txt:other",
+            r"C:\data\a.txt.",
+        ] {
+            assert_eq!(check_drive(Path::new(path)).unwrap_err(), INVALID);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinks_in_any_component() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        fs::write(root.join("input"), b"abc").unwrap();
+        symlink(root.join("input"), root.join("alias")).unwrap();
+        symlink(&root, root.join("sub")).unwrap();
+        for path in ["alias", "sub/input"] {
+            assert!(read_selected_file(&root.join(path), 8).is_err());
+        }
+    }
+}

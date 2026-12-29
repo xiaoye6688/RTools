@@ -1,4 +1,5 @@
 use image::GrayImage;
+use rtools_i18n::{tr, trf};
 use windows::{
     Foundation::Rect,
     Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap},
@@ -21,7 +22,7 @@ impl Drop for Apartment {
 }
 
 fn failure(error: Error) -> String {
-    format!(
+    trf!(
         "Windows 文字识别失败（{}），请检查系统 OCR 语言包",
         error.code()
     )
@@ -80,10 +81,10 @@ pub(super) fn read(gray: GrayImage) -> Result<Vec<String>, String> {
         Err(e) => return Err(failure(e)),
     };
     let engine = OcrEngine::TryCreateFromUserProfileLanguages()
-        .map_err(|_| "没有可用的 Windows OCR 语言包，请在系统语言选项中安装文字识别功能")?;
+        .map_err(|_| tr("没有可用的 Windows OCR 语言包，请在系统语言选项中安装文字识别功能"))?;
     let max = OcrEngine::MaxImageDimension().map_err(failure)?;
     if max == 0 {
-        return Err("Windows 文字识别引擎不可用".into());
+        return Err(tr("Windows 文字识别引擎不可用").into());
     }
     let large = gray.width().max(gray.height());
     let raster = if large > max {

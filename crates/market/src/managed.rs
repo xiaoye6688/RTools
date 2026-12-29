@@ -6,6 +6,7 @@ mod transaction;
 
 use crate::{Listing, Runtime, archive, registry::valid_id, version};
 use integrity::{directory, fingerprint, metadata, snapshot, write_new};
+use rtools_i18n::{tr, trf};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -49,18 +50,23 @@ impl Receipt {
     }
 
     fn decode(raw: &[u8]) -> Result<Self, String> {
-        let value: Value = serde_json::from_slice(raw).map_err(|_| BROKEN)?;
-        let field = |k: &str| value[k].as_str().map(str::to_owned).ok_or(BROKEN);
+        let value: Value = serde_json::from_slice(raw).map_err(|_| tr(BROKEN))?;
+        let field = |k: &str| {
+            value[k]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| tr(BROKEN))
+        };
         let record = Self {
             id: field("id")?,
             runtime: match value["runtime"].as_str() {
                 Some("js") => Runtime::Js,
                 Some("wasm") => Runtime::Wasm,
-                _ => return Err(BROKEN.into()),
+                _ => return Err(tr(BROKEN).into()),
             },
             version: field("version")?,
             permissions: serde_json::from_value(value["permissions"].clone())
-                .map_err(|_| BROKEN)?,
+                .map_err(|_| tr(BROKEN))?,
             digest: field("digest")?,
         };
         if value["source"] != "rtools-v1"
@@ -70,7 +76,7 @@ impl Receipt {
             || record.digest.len() != 64
             || !record.digest.bytes().all(|c| c.is_ascii_hexdigit())
         {
-            return Err(BROKEN.into());
+            return Err(tr(BROKEN).into());
         }
         Ok(record)
     }
@@ -85,7 +91,7 @@ impl Receipt {
 /// 发现插件时仅读取安装记录。未托管的目录返回 None，标记异常返回错误。
 /// 修改插件文件前额外调用 inspect，避免覆盖用户改动。
 pub fn receipt(dir: &Path) -> Result<Option<Receipt>, String> {
-    if !directory(dir.parent().ok_or(BROKEN)?)? || !directory(dir)? {
+    if !directory(dir.parent().ok_or_else(|| tr(BROKEN))?)? || !directory(dir)? {
         return Ok(None);
     }
     let marker = dir.join(MARKER);
@@ -94,18 +100,18 @@ pub fn receipt(dir: &Path) -> Result<Option<Receipt>, String> {
     }
     let path = marker.join(RECORD);
     if !metadata(&path)?.is_some_and(|m| m.is_file() && m.len() <= MAX_RECORD) {
-        return Err(BROKEN.into());
+        return Err(tr(BROKEN).into());
     }
     let mut raw = Vec::new();
     File::open(path)
         .and_then(|f| f.take(MAX_RECORD + 1).read_to_end(&mut raw))
-        .map_err(|_| BROKEN)?;
+        .map_err(|_| tr(BROKEN))?;
     let rec = Receipt::decode(&raw)?;
     if raw.len() as u64 > MAX_RECORD
         || raw != rec.encode()
         || dir.file_name().and_then(|s| s.to_str()) != Some(&rec.id)
     {
-        return Err(BROKEN.into());
+        return Err(tr(BROKEN).into());
     }
     Ok(Some(rec))
 }
@@ -116,7 +122,7 @@ pub fn inspect(dir: &Path) -> Result<Option<Receipt>, String> {
         return Ok(None);
     };
     if fingerprint(&rec, &snapshot(dir)?) != rec.digest {
-        return Err(MODIFIED.into());
+        return Err(tr(MODIFIED).into());
     }
     Ok(Some(rec))
 }
@@ -136,16 +142,16 @@ pub(super) fn commit(
     };
     record.digest = fingerprint(&record, &files);
     if !valid_id(&record.id) || version(&record.version).is_none() {
-        return Err(BROKEN.into());
+        return Err(tr(BROKEN).into());
     }
     if previous.is_some_and(|old| !record.newer_than(old)) {
-        return Err("只能升级相同标识和运行时的插件，且版本必须递增".into());
+        return Err(tr("只能升级相同标识和运行时的插件，且版本必须递增").into());
     }
     let tx = transaction::Session::open(root)?;
     let target = tx.root.join(&record.id);
     let disabled = if let Some(old) = previous {
         if receipt(&target)?.as_ref() != Some(old) {
-            return Err(MODIFIED.into());
+            return Err(tr(MODIFIED).into());
         }
         directory(&target.join(MARKER).join("disabled"))?
     } else {
@@ -167,15 +173,15 @@ fn stage_and_activate(
     let stage = tempfile::Builder::new()
         .prefix(".stage-")
         .tempdir_in(&tx.workspace)
-        .map_err(|e| format!("无法暂存插件：{e}"))?;
+        .map_err(|e| trf!("无法暂存插件：{}", e))?;
     let candidate = stage.path().join(&record.id);
     fs::create_dir(&candidate).map_err(|e| e.to_string())?;
     for (path, bytes) in files {
         if !archive::safe_path(&path) {
-            return Err("插件文件路径无效".into());
+            return Err(tr("插件文件路径无效").into());
         }
         let out = candidate.join(path);
-        fs::create_dir_all(out.parent().ok_or(BROKEN)?).map_err(|e| e.to_string())?;
+        fs::create_dir_all(out.parent().ok_or_else(|| tr(BROKEN))?).map_err(|e| e.to_string())?;
         write_new(&out, &bytes)?;
     }
     let marker = candidate.join(MARKER);
@@ -190,7 +196,7 @@ fn stage_and_activate(
 
 fn verify(dir: &Path, expected: &Receipt) -> Result<(), String> {
     if inspect(dir)?.as_ref() != Some(expected) {
-        return Err(MODIFIED.into());
+        return Err(tr(MODIFIED).into());
     }
     Ok(())
 }
@@ -198,9 +204,9 @@ fn verify(dir: &Path, expected: &Receipt) -> Result<(), String> {
 /// 卸载当前版本，保留外部插件数据。拒绝手工目录、已修改目录和过期的确认。
 pub fn uninstall(dir: &Path, previous: &Receipt) -> Result<(), String> {
     if receipt(dir)?.as_ref() != Some(previous) {
-        return Err(MODIFIED.into());
+        return Err(tr(MODIFIED).into());
     }
-    let tx = transaction::Session::open(dir.parent().ok_or(BROKEN)?)?;
+    let tx = transaction::Session::open(dir.parent().ok_or_else(|| tr(BROKEN))?)?;
     tx.uninstall(previous)
 }
 

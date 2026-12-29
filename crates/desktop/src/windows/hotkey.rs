@@ -1,4 +1,5 @@
 use super::{DESKTOP, Desktop, Event, HOTKEY_ID};
+use rtools_i18n::trf;
 use std::{io, ptr::null};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
@@ -32,7 +33,8 @@ impl Desktop {
                     )
                 };
                 if hook.is_null() {
-                    return Err(format!("无法监听双击 Alt：{}", io::Error::last_os_error()));
+                    let error = io::Error::last_os_error();
+                    return Err(trf!("无法监听双击 Alt：{}", error));
                 }
                 Shortcut::DoubleAlt(hook)
             }
@@ -42,10 +44,8 @@ impl Desktop {
                     RegisterHotKey(hwnd, HOTKEY_ID, MOD_CONTROL | MOD_NOREPEAT, VK_SPACE.into())
                 };
                 if ok == 0 {
-                    return Err(format!(
-                        "无法注册 Ctrl+Space：{}",
-                        io::Error::last_os_error()
-                    ));
+                    let error = io::Error::last_os_error();
+                    return Err(trf!("无法注册 Ctrl+Space：{}", error));
                 }
                 Shortcut::CtrlSpace
             }

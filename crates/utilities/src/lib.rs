@@ -23,19 +23,24 @@ mod unsupported;
 use unsupported as platform;
 
 pub mod credentials;
+mod selected_files;
 pub use platform::{auto_start_enabled, set_auto_start, system_info};
+pub use selected_files::{
+    MAX_INPUT_BYTES, MAX_INPUT_FILES, choose_plugin_files, read_selected_file, selected_file_size,
+};
 
+use rtools_i18n::{tr, trf};
 use std::{path::PathBuf, sync::Mutex};
 
 static SCREEN_SESSION: Mutex<()> = Mutex::new(());
-static MANIFEST_DIALOG: Mutex<()> = Mutex::new(());
+static FILE_DIALOG: Mutex<()> = Mutex::new(());
 
 /// 从工作线程调用原生文件选择器。只返回 plugin.json 路径，不导入或执行插件。
 /// 取消返回 Ok(None)。对话框已打开、系统调用失败或选择无效时返回错误。
 pub fn choose_plugin_manifest() -> Result<Option<PathBuf>, String> {
-    let _dialog = MANIFEST_DIALOG
+    let _dialog = FILE_DIALOG
         .try_lock()
-        .map_err(|_| "插件选择窗口已打开，请先完成选择")?;
+        .map_err(|_| tr("插件选择窗口已打开，请先完成选择"))?;
     selected_manifest(platform::choose_plugin_manifest()?)
 }
 
@@ -44,13 +49,13 @@ fn selected_manifest(path: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
         return Ok(None);
     };
     if !path.is_absolute() || path.file_name().is_none_or(|name| name != "plugin.json") {
-        return Err("请选择 uTools 插件目录中的 plugin.json 文件".into());
+        return Err(tr("请选择 uTools 插件目录中的 plugin.json 文件").into());
     }
     let meta = path
         .symlink_metadata()
-        .map_err(|e| format!("无法访问插件清单，{e}"))?;
+        .map_err(|e| trf!("无法访问插件清单，{}", e))?;
     if !meta.is_file() {
-        return Err("请选择普通的 plugin.json 文件，不能是目录或链接".into());
+        return Err(tr("请选择普通的 plugin.json 文件，不能是目录或链接").into());
     }
     Ok(Some(path))
 }
@@ -59,7 +64,7 @@ fn selected_manifest(path: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
 fn session<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     let _lock = SCREEN_SESSION
         .try_lock()
-        .map_err(|_| "正在取色或截图，请先结束当前选择".to_string())?;
+        .map_err(|_| tr("正在取色或截图，请先结束当前选择").to_string())?;
     f()
 }
 

@@ -2,6 +2,7 @@
 //! access are involved. Invoke from a blocking task, never the UI event loop.
 
 use image::{DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+use rtools_i18n::tr;
 use std::io::Cursor;
 
 #[cfg(target_os = "macos")]
@@ -27,14 +28,14 @@ fn within_limits(width: u32, height: u32) -> bool {
 /// over white, so a transparent PNG with black lettering remains legible.
 fn decode(bytes: &[u8]) -> Result<GrayImage, String> {
     if bytes.is_empty() {
-        return Err("请先提供图片".into());
+        return Err(tr("请先提供图片").into());
     }
     if bytes.len() > MAX_BYTES {
-        return Err("图片超过 32 MiB，请先裁剪或压缩".into());
+        return Err(tr("图片超过 32 MiB，请先裁剪或压缩").into());
     }
     let format = match image::guess_format(bytes) {
         Ok(f @ (ImageFormat::Jpeg | ImageFormat::Png)) => f,
-        _ => return Err("文字识别仅支持 PNG 和 JPEG 图片".into()),
+        _ => return Err(tr("文字识别仅支持 PNG 和 JPEG 图片").into()),
     };
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_EDGE);
@@ -44,14 +45,14 @@ fn decode(bytes: &[u8]) -> Result<GrayImage, String> {
     reader.limits(limits);
     let mut decoder = reader
         .into_decoder()
-        .map_err(|_| "无法读取图片，请检查文件大小和格式")?;
+        .map_err(|_| tr("无法读取图片，请检查文件大小和格式"))?;
     let (width, height) = decoder.dimensions();
     if !within_limits(width, height) || decoder.total_bytes() > 192 * 1024 * 1024 {
-        return Err("图片尺寸过大，请裁剪到 3200 万像素以内".into());
+        return Err(tr("图片尺寸过大，请裁剪到 3200 万像素以内").into());
     }
     let orientation = decoder.orientation().ok();
     let mut image =
-        DynamicImage::from_decoder(decoder).map_err(|_| "图片解码失败，请检查文件是否完整")?;
+        DynamicImage::from_decoder(decoder).map_err(|_| tr("图片解码失败，请检查文件是否完整"))?;
     if let Some(orientation) = orientation {
         image.apply_orientation(orientation);
     }
@@ -78,7 +79,7 @@ fn lines_to_text(lines: Vec<String>) -> Result<String, String> {
         .collect::<Vec<_>>()
         .join("\n");
     if text.is_empty() {
-        Err("未识别到文字，请尝试截取更清晰的区域".into())
+        Err(tr("未识别到文字，请尝试截取更清晰的区域").into())
     } else {
         Ok(text)
     }
@@ -95,7 +96,7 @@ pub fn recognize(png_or_jpeg: &[u8]) -> Result<String, String> {
     #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = raster;
-        Err("当前系统暂不支持本地文字识别".into())
+        Err(tr("当前系统暂不支持本地文字识别").into())
     }
 }
 

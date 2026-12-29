@@ -1,4 +1,6 @@
 //! Parse common CSS color syntax. Internal channels are unpremultiplied sRGB, in [0, 1].
+use rtools_i18n::{tr, trf};
+
 type Rgb = [f64; 3];
 
 #[derive(Clone, Copy)]
@@ -220,21 +222,30 @@ fn contrast(fg: Color, bg: Color) -> String {
     } else if ratio >= 4.5 {
         "AA"
     } else {
-        "未达 AA"
+        tr("未达 AA")
     };
-    let large = if ratio >= 3.0 { "通过" } else { "未通过" };
-    format!("对比度 {ratio:.2}:1\n普通文本 {level}  ·  大号文本 AA {large}")
+    let large = if ratio >= 3.0 {
+        tr("通过")
+    } else {
+        tr("未通过")
+    };
+    trf!(
+        "对比度 {}:1\n普通文本 {}  ·  大号文本 AA {}",
+        format_args!("{ratio:.2}"),
+        level,
+        large
+    )
 }
 
 pub(crate) fn run(input: &str, extra: &str, mode: usize) -> Result<String, String> {
-    let color = parse(input).ok_or("请输入有效的 HEX、RGB、HSL、CMYK 或 OKLCH 颜色")?;
+    let color = parse(input).ok_or_else(|| tr("请输入有效的 HEX、RGB、HSL、CMYK 或 OKLCH 颜色"))?;
     if mode == 6 {
         let bg = parse(if extra.trim().is_empty() {
             "#fff"
         } else {
             extra
         })
-        .ok_or("请检查背景颜色")?;
+        .ok_or_else(|| tr("请检查背景颜色"))?;
         return Ok(contrast(color, bg));
     }
     let [r, g, b] = color.rgb.map(byte);

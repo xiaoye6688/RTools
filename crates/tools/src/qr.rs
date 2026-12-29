@@ -1,4 +1,5 @@
 use qrcode::{Color, QrCode};
+use rtools_i18n::{tr, trf};
 use std::borrow::Cow;
 
 mod read;
@@ -22,41 +23,43 @@ fn payload<'a>(input: &'a str, extra: &str, mode: usize) -> Result<Cow<'a, str>,
         return Ok(Cow::Borrowed(input));
     }
     if input.is_empty() || input.len() > 32 || input.contains(['\0', '\n', '\r']) {
-        return Err("请输入 1 到 32 字节的 Wi-Fi 名称".into());
+        return Err(tr("请输入 1 到 32 字节的 Wi-Fi 名称").into());
     }
     let ssid = wifi_field(input);
     match mode {
         1 => {
             if extra.is_empty() || extra.len() > 64 || extra.contains(['\0', '\n', '\r']) {
-                return Err("请输入有效的 Wi-Fi 密码".into());
+                return Err(tr("请输入有效的 Wi-Fi 密码").into());
             }
             Ok(format!("WIFI:T:WPA;S:{ssid};P:{};;", wifi_field(extra)).into())
         }
         2 => Ok(format!("WIFI:T:nopass;S:{ssid};;").into()),
-        _ => Err("不支持的二维码模式".into()),
+        _ => Err(tr("不支持的二维码模式").into()),
     }
 }
 
 fn encode(text: &str) -> Result<QrCode, String> {
     if text.is_empty() {
-        return Err("输入要生成二维码的内容".into());
+        return Err(tr("输入要生成二维码的内容").into());
     }
     // QR version 40-M cannot represent more than 5596 numeric digits.
     if text.len() > 5596 {
-        return Err("内容超出二维码容量".into());
+        return Err(tr("内容超出二维码容量").into());
     }
-    QrCode::new(text.as_bytes()).map_err(|_| "内容超出二维码容量".into())
+    QrCode::new(text.as_bytes()).map_err(|_| tr("内容超出二维码容量").into())
 }
 
 pub(crate) fn summary(input: &str, extra: &str, mode: usize) -> Result<String, String> {
     let text = payload(input, extra, mode)?;
     let size = encode(&text)?.width();
     if mode == 1 {
-        return Ok("Wi-Fi 二维码包含密码，请仅分享给可信的人".into());
+        return Ok(tr("Wi-Fi 二维码包含密码，请仅分享给可信的人").into());
     }
-    Ok(format!(
-        "二维码已生成 · {} 字节 · {size} × {size} 模块",
-        text.len()
+    Ok(trf!(
+        "二维码已生成 · {} 字节 · {} × {} 模块",
+        text.len(),
+        size,
+        size
     ))
 }
 

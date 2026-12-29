@@ -13,6 +13,10 @@ const UNAVAILABLE: &str = "进程已退出或没有操作权限，请刷新后�
 /// 无法核验目标身份或没有权限时返回错误，不提权、不递归结束子进程。
 /// 成功仅表示系统已接受请求，是否退出仍需下一次采样确认。
 pub fn end_process(pid: u32, started: u64) -> Result<(), String> {
+    request_end(pid, started).map_err(crate::localize_error)
+}
+
+fn request_end(pid: u32, started: u64) -> Result<(), String> {
     if pid <= 1 || pid == std::process::id() || (cfg!(windows) && pid == 4) {
         return Err(PROTECTED.into());
     }

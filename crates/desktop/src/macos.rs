@@ -24,6 +24,7 @@ use objc2_foundation::{
     NSAppleEventDescriptor, NSAppleEventManager, NSDistributedNotificationCenter, NSNotification,
     NSNotificationSuspensionBehavior, NSObject, NSPoint, NSString, ns_string,
 };
+use rtools_i18n::tr;
 use std::{
     cell::{Cell, RefCell},
     fs::{File, OpenOptions, TryLockError},
@@ -48,7 +49,6 @@ const REOPEN_APPLICATION: u32 = u32::from_be_bytes(*b"rapp");
 
 struct MenuState {
     tx: Sender<Event>,
-    menu: Retained<NSMenu>,
 }
 
 define_class!(
@@ -61,7 +61,8 @@ define_class!(
     impl RToolsMenuTarget {
         #[unsafe(method(rtoolsClick:))]
         fn click(&self, button: &NSStatusBarButton) {
-            let app = NSApplication::sharedApplication(MainThreadMarker::from(self));
+            let mtm = MainThreadMarker::from(self);
+            let app = NSApplication::sharedApplication(mtm);
             if let Some(event) = app.currentEvent() {
                 if event.r#type() == NSEventType::RightMouseUp
                     || event.modifierFlags().contains(NSEventModifierFlags::Control)
@@ -69,7 +70,7 @@ define_class!(
                     // 菜单定位在按钮下沿，兼容不同坐标原点的视图。
                     let y = if button.isFlipped() { button.bounds().size.height } else { 0.0 };
                     button.highlight(true);
-                    self.ivars().menu.popUpMenuPositioningItem_atLocation_inView(
+                    popup_menu(mtm, self).popUpMenuPositioningItem_atLocation_inView(
                         None, NSPoint::new(0.0, y), Some(button),
                     );
                     button.highlight(false);
@@ -111,7 +112,7 @@ define_class!(
 /// 只传递“唤起”信号。即使外部进程主动发通知，也无法指定命令或传入路径。
 fn claim_instance() -> Result<File, String> {
     let dir = std::env::home_dir()
-        .ok_or("无法获取用户主目录")?
+        .ok_or_else(|| tr("无法获取用户主目录"))?
         .join("Library/Caches/io.github.xiaoye6688.ztools-rust");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let file = OpenOptions::new()
@@ -139,7 +140,7 @@ fn install_menu(mtm: MainThreadMarker, target: &RToolsMenuTarget) -> Retained<NS
     let status = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
     if let Some(button) = status.button(mtm) {
         button.setTitle(ns_string!("R"));
-        button.setToolTip(Some(ns_string!("RTools · 右键打开菜单")));
+        update_tooltip(&button);
         // SAFETY: 此按钮触发 rtoolsClick:，target 在状态栏图标移除前一直有效。
         unsafe {
             button.setTarget(Some(target));
@@ -147,13 +148,32 @@ fn install_menu(mtm: MainThreadMarker, target: &RToolsMenuTarget) -> Retained<NS
         }
         button.sendActionOn(NSEventMask::LeftMouseUp | NSEventMask::RightMouseUp);
     }
-    let menu = &target.ivars().menu;
+    status
+}
+
+fn update_tooltip(button: &NSStatusBarButton) {
+    button.setToolTip(Some(&NSString::from_str(tr("RTools · 右键打开菜单"))));
+}
+
+/// 切换语言后在主线程更新已有的菜单栏提示。若尚未初始化，安装菜单时会读取新语言。
+pub fn refresh_language() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    if let Some(button) = DESKTOP.with_borrow(|state| state.as_ref()?.status.button(mtm)) {
+        update_tooltip(&button);
+    }
+}
+
+// 菜单仅在弹出期间存活，下次右键时按最新语言创建。
+fn popup_menu(mtm: MainThreadMarker, target: &RToolsMenuTarget) -> Retained<NSMenu> {
+    let menu = NSMenu::new(mtm);
     for (tag, label) in [
-        (4, "打开主窗口"),
-        (1, "快捷搜索"),
-        (5, "超级面板"),
-        (2, "设置…"),
-        (3, "退出 RTools"),
+        (4, tr("打开主窗口")),
+        (1, tr("快捷搜索")),
+        (5, tr("超级面板")),
+        (2, tr("设置…")),
+        (3, tr("退出 RTools")),
     ] {
         if tag == 3 {
             menu.addItem(&NSMenuItem::separatorItem(mtm));
@@ -168,7 +188,7 @@ fn install_menu(mtm: MainThreadMarker, target: &RToolsMenuTarget) -> Retained<NS
         }
         menu.addItem(&item);
     }
-    status
+    menu
 }
 
 fn hotkeys_disabled() -> bool {
@@ -201,7 +221,7 @@ impl Drop for Desktop {
 }
 
 pub fn start(_title: &str, double_alt: bool) -> Result<Receiver<Event>, String> {
-    MainThreadMarker::new().ok_or("请在主线程初始化菜单栏")?;
+    MainThreadMarker::new().ok_or_else(|| tr("请在主线程初始化菜单栏"))?;
     let instance = autoreleasepool(|_| claim_instance())?;
     let (tx, rx) = mpsc::channel();
     PENDING_TRIGGER.set(Some(PanelTrigger::Off));
@@ -215,10 +235,7 @@ pub fn start(_title: &str, double_alt: bool) -> Result<Receiver<Event>, String> 
         };
         let app = NSApplication::sharedApplication(mtm);
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        let allocated = RToolsMenuTarget::alloc(mtm).set_ivars(MenuState {
-            tx,
-            menu: NSMenu::new(mtm),
-        });
+        let allocated = RToolsMenuTarget::alloc(mtm).set_ivars(MenuState { tx });
         // SAFETY: 该类直接继承 NSObject，使用其标准 init 完成初始化。
         let target: Retained<RToolsMenuTarget> = unsafe { msg_send![super(allocated), init] };
         // SAFETY: 回调的两个参数均为 Apple 事件描述符，target 在注销回调前由 Desktop 持有。
@@ -247,9 +264,9 @@ pub fn start(_title: &str, double_alt: bool) -> Result<Receiver<Event>, String> 
         let status = install_menu(mtm, &target);
         let panel_monitor =
             PanelMonitor::install(trigger, &target.ivars().tx).unwrap_or_else(|_| {
-                let _ = target.ivars().tx.send(Event::PanelError(
+                let _ = target.ivars().tx.send(Event::PanelError(tr(
                     "无法启用超级面板鼠标手势，请检查系统权限或从菜单栏打开。",
-                ));
+                )));
                 None
             });
         DESKTOP.replace(Some(Desktop {
@@ -272,7 +289,7 @@ pub fn set_double_alt(enabled: bool) -> Result<(), String> {
         return Ok(());
     }
     DESKTOP.with_borrow_mut(|state| {
-        let desktop = state.as_mut().ok_or("菜单栏尚未初始化")?;
+        let desktop = state.as_mut().ok_or_else(|| tr("菜单栏尚未初始化"))?;
         if enabled && desktop.monitors.is_none() {
             desktop.monitors = Some(OptionMonitors::install(&desktop.target.ivars().tx)?);
         } else if !enabled {
@@ -286,7 +303,7 @@ pub fn set_double_alt(enabled: bool) -> Result<(), String> {
 
 /// 在主线程选择超级面板鼠标手势。切换失败保留原手势，关闭手势不注销快捷键。
 pub fn set_panel_trigger(trigger: PanelTrigger) -> Result<(), String> {
-    MainThreadMarker::new().ok_or("请在主线程调整超级面板手势")?;
+    MainThreadMarker::new().ok_or_else(|| tr("请在主线程调整超级面板手势"))?;
     if hotkeys_disabled() {
         return Ok(());
     }
@@ -295,7 +312,7 @@ pub fn set_panel_trigger(trigger: PanelTrigger) -> Result<(), String> {
         return Ok(());
     }
     DESKTOP.with_borrow_mut(|state| {
-        let desktop = state.as_mut().ok_or("菜单栏尚未初始化")?;
+        let desktop = state.as_mut().ok_or_else(|| tr("菜单栏尚未初始化"))?;
         desktop.panel_monitor = PanelMonitor::install(trigger, &desktop.target.ivars().tx)?;
         Ok(())
     })

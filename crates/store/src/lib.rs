@@ -104,6 +104,8 @@ pub struct Settings {
     pub super_panel: SuperSettings,
     pub double_alt: bool,
     pub theme: String,
+    /// 界面语言的 BCP 47 标签。system 每次启动都重新读取当前用户的显示语言。
+    pub language: String,
     pub file_search: bool,
     pub clipboard: bool,
     pub check_app_updates: bool,
@@ -112,6 +114,8 @@ pub struct Settings {
     /// 暂停应用更新提醒的截止时间（Unix 秒），0 表示未暂停。
     pub app_update_snoozed_until: u64,
     pub plugin_auto_update: bool,
+    /// 用户主动加入超级面板的文件插件。只保存目标标识，不保存选中的文件。
+    pub file_plugins: Vec<String>,
     pub launch_at_login: bool,
 }
 
@@ -121,12 +125,14 @@ impl Default for Settings {
             super_panel: SuperSettings::default(),
             double_alt: true,
             theme: "system".into(),
+            language: "system".into(),
             file_search: true,
             clipboard: false,
             check_app_updates: true,
             skipped_app_version: None,
             app_update_snoozed_until: 0,
             plugin_auto_update: false,
+            file_plugins: Vec::new(),
             launch_at_login: false,
         }
     }
@@ -275,7 +281,8 @@ pub fn load() -> State {
 }
 
 pub fn save(state: &State) -> Result<(), String> {
-    save_to(&data_dir(), state).map_err(|err| format!("保存 RTools 设置和数据失败：{err}"))
+    save_to(&data_dir(), state)
+        .map_err(|err| rtools_i18n::trf!("保存 RTools 设置和数据失败：{}", err))
 }
 
 fn read_bounded(file: &Path) -> io::Result<Vec<u8>> {
@@ -320,7 +327,7 @@ fn save_to(dir: &Path, state: &State) -> io::Result<()> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "数据超出容量上限，原文件已保留",
+            rtools_i18n::tr("数据超出容量上限，原文件已保留"),
         ));
     }
     fs::create_dir_all(dir)?;
@@ -349,7 +356,7 @@ fn save_to(dir: &Path, state: &State) -> io::Result<()> {
 fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = path
         .parent()
-        .ok_or_else(|| io::Error::other("数据目录无效"))?;
+        .ok_or_else(|| io::Error::other(rtools_i18n::tr("数据目录无效")))?;
     let mut file = NamedTempFile::new_in(dir)?;
     file.write_all(bytes)?;
     file.as_file().sync_all()?;

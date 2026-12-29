@@ -3,6 +3,7 @@
 
 mod overlay;
 use overlay::choose;
+use rtools_i18n::{tr, trf};
 
 use image::{ColorType, ImageEncoder, codecs::png::PngEncoder};
 use std::ptr::{self, null, null_mut};
@@ -47,12 +48,12 @@ impl Area {
 
     fn pixel_count(self) -> Result<usize, String> {
         if self.w <= 0 || self.h <= 0 {
-            return Err("无法获取显示器大小".into());
+            return Err(tr("无法获取显示器大小").into());
         }
         (self.w as usize)
             .checked_mul(self.h as usize)
             .filter(|&count| count <= MAX_PIXELS)
-            .ok_or_else(|| "虚拟桌面尺寸过大，请减少显示器数量或分辨率".into())
+            .ok_or_else(|| tr("虚拟桌面尺寸过大，请减少显示器数量或分辨率").into())
     }
 
     // 支持副屏位于主屏左侧、上方。鼠标用消息记录的屏幕坐标，不使用截断到 16 位的 lParam。
@@ -138,7 +139,7 @@ fn encode(data: &[u8], size: Area, region: Area) -> Result<Vec<u8>, String> {
         || region.x > size.w - region.w
         || region.y > size.h - region.h
     {
-        return Err("截图选区超出了屏幕".into());
+        return Err(tr("截图选区超出了屏幕").into());
     }
     let mut rgb = Vec::with_capacity(count * 3);
     for row in region.y..region.y + region.h {
@@ -156,7 +157,7 @@ fn encode(data: &[u8], size: Area, region: Area) -> Result<Vec<u8>, String> {
             region.h as u32,
             ColorType::Rgb8.into(),
         )
-        .map_err(|e| format!("编码 PNG 失败：{e}"))?;
+        .map_err(|e| trf!("编码 PNG 失败：{}", e))?;
     Ok(png)
 }
 
@@ -184,7 +185,7 @@ impl Canvas {
     fn acquire(window: HWND) -> Result<Self, String> {
         let dc = unsafe { GetDC(window) };
         if dc.is_null() {
-            return Err("无法获取屏幕绘图上下文".into());
+            return Err(tr("无法获取屏幕绘图上下文").into());
         }
         Ok(Self(window, dc))
     }
@@ -229,7 +230,7 @@ impl Snapshot {
         let desktop = Canvas::acquire(null_mut())?;
         let dc = unsafe { CreateCompatibleDC(desktop.1) };
         if dc.is_null() {
-            return Err("无法创建屏幕副本".into());
+            return Err(tr("无法创建屏幕副本").into());
         }
         let mut frame = Self {
             size,
@@ -257,7 +258,7 @@ impl Snapshot {
             frame.bitmap =
                 CreateDIBSection(desktop.1, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
             if frame.bitmap.is_null() || bits.is_null() {
-                return Err("无法分配截图缓冲区".into());
+                return Err(tr("无法分配截图缓冲区").into());
             }
             frame.pixels = bits.cast();
             ptr::write_bytes(bits.cast::<u8>(), 0, frame.length);
@@ -276,7 +277,7 @@ impl Snapshot {
                 ) == 0
                 || GdiFlush() == 0
             {
-                return Err("无法读取当前桌面的图像".into());
+                return Err(tr("无法读取当前桌面的图像").into());
             }
         }
         Ok(frame)

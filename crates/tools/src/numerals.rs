@@ -1,6 +1,8 @@
 //! Exact decimal conversion for the calculator's Chinese-number modes.
 //! Keep fractional digits as text, including significant zeros and the fen place.
 
+use rtools_i18n::tr;
+
 const LOWER: [char; 10] = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
 const UPPER: [char; 10] = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
 const GROUPS: [&str; 4] = ["", "万", "亿", "兆"];
@@ -216,13 +218,13 @@ fn split_amount(value: &str) -> Result<(u64, String), &'static str> {
 
 pub(crate) fn run(input: &str, money: bool) -> Result<String, String> {
     if input.len() > 768 {
-        return Err(LIMIT.into());
+        return Err(tr(LIMIT).into());
     }
     let value: String = input.trim().chars().map(normalize).collect();
     let negative = value.starts_with('-');
     let rest = value.strip_prefix(['+', '-']).unwrap_or(&value);
     let rest = rest.strip_prefix("人民币").unwrap_or(rest);
-    let (whole, fraction) = split_amount(rest)?;
+    let (whole, fraction) = split_amount(rest).map_err(tr)?;
     let fraction = fraction.trim_end_matches('0');
     let signed = negative && (whole != 0 || !fraction.is_empty());
     if !money && input.contains(|c: char| ('一'..='龥').contains(&c) || c == '〇') {
@@ -238,7 +240,7 @@ pub(crate) fn run(input: &str, money: bool) -> Result<String, String> {
     out.push_str(&chinese_integer(whole, money));
     if money {
         if fraction.len() > 2 {
-            return Err("金额精确到分，请先处理分以下的小数".into());
+            return Err(tr("金额精确到分，请先处理分以下的小数").into());
         }
         out.push('元');
         if fraction.is_empty() {

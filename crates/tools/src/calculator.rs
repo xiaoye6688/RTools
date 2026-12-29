@@ -1,5 +1,6 @@
 //! Only the arithmetic grammar below is accepted. No embedded script engine.
 
+use rtools_i18n::tr;
 use std::f64::consts::{E, PI};
 
 const CAP: usize = 2048;
@@ -17,12 +18,12 @@ pub fn calculate(input: &str) -> Option<String> {
 pub(crate) fn run(input: &str, degrees: bool) -> Result<String, String> {
     let input = input.trim();
     if input.len() > CAP {
-        return Err("算式不能超过 2048 字节".into());
+        return Err(tr("算式不能超过 2048 字节").into());
     }
     let text = input.strip_prefix('=').unwrap_or(input).trim();
     let text = text.strip_suffix('=').unwrap_or(text).trim();
     if text.is_empty() {
-        return Err("请输入算式".into());
+        return Err(tr("请输入算式").into());
     }
     let text = text.to_ascii_lowercase();
     if let Some(date) = crate::timestamp::expression(&text) {
@@ -42,7 +43,7 @@ pub(crate) fn run(input: &str, degrees: bool) -> Result<String, String> {
         .replace('π', "pi")
         .replace("**", "^");
     if !text.is_ascii() {
-        return Err("算式包含不支持的字符".into());
+        return Err(tr("算式包含不支持的字符").into());
     }
     // A lone decimal integer should not lose digits on a round-trip through f64.
     if let Ok(integer) = text.parse::<i128>() {
@@ -52,9 +53,9 @@ pub(crate) fn run(input: &str, degrees: bool) -> Result<String, String> {
         rest: &text,
         degrees,
     };
-    let result = parser.expr(0, 0)?;
+    let result = parser.expr(0, 0).map_err(tr)?;
     if !parser.rest.trim().is_empty() {
-        return Err("算式结尾有多余的内容".into());
+        return Err(tr("算式结尾有多余的内容").into());
     }
     Ok(format_number(result))
 }

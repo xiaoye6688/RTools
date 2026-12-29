@@ -1,4 +1,5 @@
 use super::{Desktop, Event, NOTIFY_ICON, wide};
+use rtools_i18n::tr;
 use std::{
     cell::Cell,
     ptr::{null, null_mut},
@@ -162,12 +163,21 @@ fn popup(hwnd: HWND) -> Option<Event> {
         if menu.is_null() {
             return None;
         }
-        AppendMenuW(menu, MF_STRING, MAIN, w!("打开主窗口"));
-        AppendMenuW(menu, MF_STRING, OPEN, w!("快捷搜索"));
-        AppendMenuW(menu, MF_STRING, SUPER_PANEL, w!("超级面板"));
-        AppendMenuW(menu, MF_STRING, SETTINGS, w!("设置"));
-        AppendMenuW(menu, MF_SEPARATOR, 0, null());
-        AppendMenuW(menu, MF_STRING, EXIT, w!("退出 RTools"));
+        for (id, label) in [
+            (MAIN, tr("打开主窗口")),
+            (OPEN, tr("快捷搜索")),
+            (SUPER_PANEL, tr("超级面板")),
+            (SETTINGS, tr("设置")),
+            (EXIT, tr("退出 RTools")),
+        ] {
+            if id == EXIT {
+                AppendMenuW(menu, MF_SEPARATOR, 0, null());
+            }
+            // 每次打开时读取当前显示语言。AppendMenuW 在返回前复制 UTF-16 菜单文本。
+            let title = wide(label);
+            AppendMenuW(menu, MF_STRING, id, title.as_ptr());
+        }
+        let source = crate::SelectionSource::capture();
         SetForegroundWindow(hwnd);
         let command = TrackPopupMenu(
             menu,
@@ -183,7 +193,14 @@ fn popup(hwnd: HWND) -> Option<Event> {
         match command as usize {
             MAIN => Some(Event::Main),
             OPEN => Some(Event::Show),
-            SUPER_PANEL => Some(Event::SuperPanel),
+            SUPER_PANEL => {
+                if let Some(source) = source {
+                    source.restore_after_menu(hwnd);
+                    Some(Event::PanelFrom(source))
+                } else {
+                    Some(Event::SuperPanel)
+                }
+            }
             SETTINGS => Some(Event::Settings),
             EXIT => Some(Event::Quit),
             _ => None,

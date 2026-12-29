@@ -1,5 +1,5 @@
 //! Fixtures are compiled from local WAT. No test opens the user's plugin directory.
-use rtools_wasm::{discover, run};
+use rtools_wasm::{discover, run, run_localized};
 use std::{fs, path::Path};
 use tempfile::TempDir;
 
@@ -28,6 +28,22 @@ fn minimal(body: &str) -> String {
 }
 
 #[test]
+fn shared_folder_is_supported_without_shadowing_old_installations() {
+    let shared = TempDir::new().unwrap();
+    let legacy = TempDir::new().unwrap();
+    let manual = write_plugin(shared.path(), "manual", b"wasm");
+    write_plugin(shared.path(), "old", b"ignored");
+    let old = write_plugin(legacy.path(), "old", b"priority");
+    let all = rtools_wasm::discover_installed(shared.path(), legacy.path());
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0].dir, manual);
+    assert_eq!(all[1].dir, old);
+    fs::create_dir(manual.join(".ztools-market-v1")).unwrap();
+    fs::remove_file(old.join("plugin.wasm")).unwrap();
+    assert!(rtools_wasm::discover_installed(shared.path(), legacy.path()).is_empty());
+}
+
+#[test]
 fn example_build_is_reproducible_and_unicode_safe() {
     let src = include_str!("../examples/ascii-uppercase/plugin.wat");
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/ascii-uppercase");
@@ -45,7 +61,58 @@ fn example_build_is_reproducible_and_unicode_safe() {
     assert_eq!(run(&dir, "").unwrap(), "");
     let full = "a".repeat(64 * 1024);
     assert_eq!(run(&dir, &full).unwrap(), full.to_ascii_uppercase());
+    assert_eq!(
+        run_localized(&dir, &full, "en-US").unwrap(),
+        full.to_ascii_uppercase()
+    );
     assert!(run(&dir, &(full + "1")).unwrap_err().contains("64 KiB"));
+}
+
+#[test]
+fn optional_language_is_received_before_input_and_does_not_reduce_its_capacity() {
+    let wat = r#"(module
+        (memory (export "memory") 2)
+        (global $size (mut i32) (i32.const 0))
+        (func (export "alloc") (param i32) (result i32) i32.const 0)
+        ;; 复制标签到第二页。下一次分配输入时会覆盖第一页。
+        (func (export "rtools_set_language") (param i32 i32)
+            (memory.copy (i32.const 65536) (local.get 0) (local.get 1))
+            (global.set $size (local.get 1)))
+        (func (export "run") (param i32 i32) (result i64)
+            (memory.copy (local.get 1) (i32.const 65536) (global.get $size))
+            (i64.extend_i32_u (i32.add (local.get 1) (global.get $size)))))"#;
+    let root = TempDir::new().unwrap();
+    let dir = write_plugin(root.path(), "language", &wat::parse_str(wat).unwrap());
+    assert_eq!(run(&dir, "默认 ").unwrap(), "默认 zh-CN");
+    for (tag, _) in rtools_i18n::languages() {
+        assert_eq!(run_localized(&dir, "", tag).unwrap(), tag);
+    }
+    let full = "a".repeat(64 * 1024);
+    for (input, tag) in [("", "en-US"), ("界面 ", "zh-Hant-TW"), (&full, "ja")] {
+        assert_eq!(
+            run_localized(&dir, input, tag).unwrap(),
+            format!("{input}{tag}")
+        );
+    }
+    for invalid in ["", "zh--CN", "en_US", "en\0", &"a".repeat(65)] {
+        assert!(run_localized(&dir, "", invalid).is_err());
+    }
+}
+
+#[test]
+fn language_hook_enforces_type_memory_bounds_and_fuel_budget() {
+    let with_hook = |body: &str| minimal("i64.const 0").replacen("(module", body, 1);
+    let bad_type = with_hook(r#"(module (func (export "rtools_set_language"))"#);
+    let valid = with_hook(r#"(module (func (export "rtools_set_language") (param i32 i32))"#);
+    let bad_ptr = valid.replacen("i32.const 0", "i32.const -1", 1);
+    let looping = valid.replace("(param i32 i32))", "(param i32 i32) (loop (br 0)))");
+    assert!(
+        fixture(&bad_type, "")
+            .unwrap_err()
+            .contains("rtools_set_language")
+    );
+    assert!(fixture(&bad_ptr, "").unwrap_err().contains("语言地址越界"));
+    assert!(fixture(&looping, "").unwrap_err().contains("执行预算"));
 }
 
 #[test]

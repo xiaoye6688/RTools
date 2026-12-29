@@ -98,9 +98,9 @@ fn allowed(target: &str) -> bool {
 
 pub fn open(target: &str) -> Result<(), String> {
     if !allowed(target) {
-        return Err("应用或文件已失效，请刷新列表".into());
+        return Err(rtools_i18n::tr("应用或文件已失效，请刷新列表").into());
     }
-    let _com = Apartment::init().ok_or("Windows Shell 初始化失败")?;
+    let _com = Apartment::init().ok_or_else(|| rtools_i18n::tr("Windows Shell 初始化失败"))?;
     if let Some(id) = target.strip_prefix(APPS_PREFIX) {
         // Ask Windows to activate the package directly. Some packaged desktop
         // apps only implement a Shell verb, so retain the normal Shell fallback.
@@ -132,7 +132,10 @@ pub fn open(target: &str) -> Result<(), String> {
     if status > 32 {
         Ok(())
     } else {
-        Err(format!("Windows 无法打开该项目（错误 {status}）"))
+        Err(rtools_i18n::trf!(
+            "Windows 无法打开该项目（错误 {}）",
+            status
+        ))
     }
 }
 
@@ -149,15 +152,15 @@ fn activate_package(id: &str) -> windows::core::Result<u32> {
 
 pub fn reveal(target: &str) -> Result<(), String> {
     if !allowed(target) || system::known_virtual(target) {
-        return Err("项目没有可显示的文件位置".into());
+        return Err(rtools_i18n::tr("项目没有可显示的文件位置").into());
     }
-    let _com = Apartment::init().ok_or("Windows Shell 初始化失败")?;
+    let _com = Apartment::init().ok_or_else(|| rtools_i18n::tr("Windows Shell 初始化失败"))?;
     let mut pidl = ptr::null_mut();
     let value = HSTRING::from(target);
     unsafe {
         SHParseDisplayName(&value, None, &mut pidl, 0, None).map_err(|e| e.to_string())?;
         if pidl.is_null() {
-            return Err("文件位置不可用".into());
+            return Err(rtools_i18n::tr("文件位置不可用").into());
         }
         let result = SHOpenFolderAndSelectItems(pidl, None, 0);
         CoTaskMemFree(Some(pidl.cast()));

@@ -5,6 +5,7 @@ use block2::RcBlock;
 use objc2::{rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventType};
 use objc2_foundation::NSPoint;
+use rtools_i18n::tr;
 use std::{cell::Cell, ptr::NonNull, rc::Rc, sync::mpsc::Sender};
 
 const HOLD_DELAY: f64 = 0.45;
@@ -95,7 +96,7 @@ impl PanelMonitor {
             observe(unsafe { ptr.as_ref() }, &global_state, &global_tx);
         });
         let token = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &global)
-            .ok_or("无法监听其他应用中的鼠标手势")?;
+            .ok_or_else(|| tr("无法监听其他应用中的鼠标手势"))?;
         monitors.0.push(token);
         let local_tx = tx.clone();
         let local = RcBlock::new(move |ptr: NonNull<NSEvent>| {
@@ -105,7 +106,7 @@ impl PanelMonitor {
         });
         // SAFETY: 本地回调原样返回事件指针。失败时 monitors 会注销全局监听。
         let token = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &local) }
-            .ok_or("无法监听本窗口中的鼠标手势")?;
+            .ok_or_else(|| tr("无法监听本窗口中的鼠标手势"))?;
         monitors.0.push(token);
         Ok(Some(monitors))
     }

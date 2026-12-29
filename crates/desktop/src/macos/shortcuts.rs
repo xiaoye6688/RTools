@@ -6,6 +6,7 @@ use global_hotkey::{
     hotkey::{Code, HotKey, Modifiers},
 };
 use objc2::DefinedClass;
+use rtools_i18n::{tr, trf};
 use std::sync::mpsc::Sender;
 
 fn search_key() -> HotKey {
@@ -58,12 +59,12 @@ impl Shortcuts {
         }
         GlobalHotKeyEvent::set_event_handler(Some(dispatch));
         if let Err(e) = shortcuts.register_search() {
-            eprintln!("注册 Option+空格失败：{e}");
+            eprintln!("{}", trf!("注册 Option+空格失败：{}", e));
         }
         if shortcuts.register(panel_key()).is_err() {
-            let _ = tx.send(Event::PanelError(
+            let _ = tx.send(Event::PanelError(tr(
                 "未能注册 Option+Shift+空格，请检查快捷键冲突或从菜单栏打开超级面板。",
-            ));
+            )));
         }
         shortcuts
     }

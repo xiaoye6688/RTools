@@ -1,10 +1,11 @@
 mod manifest;
-pub(super) use manifest::choose_plugin_manifest;
+pub(super) use manifest::{choose_plugin_files, choose_plugin_manifest};
 
 use crate::{gib, hex_color, logical_cores};
 use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use objc2_app_kit::{NSColor, NSColorSampler, NSColorSpace};
+use rtools_i18n::{tr, trf};
 use std::{
     ffi::CStr,
     fs::{self, DirBuilder, OpenOptions},
@@ -19,7 +20,7 @@ use std::{
 pub(super) fn pick_color() -> Result<String, String> {
     // AppKit 在主线程显示取色器，等待结果的线程必须是后台线程。
     if objc2::MainThreadMarker::new().is_some() {
-        return Err("请在后台线程调用取色器".into());
+        return Err(tr("请在后台线程调用取色器").into());
     }
     let (reply, receive) = mpsc::sync_channel(1);
     DispatchQueue::main().exec_async(move || {
@@ -31,7 +32,7 @@ pub(super) fn pick_color() -> Result<String, String> {
                     let srgb = [c.redComponent(), c.greenComponent(), c.blueComponent()];
                     hex_color(srgb.map(|v| (v.clamp(0., 1.) * 255.).round() as u8))
                 })
-                .ok_or_else(|| "已取消选择".to_owned());
+                .ok_or_else(|| tr("已取消选择").to_owned());
             let _ = reply.try_send(result);
         });
         // 系统在采样结束前保留 sampler 和回调。
@@ -39,7 +40,7 @@ pub(super) fn pick_color() -> Result<String, String> {
     });
     receive
         .recv_timeout(Duration::from_secs(120))
-        .map_err(|_| "取色超时，请重试".to_owned())?
+        .map_err(|_| tr("取色超时，请重试").to_owned())?
 }
 
 struct CaptureFile(PathBuf);
@@ -79,7 +80,7 @@ pub(super) fn capture(interactive: bool) -> Result<Vec<u8>, String> {
         .status()
         .map_err(|e| e.to_string())?;
     if !status.success() || !out.0.is_file() {
-        return Err("截图已取消或缺少屏幕录制权限".into());
+        return Err(tr("截图已取消或缺少屏幕录制权限").into());
     }
     fs::read(&out.0).map_err(|e| e.to_string())
 }
@@ -90,7 +91,7 @@ fn launch_agent(exe: &Path) -> Result<String, String> {
     let path = exe
         .to_str()
         .filter(|path| exe.is_absolute() && !path.contains(char::is_control))
-        .ok_or_else(|| "应用路径无效".to_owned())?
+        .ok_or_else(|| tr("应用路径无效").to_owned())?
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;");
@@ -110,7 +111,7 @@ fn launch_agent(exe: &Path) -> Result<String, String> {
 }
 
 fn startup() -> Result<(PathBuf, String), String> {
-    let home = std::env::home_dir().ok_or_else(|| "用户目录不可用".to_owned())?;
+    let home = std::env::home_dir().ok_or_else(|| tr("用户目录不可用").to_owned())?;
     let file = home
         .join("Library/LaunchAgents")
         .join(format!("{LABEL}.plist"));
@@ -127,7 +128,7 @@ pub fn set_auto_start(enabled: bool) -> Result<(), String> {
     let (file, expected) = startup()?;
     match fs::read_to_string(&file) {
         Ok(contents) if contents != expected => {
-            return Err("已有其他启动配置，请先检查登录项".into());
+            return Err(tr("已有其他启动配置，请先检查登录项").into());
         }
         Ok(_) if enabled => return Ok(()),
         Ok(_) => return fs::remove_file(file).map_err(|e| e.to_string()),
@@ -138,7 +139,7 @@ pub fn set_auto_start(enabled: bool) -> Result<(), String> {
         }
         Err(e) => return Err(e.to_string()),
     }
-    fs::create_dir_all(file.parent().ok_or("启动目录无效")?).map_err(|e| e.to_string())?;
+    fs::create_dir_all(file.parent().ok_or(tr("启动目录无效"))?).map_err(|e| e.to_string())?;
     let mut out = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -190,13 +191,14 @@ pub fn system_info() -> String {
         .and_then(|value| value.try_into().ok())
         .map(u64::from_ne_bytes)
         .map(gib)
-        .unwrap_or_else(|| "未知".to_owned());
-    format!(
-        "macOS {} · {}\n处理器  {} · {} 个逻辑核心\n物理内存  {memory}",
+        .unwrap_or_else(|| tr("未知").to_owned());
+    trf!(
+        "macOS {} · {}\n处理器  {} · {} 个逻辑核心\n物理内存  {}",
         text(c"kern.osproductversion"),
         std::env::consts::ARCH,
         text(c"machdep.cpu.brand_string"),
-        logical_cores()
+        logical_cores(),
+        memory
     )
 }
 

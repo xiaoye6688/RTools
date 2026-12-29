@@ -1,4 +1,5 @@
 //! Windows 的启动项只作用于登录用户，不创建系统服务或请求提权。
+use rtools_i18n::{tr, trf};
 use std::{ffi::OsStr, os::windows::ffi::OsStrExt, path::Path, ptr::null_mut};
 use windows_sys::Win32::{
     Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS},
@@ -19,7 +20,7 @@ use super::{gib, logical_cores};
 
 mod manifest;
 mod screen;
-pub(super) use manifest::choose_plugin_manifest;
+pub(super) use manifest::{choose_plugin_files, choose_plugin_manifest};
 pub(super) use screen::{capture, pick_color};
 
 const STARTUP_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -50,7 +51,7 @@ fn registry_text(hive: HKEY, key: &str, value: &str) -> Result<Option<String>, S
             Ok(Some(String::from_utf16_lossy(&buf[..units])))
         }
         ERROR_FILE_NOT_FOUND => Ok(None),
-        code => Err(format!(
+        code => Err(trf!(
             "读取注册表失败：{}",
             std::io::Error::from_raw_os_error(code as i32)
         )),
@@ -58,14 +59,14 @@ fn registry_text(hive: HKEY, key: &str, value: &str) -> Result<Option<String>, S
 }
 
 fn startup_command(exe: &Path) -> Result<String, String> {
-    let path = exe.to_str().ok_or("无法读取程序路径")?;
+    let path = exe.to_str().ok_or(tr("无法读取程序路径"))?;
     if !exe.is_absolute() || path.contains(['\0', '"']) {
-        return Err("开机启动需要有效的绝对路径".into());
+        return Err(tr("开机启动需要有效的绝对路径").into());
     }
     let cmd = format!("\"{path}\" --background");
     // Windows Run 项的命令行长度受限。拒绝截断，避免启动错误的程序。
     if cmd.encode_utf16().count() > 260 {
-        return Err("程序路径过长，无法写入 Windows 启动项".into());
+        return Err(tr("程序路径过长，无法写入 Windows 启动项").into());
     }
     Ok(cmd)
 }
@@ -84,7 +85,7 @@ pub fn auto_start_enabled() -> bool {
 
 fn startup_change(current: Option<&str>, command: &str, enabled: bool) -> Result<bool, String> {
     if current.is_some_and(|text| !text.eq_ignore_ascii_case(command)) {
-        return Err("同名启动项已指向其他程序，请先在系统设置中检查".into());
+        return Err(tr("同名启动项已指向其他程序，请先在系统设置中检查").into());
     }
     Ok(current.is_some() != enabled)
 }
@@ -114,14 +115,14 @@ pub fn set_auto_start(enabled: bool) -> Result<(), String> {
         unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr()) }
     };
     if result != ERROR_SUCCESS && (enabled || result != ERROR_FILE_NOT_FOUND) {
-        return Err(format!(
+        return Err(trf!(
             "修改开机启动失败：{}",
             std::io::Error::from_raw_os_error(result as i32)
         ));
     }
     let actual = registry_text(HKEY_CURRENT_USER, STARTUP_KEY, STARTUP_VALUE)?;
     if actual != enabled.then_some(command) {
-        return Err("开机启动写入后校验失败".into());
+        return Err(tr("开机启动写入后校验失败").into());
     }
     Ok(())
 }
@@ -148,11 +149,13 @@ pub fn system_info() -> String {
         "ProcessorNameString",
     );
     let mut lines = vec![
-        format!(
-            "操作系统    {product} {}  ({build})",
-            query(os, "DisplayVersion")
+        trf!(
+            "操作系统    {} {}  ({})",
+            product,
+            query(os, "DisplayVersion"),
+            build
         ),
-        format!(
+        trf!(
             "处理器    {}    {}    {} 个可用逻辑核心",
             cpu.trim(),
             std::env::consts::ARCH,
@@ -164,7 +167,7 @@ pub fn system_info() -> String {
         ..Default::default()
     };
     if unsafe { GlobalMemoryStatusEx(&mut memory) } != 0 {
-        lines.push(format!(
+        lines.push(trf!(
             "物理内存    {}    可用 {}",
             gib(memory.ullTotalPhys),
             gib(memory.ullAvailPhys)
@@ -175,7 +178,7 @@ pub fn system_info() -> String {
         let (mut available, mut total) = (0_u64, 0_u64);
         if unsafe { GetDiskFreeSpaceExW(dir.as_ptr(), &mut available, &mut total, null_mut()) } != 0
         {
-            lines.push(format!(
+            lines.push(trf!(
                 "系统磁盘    {}    可用 {}",
                 gib(total),
                 gib(available)
@@ -190,8 +193,8 @@ pub fn system_info() -> String {
             GetTickCount64() / 60_000,
         )
     };
-    lines.push(format!("显示器    {screens} 台    桌面 {w} × {h}"));
-    lines.push(format!(
+    lines.push(trf!("显示器    {} 台    桌面 {} × {}", screens, w, h));
+    lines.push(trf!(
         "运行时间    {} 天 {} 小时 {} 分钟",
         mins / 1440,
         mins / 60 % 24,

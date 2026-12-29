@@ -1,17 +1,21 @@
-//! 只取前台资源管理器中当前获得焦点的文件视图，避免读到同一窗口的其他标签。
+//! 只取前台资源管理器或桌面中可见且获得焦点的文件视图。
 
 use super::{Foreground, Request, Selection};
 use ::windows::{
     Win32::{
         Foundation::HWND,
         System::{
-            Com::{CLSCTX_LOCAL_SERVER, CoCreateInstance, CoTaskMemFree, IServiceProvider},
+            Com::{
+                CLSCTX_LOCAL_SERVER, CoCreateInstance, CoTaskMemFree, IDispatch, IServiceProvider,
+            },
+            SystemServices::{SFGAO_FLAGS, SFGAO_FOLDER, SFGAO_STREAM},
             Variant::VARIANT,
         },
         UI::{
             Shell::{
-                IFolderView2, IShellBrowser, IShellItem, IShellWindows, IWebBrowserApp,
-                SID_STopLevelBrowser, SIGDN_FILESYSPATH, ShellWindows,
+                CSIDL_DESKTOP, IFolderView2, IShellBrowser, IShellItem, IShellWindows,
+                IWebBrowserApp, SID_STopLevelBrowser, SIGDN_FILESYSPATH, SWC_DESKTOP,
+                SWFO_NEEDDISPATCH, ShellWindows,
             },
             WindowsAndMessaging::{GetClassNameW, IsChild, IsWindowVisible},
         },
@@ -21,26 +25,32 @@ use ::windows::{
 use std::path::{Component, Path, PathBuf, Prefix};
 
 const MAX_FILES: u32 = 64;
-const ERROR: &str = "无法读取资源管理器中的所选文件";
+const ERROR: &str = "无法读取选中的文件";
 
-fn is_explorer(window: HWND) -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Host {
+    Explorer,
+    Desktop,
+}
+
+fn shell_host(class: &str) -> Option<Host> {
+    match class {
+        "CabinetWClass" | "ExploreWClass" => Some(Host::Explorer),
+        "Progman" | "WorkerW" => Some(Host::Desktop),
+        _ => None,
+    }
+}
+
+fn host_of(window: HWND) -> Option<Host> {
     let mut name = [0; 64];
     // SAFETY: 只读取当前窗口的类名，系统按可写缓冲区长度限制输出。
     let length = unsafe { GetClassNameW(window, &mut name) };
-    matches!(
-        String::from_utf16_lossy(&name[..length as usize]).as_str(),
-        "CabinetWClass" | "ExploreWClass"
-    )
+    shell_host(&String::from_utf16_lossy(&name[..length as usize]))
 }
 
-fn focused_view(shell: &IShellWindows, index: i32, source: Foreground) -> Option<IFolderView2> {
-    // SAFETY: 索引来自当前窗口集合。所有接口和窗口句柄仅在本线程的 COM 会话内使用。
+fn focused_view(item: &IDispatch, source: Foreground) -> Option<IFolderView2> {
+    // SAFETY: 所有接口和窗口句柄仅在本线程的 COM 会话内使用。
     unsafe {
-        let item = shell.Item(&VARIANT::from(index)).ok()?;
-        let app: IWebBrowserApp = item.cast().ok()?;
-        if app.HWND().ok()?.0 != source.window.0 as isize {
-            return None;
-        }
         let provider: IServiceProvider = item.cast().ok()?;
         let browser: IShellBrowser = provider.QueryService(&SID_STopLevelBrowser).ok()?;
         let view = browser.QueryActiveShellView().ok()?;
@@ -55,6 +65,44 @@ fn focused_view(shell: &IShellWindows, index: i32, source: Foreground) -> Option
         }
         view.cast().ok()
     }
+}
+
+fn active_view(
+    shell: &IShellWindows,
+    host: Host,
+    request: &Request,
+) -> Result<Option<IFolderView2>, String> {
+    request.check()?;
+    // SAFETY: COM 输出值在本线程持有，索引取自 Shell 集合；读取选区前还要验证活动视图。
+    unsafe {
+        if host == Host::Desktop {
+            // 桌面视图可能由 WorkerW 承载，以实际视图的父子关系和焦点为准。
+            let mut handle = 0;
+            let desktop = shell.FindWindowSW(
+                &VARIANT::from(CSIDL_DESKTOP as i32),
+                &VARIANT::default(),
+                SWC_DESKTOP,
+                &mut handle,
+                SWFO_NEEDDISPATCH,
+            );
+            return Ok(desktop
+                .ok()
+                .and_then(|item| focused_view(&item, request.source)));
+        }
+        for index in 0..shell.Count().map_err(|_| ERROR)? {
+            request.check()?;
+            if let Ok(item) = shell.Item(&VARIANT::from(index))
+                && let Ok(app) = item.cast::<IWebBrowserApp>()
+                && app
+                    .HWND()
+                    .is_ok_and(|hwnd| hwnd.0 == request.source.window.0 as isize)
+                && let Some(view) = focused_view(&item, request.source)
+            {
+                return Ok(Some(view));
+            }
+        }
+    }
+    Ok(None)
 }
 
 fn local_or_unc(path: &Path) -> bool {
@@ -83,20 +131,21 @@ fn path_of(item: &IShellItem) -> Option<PathBuf> {
     }
 }
 
+fn is_directory(flags: SFGAO_FLAGS) -> bool {
+    // Windows 的 ZIP 文件夹同时具备数据流，仍可作为普通的压缩文件处理。
+    flags.contains(SFGAO_FOLDER) && !flags.contains(SFGAO_STREAM)
+}
+
 pub(super) fn selection(request: &Request) -> Result<Selection, String> {
     request.check()?;
-    if !is_explorer(request.source.window) {
+    let Some(host) = host_of(request.source.window) else {
         return Ok(Selection::Empty);
-    }
-    // SAFETY: 调用方在此工作线程初始化 COM，仅在有效索引范围内取得视图和文件对象。
+    };
+    // SAFETY: 调用方在此工作线程初始化 COM，仅在有效索引范围内取得文件对象。
     unsafe {
         let shell: IShellWindows =
             CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER).map_err(|_| ERROR)?;
-        for index in 0..shell.Count().map_err(|_| ERROR)? {
-            request.check()?;
-            let Some(view) = focused_view(&shell, index, request.source) else {
-                continue;
-            };
+        if let Some(view) = active_view(&shell, host, request)? {
             request.check()?;
             // false 禁止在无选择时自动返回当前目录。
             let Ok(items) = view.GetSelection(false) else {
@@ -110,14 +159,24 @@ pub(super) fn selection(request: &Request) -> Result<Selection, String> {
                 return Ok(Selection::Empty);
             }
             let mut files = Vec::with_capacity(count as usize);
+            let mut with_folder = false;
             for i in 0..count {
                 request.check()?;
                 let item = items.GetItemAt(i).map_err(|_| ERROR)?;
-                files.push(
-                    path_of(&item).ok_or("选区包含没有可用路径的项目，请选择普通文件或文件夹")?,
-                );
+                let path =
+                    path_of(&item).ok_or("选区包含没有可用路径的项目，请选择普通文件或文件夹")?;
+                if !with_folder && path.extension().is_some() {
+                    with_folder = item
+                        .GetAttributes(SFGAO_FOLDER | SFGAO_STREAM)
+                        .is_ok_and(is_directory);
+                }
+                files.push(path);
             }
-            return Ok(Selection::Files(files));
+            return Ok(if with_folder {
+                Selection::WithFolder(files)
+            } else {
+                Selection::Files(files)
+            });
         }
     }
     Ok(Selection::Empty)
@@ -126,6 +185,26 @@ pub(super) fn selection(request: &Request) -> Result<Selection, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shell_archives_are_files_and_dotted_directories_are_not() {
+        assert!(is_directory(SFGAO_FOLDER));
+        assert!(!is_directory(SFGAO_FOLDER | SFGAO_STREAM));
+        assert!(!is_directory(SFGAO_STREAM));
+    }
+
+    #[test]
+    fn only_shell_hosts_can_request_a_file_view() {
+        for name in ["Progman", "WorkerW"] {
+            assert_eq!(shell_host(name), Some(Host::Desktop));
+        }
+        for name in ["CabinetWClass", "ExploreWClass"] {
+            assert_eq!(shell_host(name), Some(Host::Explorer));
+        }
+        for name in ["", "Shell_TrayWnd", "Notepad", "Edit"] {
+            assert_eq!(shell_host(name), None);
+        }
+    }
 
     #[test]
     fn only_filesystem_targets_are_accepted() {

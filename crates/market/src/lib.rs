@@ -12,6 +12,7 @@ pub use distribution::{
 };
 pub use registry::{Runtime, version};
 
+use rtools_i18n::{tr, trf};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
@@ -47,7 +48,12 @@ struct Package {
 impl Listing {
     /// 仅根据目录检查权限和入口。安装时仍需重新核对目录、摘要和包内清单。
     pub fn compatibility(&self) -> Result<(), String> {
-        self.package.as_ref().map(|_| ()).map_err(Clone::clone)
+        self.checked_package().map(|_| ())
+    }
+
+    // 目录条目用于安装前的完整比对，只在取出错误时按当前语言翻译。
+    fn checked_package(&self) -> Result<&Package, String> {
+        self.package.as_ref().map_err(|key| tr(key).to_owned())
     }
 
     pub fn download_url(&self) -> Option<&str> {
@@ -62,10 +68,10 @@ impl Listing {
 
 fn verify_bytes(package: &Package, bytes: &[u8]) -> Result<(), String> {
     if bytes.len() as u64 != package.size {
-        return Err("插件包大小不符，已取消安装".into());
+        return Err(tr("插件包大小不符，已取消安装").into());
     }
     if format!("{:x}", Sha256::digest(bytes)) != package.sha256 {
-        return Err("插件包 SHA-256 校验失败，已取消安装".into());
+        return Err(tr("插件包 SHA-256 校验失败，已取消安装").into());
     }
     Ok(())
 }
@@ -88,17 +94,17 @@ fn get(url: &str, limit: u64) -> Result<Vec<u8>, String> {
         .header("Accept-Encoding", "identity")
         .call()
         .map_err(|e| match e {
-            ureq::Error::StatusCode(code) => format!("插件市场返回 HTTP {code}"),
-            ureq::Error::Timeout(_) => "插件市场请求超时".into(),
-            _ => "连接官方插件市场失败，请检查网络或系统证书".into(),
+            ureq::Error::StatusCode(code) => trf!("插件市场返回 HTTP {}", code),
+            ureq::Error::Timeout(_) => tr("插件市场请求超时").into(),
+            _ => tr("连接官方插件市场失败，请检查网络或系统证书").into(),
         })?;
     if response.status() != 200 {
-        return Err(format!("插件市场返回了意外状态 {}", response.status()));
+        return Err(trf!("插件市场返回了意外状态 {}", response.status()));
     }
     response
         .body_mut()
         .with_config()
         .limit(limit)
         .read_to_vec()
-        .map_err(|_| "插件市场响应过大或下载中断".into())
+        .map_err(|_| tr("插件市场响应过大或下载中断").into())
 }

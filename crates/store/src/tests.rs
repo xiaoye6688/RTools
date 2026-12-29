@@ -5,6 +5,21 @@ use std::collections::BTreeMap;
 use tempfile::tempdir;
 
 #[test]
+fn old_profiles_follow_system_and_language_choice_survives_restart() {
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join(STATE), br#"{"settings":{"theme":"dark"}}"#).unwrap();
+    let mut state = load_from(dir.path(), None);
+    assert_eq!(state.settings.language, "system");
+    for language in ["zh-TW", "fr", "pt-BR", "system"] {
+        state.settings.language = language.to_owned();
+        save_to(dir.path(), &state).unwrap();
+        state = load_from(dir.path(), None);
+        assert_eq!(state.settings.language, language);
+        assert_eq!(state.settings.theme, "dark");
+    }
+}
+
+#[test]
 fn app_update_checks_are_independent_of_plugin_installation() {
     let mut settings: Settings = serde_json::from_str(r#"{"plugin_auto_update":true}"#).unwrap();
     assert!(settings.check_app_updates);

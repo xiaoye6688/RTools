@@ -7,6 +7,7 @@ use objc2_foundation::{NSArray, NSData, NSDictionary, NSIndexSet, NSString};
 use objc2_vision::{
     VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel,
 };
+use rtools_i18n::{tr, trf};
 use std::io::Cursor;
 
 // 新版 Vision 的自动语言模型首次编译可能耗时数十秒，甚至失败。
@@ -32,14 +33,14 @@ fn bilingual_request() -> Option<Retained<VNRecognizeTextRequest>> {
 
 pub(super) fn read(gray: GrayImage) -> Result<Vec<String>, String> {
     if !available!(macos = 10.15) {
-        return Err("本地文字识别需要 macOS 10.15 或更高版本".into());
+        return Err(tr("本地文字识别需要 macOS 10.15 或更高版本").into());
     }
     // Feeding a re-encoded image avoids asking Vision to parse the original
     // file's metadata and applies the same resource limits on both platforms.
     let mut png = Cursor::new(Vec::new());
     DynamicImage::ImageLuma8(gray)
         .write_to(&mut png, ImageFormat::Png)
-        .map_err(|_| "无法准备文字识别图片")?;
+        .map_err(|_| tr("无法准备文字识别图片"))?;
     autoreleasepool(|_| {
         let data = NSData::with_bytes(png.get_ref());
         if available!(macos = 11.0)
@@ -72,7 +73,7 @@ fn perform(data: &NSData, request: &VNRecognizeTextRequest) -> Result<Vec<String
     let requests = NSArray::<VNRequest>::from_slice(&[request]);
     handler
         .performRequests_error(&requests)
-        .map_err(|error| format!("macOS 文字识别失败，{}", error.localizedDescription()))?;
+        .map_err(|error| trf!("macOS 文字识别失败，{}", error.localizedDescription()))?;
     let mut lines = Vec::new();
     if let Some(results) = request.results() {
         for index in 0..results.count() {

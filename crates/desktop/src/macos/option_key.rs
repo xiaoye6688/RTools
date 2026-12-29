@@ -5,6 +5,7 @@ use block2::RcBlock;
 use objc2::{rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags, NSEventType};
 use objc2_core_graphics::CGPreflightListenEventAccess;
+use rtools_i18n::tr;
 use std::{cell::Cell, ptr::NonNull, sync::mpsc::Sender};
 
 thread_local! {
@@ -72,7 +73,7 @@ impl OptionMonitors {
     pub(super) fn install(tx: &Sender<Event>) -> Result<Self, String> {
         // 仅预检，不主动申请输入监控权限；未授权时保留 Option+Space 和菜单栏。
         if !objc2::available!(macos = 10.15) || !CGPreflightListenEventAccess() {
-            return Err("双击 Option 需要输入监控权限，可使用 Option+空格或菜单栏打开".into());
+            return Err(tr("双击 Option 需要输入监控权限，可使用 Option+空格或菜单栏打开").into());
         }
         let mask = NSEventMask::FlagsChanged
             | NSEventMask::KeyDown
@@ -86,7 +87,7 @@ impl OptionMonitors {
             observe_option(unsafe { ptr.as_ref() }, &external_tx);
         });
         let global = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &external)
-            .ok_or("无法监听其他应用中的 Option 手势")?;
+            .ok_or_else(|| tr("无法监听其他应用中的 Option 手势"))?;
         monitors.0.push(global);
         let local_tx = tx.clone();
         let local = RcBlock::new(move |ptr: NonNull<NSEvent>| {
@@ -96,7 +97,7 @@ impl OptionMonitors {
         });
         // SAFETY: 本地监听回调只返回传入的事件指针。
         let local = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &local) }
-            .ok_or("无法监听本窗口中的 Option 手势")?;
+            .ok_or_else(|| tr("无法监听本窗口中的 Option 手势"))?;
         monitors.0.push(local);
         Ok(monitors)
     }

@@ -1,5 +1,6 @@
 //! 用户主动获取的模型目录。只使用已校验的服务地址，翻页只接受游标，绝不跟随服务端提供的链接。
 use super::{Endpoint, Format, Request, endpoint::model_id, transport};
+use rtools_i18n::tr;
 use serde_json::Value;
 use std::{
     collections::{BTreeSet, HashSet},
@@ -51,26 +52,26 @@ pub fn list_models(
         let next = parse_page(format, &bytes, &mut models)?;
         let Some(token) = next else {
             if models.is_empty() {
-                return Err("没有可选模型，请检查授权或手动填写模型 ID".into());
+                return Err(tr("没有可选模型，请检查授权或手动填写模型 ID").into());
             }
             return Ok(models.into_iter().collect());
         };
         if !seen.insert(token.clone()) {
-            return Err("模型服务返回了重复的分页标记，请手动填写模型 ID".into());
+            return Err(tr("模型服务返回了重复的分页标记，请手动填写模型 ID").into());
         }
         cursor = Some(token);
     }
-    Err(EXCESS.into())
+    Err(tr(EXCESS).into())
 }
 
 fn remaining(deadline: Instant, cancelled: &AtomicBool) -> Result<Duration, String> {
     if cancelled.load(Ordering::Acquire) {
-        return Err("已取消".into());
+        return Err(tr("已取消").into());
     }
     deadline
         .checked_duration_since(Instant::now())
         .filter(|d| !d.is_zero())
-        .ok_or_else(|| TIMEOUT_ERROR.into())
+        .ok_or_else(|| tr(TIMEOUT_ERROR).into())
 }
 
 fn page_url(format: Format, mut url: Url, cursor: Option<&str>) -> Url {
@@ -97,21 +98,21 @@ fn parse_page(
     bytes: &[u8],
     models: &mut BTreeSet<String>,
 ) -> Result<Option<String>, String> {
-    let payload: Value = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+    let payload: Value = serde_json::from_slice(bytes).map_err(|_| tr(INVALID))?;
     if !payload["error"].is_null() {
-        return Err(INVALID.into());
+        return Err(tr(INVALID).into());
     }
     let collection = if format == Format::Gemini {
         "models"
     } else {
         "data"
     };
-    let entries = payload[collection].as_array().ok_or(INVALID)?;
+    let entries = payload[collection].as_array().ok_or_else(|| tr(INVALID))?;
     for entry in entries {
         if let Some(id) = candidate(format, entry) {
             models.insert(id.into());
             if models.len() > MAX_MODELS {
-                return Err(EXCESS.into());
+                return Err(tr(EXCESS).into());
             }
         }
     }
@@ -125,15 +126,15 @@ fn parse_page(
         match &payload["has_more"] {
             Value::Null | Value::Bool(false) => Ok(None),
             Value::Bool(true) => cursor(&payload["last_id"]).map(Some),
-            _ => Err(INVALID.into()),
+            _ => Err(tr(INVALID).into()),
         }
     }
 }
 
 fn cursor(value: &Value) -> Result<String, String> {
-    let token = value.as_str().ok_or(INVALID)?;
+    let token = value.as_str().ok_or_else(|| tr(INVALID))?;
     if token.trim().is_empty() || token.len() > 1024 || token.chars().any(char::is_control) {
-        return Err(INVALID.into());
+        return Err(tr(INVALID).into());
     }
     Ok(token.to_owned())
 }

@@ -78,7 +78,7 @@ pub fn icon_png(target: &str, size: u32) -> Option<Vec<u8>> {
 /// 按原始目标打开文件、目录或已安装程序，不解析命令行。
 pub fn open(target: &str) -> Result<(), String> {
     if target.is_empty() || target.contains('\0') {
-        return Err("无效的启动目标".into());
+        return Err(rtools_i18n::tr("无效的启动目标").into());
     }
     platform::open(target)
 }
@@ -86,7 +86,7 @@ pub fn open(target: &str) -> Result<(), String> {
 /// 在文件管理器中选中目标。
 pub fn reveal(target: &str) -> Result<(), String> {
     if target.is_empty() || target.contains('\0') {
-        return Err("无效的文件位置".into());
+        return Err(rtools_i18n::tr("无效的文件位置").into());
     }
     platform::reveal(target)
 }

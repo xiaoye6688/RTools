@@ -131,20 +131,20 @@ pub fn icon_png(target: &str, size: u32) -> Option<Vec<u8>> {
 
 pub fn open(target: &str) -> Result<(), String> {
     if !is_local(target) {
-        return Err("应用或文件已失效，请刷新列表".into());
+        return Err(rtools_i18n::tr("应用或文件已失效，请刷新列表").into());
     }
     autoreleasepool(|_| {
         let url = NSURL::fileURLWithPath(&NSString::from_str(target));
         NSWorkspace::sharedWorkspace()
             .openURL(&url)
             .then_some(())
-            .ok_or_else(|| "macOS 无法打开该项目".into())
+            .ok_or_else(|| rtools_i18n::tr("macOS 无法打开该项目").into())
     })
 }
 
 pub fn reveal(target: &str) -> Result<(), String> {
     if !is_local(target) {
-        return Err("文件位置不可用".into());
+        return Err(rtools_i18n::tr("文件位置不可用").into());
     }
     autoreleasepool(|_| {
         let url = NSURL::fileURLWithPath(&NSString::from_str(target));

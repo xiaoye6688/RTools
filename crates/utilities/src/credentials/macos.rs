@@ -1,6 +1,7 @@
 //! 只使用通用密码项。系统授权提示和钥匙串锁定由 macOS 处理。
 
 use super::SERVICE;
+use rtools_i18n::{tr, trf};
 use security_framework::{
     base::Error,
     passwords::{PasswordOptions, delete_generic_password, generic_password, set_generic_password},
@@ -10,9 +11,9 @@ use security_framework_sys::base::{errSecAuthFailed, errSecItemNotFound};
 fn failure(error: Error) -> String {
     let code = error.code();
     if code == errSecAuthFailed {
-        return "钥匙串拒绝了请求，请核对 RTools 的访问权限".into();
+        return tr("钥匙串拒绝了请求，请核对 RTools 的访问权限").into();
     }
-    format!("无法访问 macOS 钥匙串，请检查解锁状态和授权（{code}）")
+    trf!("无法访问 macOS 钥匙串，请检查解锁状态和授权（{}）", code)
 }
 
 fn optional<T>(result: Result<T, Error>) -> Result<Option<T>, String> {

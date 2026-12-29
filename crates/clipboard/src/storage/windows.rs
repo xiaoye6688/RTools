@@ -1,5 +1,6 @@
 use super::{Entry, PathBuf};
 use crate::{MAX_BYTES, MAX_ENTRIES, MAX_PINS};
+use rtools_i18n::tr;
 use std::{
     collections::HashSet,
     fs::{self, File, OpenOptions},
@@ -41,7 +42,7 @@ impl Store {
         let path = dir.join(FILE_NAME);
         let (entries, mut error) = match load(&path) {
             Ok(entries) => (entries, None),
-            Err(_) => (Vec::new(), Some(READ_FAILURE.to_string())),
+            Err(_) => (Vec::new(), Some(tr(READ_FAILURE).to_string())),
         };
         let blocked = error.is_some();
         let (updates, rx) = mpsc::sync_channel(1);
@@ -56,13 +57,13 @@ impl Store {
                     if let Some(entries) = snapshot
                         && save(&path, &entries).is_err()
                     {
-                        let _ = tx.send(WRITE_FAILURE.to_string());
+                        let _ = tx.send(tr(WRITE_FAILURE).to_string());
                     }
                 }
             })
             .ok();
         if worker.is_none() {
-            error = Some(NO_WORKER.into());
+            error = Some(tr(NO_WORKER).into());
         }
         let store = Self {
             pending,
@@ -76,12 +77,12 @@ impl Store {
 
     pub(crate) fn save(&mut self, entries: &[Entry]) -> Result<(), String> {
         if self.blocked {
-            return Err(READ_FAILURE.into());
+            return Err(tr(READ_FAILURE).into());
         }
         *self.pending.lock().unwrap() = Some(entries.to_vec());
         match self.updates.as_ref().unwrap().try_send(()) {
             Ok(()) | Err(TrySendError::Full(())) => Ok(()),
-            Err(TrySendError::Disconnected(())) => Err(NO_WORKER.into()),
+            Err(TrySendError::Disconnected(())) => Err(tr(NO_WORKER).into()),
         }
     }
 

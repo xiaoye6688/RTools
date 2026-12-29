@@ -1,6 +1,7 @@
 //! 负责显示快照和收集鼠标、键盘输入，不重复读取屏幕。
 
 use super::{Area, Canvas, Snapshot, pixel};
+use rtools_i18n::tr;
 
 use std::{
     ptr::{null, null_mut},
@@ -41,7 +42,7 @@ impl Overlay {
             })
         });
         if *atom == 0 {
-            return Err("无法注册选择窗口".into());
+            return Err(tr("无法注册选择窗口").into());
         }
         let window = unsafe {
             CreateWindowExW(
@@ -60,7 +61,7 @@ impl Overlay {
             )
         };
         if window.is_null() {
-            return Err("无法打开屏幕选择器".into());
+            return Err(tr("无法打开屏幕选择器").into());
         }
         unsafe {
             ShowWindow(window, SW_SHOW);
@@ -99,6 +100,15 @@ fn label(canvas: HDC, rect: Area, message: &str, color: u32) {
     }
 }
 
+// 为较长的本地化操作提示留出宽度，取色时仍让放大镜贴近指针。
+pub(super) fn preview_panel(monitor: Area, p: (i32, i32), selecting: bool) -> Area {
+    if selecting {
+        monitor.panel(p, 284, 34)
+    } else {
+        monitor.panel(p, 224, 98)
+    }
+}
+
 fn preview(
     frame: &Snapshot,
     canvas: HDC,
@@ -108,7 +118,7 @@ fn preview(
 ) -> Area {
     let (x, y) = p;
     let monitor = frame.size.monitor(p);
-    let panel = monitor.panel(p, 186, if selecting { 34 } else { 98 });
+    let panel = preview_panel(monitor, p, selecting);
     if selecting {
         let message = if let Some(a) = start {
             let area = Area::between(a, p);
@@ -118,7 +128,7 @@ fn preview(
             }
             format!("{} × {}    Esc", area.w, area.h)
         } else {
-            "拖动框选    Esc 取消".into()
+            tr("拖动框选    Esc 取消").into()
         };
         label(canvas, panel, &message, 0x00ff_aa33);
     } else {
@@ -128,7 +138,7 @@ fn preview(
         let pane = Area {
             x: panel.x + 92,
             y: panel.y + 8,
-            w: 88,
+            w: panel.w - 98,
             h: 38,
         };
         label(canvas, pane, &hex_color(rgb), color);
@@ -138,7 +148,7 @@ fn preview(
                 y: pane.y + 43,
                 ..pane
             },
-            "Esc 取消",
+            tr("Esc 取消"),
             0x0027_211b,
         );
         // 放大指针周围 11 × 11 像素；光标在边缘时局部裁剪。
@@ -185,22 +195,22 @@ pub(super) fn choose(frame: &Snapshot, selecting: bool) -> Result<Area, String> 
     let mut msg = MSG::default();
     loop {
         if began.elapsed() >= Duration::from_secs(90) {
-            return Err("选择超时，请重试".into());
+            return Err(tr("选择超时，请重试").into());
         }
         let active = unsafe { GetForegroundWindow() == overlay.0 };
         if focused && !active {
-            return Err(CANCELLED.into());
+            return Err(tr(CANCELLED).into());
         }
         focused |= active;
         if unsafe { GetAsyncKeyState(i32::from(VK_ESCAPE)) } < 0 {
-            return Err(CANCELLED.into());
+            return Err(tr(CANCELLED).into());
         }
         while unsafe { PeekMessageW(&mut msg, overlay.0, 0, 0, PM_REMOVE) } != 0 {
             match msg.message {
                 WM_RBUTTONDOWN | WM_CLOSE | WM_DISPLAYCHANGE | WM_QUIT => {
-                    return Err(CANCELLED.into());
+                    return Err(tr(CANCELLED).into());
                 }
-                WM_KEYDOWN if msg.wParam == VK_ESCAPE as usize => return Err(CANCELLED.into()),
+                WM_KEYDOWN if msg.wParam == VK_ESCAPE as usize => return Err(tr(CANCELLED).into()),
                 WM_PAINT => {
                     unsafe {
                         ValidateRect(overlay.0, null());
@@ -234,7 +244,7 @@ pub(super) fn choose(frame: &Snapshot, selecting: bool) -> Result<Area, String> 
         }
         let mut pos = POINT::default();
         if unsafe { IsWindow(overlay.0) == 0 || GetCursorPos(&mut pos) == 0 } {
-            return Err(CANCELLED.into());
+            return Err(tr(CANCELLED).into());
         }
         let current = frame.size.local(pos);
         if last != Some(current) {

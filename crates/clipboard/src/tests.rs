@@ -124,6 +124,20 @@ fn search_preserves_full_text_and_all_file_names() {
 }
 
 #[test]
+fn preview_refreshes_captions_without_translating_copied_text() {
+    let copied = Entry::new(1, text("已固定"));
+    assert!(matches!(
+        copied.preview(),
+        std::borrow::Cow::Borrowed("已固定")
+    ));
+    let mut image = Entry::new(2, sample_image());
+    image.text = "old caption".into();
+    assert_eq!(image.preview(), "图片 · 2 × 1");
+    assert!(image.matches("图片"));
+    assert!(!image.matches("old caption"));
+}
+
+#[test]
 fn reject_sensitive_or_excessive_samples() {
     for sample in [
         "",

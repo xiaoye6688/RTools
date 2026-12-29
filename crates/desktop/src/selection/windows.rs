@@ -1,6 +1,9 @@
 //! Windows 仅读取焦点控件的明确选区，不发送按键、不读取剪贴板或控件的完整值。
 
+mod container;
 mod explorer;
+mod source;
+pub use source::SelectionSource;
 
 use super::Selection;
 use ::windows::Win32::{
@@ -12,7 +15,9 @@ use ::windows::Win32::{
     UI::{
         Accessibility::{
             CUIAutomation8, IUIAutomation2, IUIAutomationElement, IUIAutomationTextPattern,
-            TextPatternRangeEndpoint_End, TextPatternRangeEndpoint_Start, UIA_TextPatternId,
+            TextPatternRangeEndpoint_End, TextPatternRangeEndpoint_Start, UIA_CONTROLTYPE_ID,
+            UIA_DataGridControlTypeId, UIA_DataItemControlTypeId, UIA_E_ELEMENTNOTAVAILABLE,
+            UIA_ListControlTypeId, UIA_ListItemControlTypeId, UIA_TextPatternId,
         },
         WindowsAndMessaging::{
             GUITHREADINFO, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, IsChild,
@@ -89,6 +94,10 @@ pub(super) fn read() -> Result<Selection, String> {
     let Some(source) = Foreground::capture() else {
         return Ok(Selection::Empty);
     };
+    read_from(source)
+}
+
+fn read_from(source: Foreground) -> Result<Selection, String> {
     let request = Request {
         source,
         deadline: Instant::now() + Duration::from_millis(1350),
@@ -106,7 +115,7 @@ pub(super) fn read() -> Result<Selection, String> {
     Ok(selection)
 }
 
-/// 虚拟控件没有自己的 HWND。只沿父链验证所属窗口，绝不向父控件请求文本。
+/// 浏览器的虚拟控件可能由其他进程实现，只按 UIA 父链和实际 HWND 验证归属。
 fn belongs_to_window(
     automation: &IUIAutomation2,
     focused: &IUIAutomationElement,
@@ -137,7 +146,21 @@ fn belongs_to_window(
     }
 }
 
-/// 只有不支持文本选区的控件才继续尝试资源管理器的文件视图。
+/// 文件列表也可能暴露空文本选区。重命名框和地址栏即使没有选文，也不能读取文件。
+fn may_read_files(text: &Selection, control: Option<UIA_CONTROLTYPE_ID>) -> bool {
+    matches!(text, Selection::Empty)
+        && control.is_some_and(|kind| {
+            [
+                UIA_ListItemControlTypeId,
+                UIA_ListControlTypeId,
+                UIA_DataItemControlTypeId,
+                UIA_DataGridControlTypeId,
+            ]
+            .contains(&kind)
+        })
+}
+
+/// 返回 None 时，调用方仍需验证活动 Shell 视图的身份和焦点。
 fn text_selection(request: &Request) -> Result<Option<Selection>, String> {
     request.check()?;
     // SAFETY: 在已初始化的 COM 线程内访问 UIA。未验证焦点或密码保护状态时不读取文本。
@@ -151,31 +174,86 @@ fn text_selection(request: &Request) -> Result<Option<Selection>, String> {
         automation
             .SetTransactionTimeout(300)
             .map_err(|_| READ_ERROR)?;
-        let focused = automation.GetFocusedElement().map_err(|_| READ_ERROR)?;
-        if !focused.CurrentHasKeyboardFocus().is_ok_and(|v| v.as_bool())
-            || !focused.CurrentIsPassword().is_ok_and(|v| !v.as_bool())
-            || !belongs_to_window(&automation, &focused, request)
-        {
-            return Ok(Some(Selection::Empty));
-        }
-        let Ok(pattern) =
-            focused.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)
-        else {
-            return Ok(None);
+        let focused = match automation.GetFocusedElement() {
+            Ok(element) => element,
+            Err(error) if error.code().0 as u32 == UIA_E_ELEMENTNOTAVAILABLE => {
+                wait_for_provider(request)?;
+                automation.GetFocusedElement().map_err(|_| READ_ERROR)?
+            }
+            Err(_) => return Err(READ_ERROR.into()),
         };
-        let result = selected_ranges(&pattern, request)?;
-        if !focused.CurrentHasKeyboardFocus().is_ok_and(|v| v.as_bool())
-            || !focused.CurrentIsPassword().is_ok_and(|v| !v.as_bool())
-        {
+        if !has_public_focus(&focused) || !belongs_to_window(&automation, &focused, request) {
             return Ok(Some(Selection::Empty));
         }
-        Ok(Some(result))
+        let kind = focused.CurrentControlType().ok();
+        let mut result = read_focused(&automation, &focused, kind, request)?;
+        if result == Selection::Empty && kind.is_some_and(container::text_candidate) {
+            // 只为可提供文本的控件短暂等待一次，文件列表等无需等待。
+            wait_for_provider(request)?;
+            if !still_focused(&automation, &focused) {
+                return Ok(Some(Selection::Empty));
+            }
+            result = read_focused(&automation, &focused, kind, request)?;
+        }
+        if !still_focused(&automation, &focused) {
+            return Ok(Some(Selection::Empty));
+        }
+        let read_files = may_read_files(&result, kind);
+        Ok((!read_files).then_some(result))
     }
+}
+
+fn wait_for_provider(request: &Request) -> Result<(), String> {
+    request.check()?;
+    std::thread::sleep(Duration::from_millis(45));
+    request.check()
+}
+
+fn has_public_focus(element: &IUIAutomationElement) -> bool {
+    // SAFETY: UIA 接口仅在持有 COM 会话的选区线程上使用，查询失败不放行。
+    unsafe {
+        element.CurrentHasKeyboardFocus().is_ok_and(|v| v.as_bool())
+            && element.CurrentIsPassword().is_ok_and(|v| !v.as_bool())
+    }
+}
+
+fn still_focused(automation: &IUIAutomation2, focused: &IUIAutomationElement) -> bool {
+    // SAFETY: 使用同一 UIA 客户端比较虚拟控件，不能只比较宿主窗口的 HWND。
+    unsafe {
+        automation.GetFocusedElement().is_ok_and(|current| {
+            automation
+                .CompareElements(focused, &current)
+                .is_ok_and(|v| v.as_bool())
+                && has_public_focus(&current)
+        })
+    }
+}
+
+fn read_focused(
+    automation: &IUIAutomation2,
+    focused: &IUIAutomationElement,
+    kind: Option<UIA_CONTROLTYPE_ID>,
+    request: &Request,
+) -> Result<Selection, String> {
+    request.check()?;
+    // SAFETY: 已校验焦点和窗口归属。独立的文本提供器即使只有插入点也不读取外层选区。
+    if let Ok(pattern) =
+        unsafe { focused.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) }
+    {
+        return selected_ranges(&pattern, request, None);
+    }
+    if let Some(scope) = container::Scope::nearest(automation, focused, kind, request)
+        && still_focused(automation, focused)
+    {
+        return selected_ranges(&scope.pattern, request, Some(&scope));
+    }
+    Ok(Selection::Empty)
 }
 
 fn selected_ranges(
     pattern: &IUIAutomationTextPattern,
     request: &Request,
+    scope: Option<&container::Scope<'_>>,
 ) -> Result<Selection, String> {
     let mut text = String::new();
     request.check()?;
@@ -202,6 +280,9 @@ fn selected_ranges(
                 >= 0
             {
                 continue;
+            }
+            if scope.is_some_and(|scope| !scope.includes(&range, request)) {
+                return Ok(Selection::Empty);
             }
             request.check()?;
             let value = range
@@ -239,6 +320,30 @@ fn append_range(text: &mut String, value: &[u16]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ::windows::Win32::UI::Accessibility::{UIA_DocumentControlTypeId, UIA_EditControlTypeId};
+
+    #[test]
+    fn only_an_empty_file_list_text_selection_can_fall_back_to_shell() {
+        for control in [
+            UIA_ListItemControlTypeId,
+            UIA_ListControlTypeId,
+            UIA_DataItemControlTypeId,
+            UIA_DataGridControlTypeId,
+        ] {
+            assert!(may_read_files(&Selection::Empty, Some(control)));
+            assert!(!may_read_files(
+                &Selection::Text("选文".into()),
+                Some(control)
+            ));
+        }
+        for control in [
+            None,
+            Some(UIA_EditControlTypeId),
+            Some(UIA_DocumentControlTypeId),
+        ] {
+            assert!(!may_read_files(&Selection::Empty, control));
+        }
+    }
 
     #[test]
     fn byte_limit_counts_separators_and_rejects_truncated_utf16() {

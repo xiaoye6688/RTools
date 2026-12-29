@@ -17,11 +17,11 @@ cargo run -p rtools-wasm --example uppercase -- "hello 世界，RTools!"
 cargo test -p rtools-wasm
 ```
 
-在桌面版试用时，将示例目录里的 `plugin.json` 和 `plugin.wasm` 放在 RTools 数据目录下的 `wasm-plugins/ascii-uppercase/`。重启应用或刷新插件列表，选择“英文转大写”，输入文本后运行。请只安装来源可信的插件。
+在桌面版试用时，将示例目录里的 `plugin.json` 和 `plugin.wasm` 放在 RTools 数据目录下的 `plugins/ascii-uppercase/`。已有的 `wasm-plugins/` 仍会读取，若存在同 ID 的旧目录则优先保留旧入口，避免绕过已停用状态。重启应用或刷新插件列表，选择“英文转大写”，输入文本后运行。请只安装来源可信的插件。
 
 ## 包格式
 
-每个插件占用 `wasm-plugins` 下的一个直接子目录。目录名与清单中的 `id` 完全一致，允许 1 至 64 个小写英文字母、数字、短横线或下划线。入口固定为 `plugin.wasm`。清单 `plugin.json` 使用 UTF-8，示例如下。
+每个手动安装的插件占用 `plugins` 或原有 `wasm-plugins` 下的一个直接子目录。目录名与清单中的 `id` 完全一致，允许 1 至 64 个小写英文字母、数字、短横线或下划线。入口固定为 `plugin.wasm`。清单 `plugin.json` 使用 UTF-8，示例如下。
 
 ```json
 {
@@ -44,6 +44,14 @@ cargo test -p rtools-wasm
 
 可参考 [plugin.wat](examples/ascii-uppercase/plugin.wat)。桌面运行时只加载编译后的 WASM 二进制，WAT 编译器仅作为示例和测试依赖。
 
+### 按界面语言选择文案
+
+需要多语言时，可额外导出 `rtools_set_language(ptr: i32, len: i32) -> ()`。宿主在分配用户输入前先调用一次 `alloc`，写入当前界面语言的 UTF-8 标签（如 `zh-CN`、`en-US`），再调用该函数。插件可以按完整标签、主要语言、默认文案的顺序查找翻译。语言回调只运行一次，切换语言后重新运行即可收到新值。
+
+标签最多 64 字节，按长度读取，无结尾零字节。请在回调内复制标签或选好文案，下一次分配输入时可能复用同一块内存。标签不占用 64 KiB 用户输入配额。未导出该函数的插件仍只分配一次输入，清单和导入规则保持不变。
+
+宿主集成测试可用 `rtools_wasm::run_localized(dir, input, "en-US")` 指定语言，`run(dir, input)` 默认传入 `zh-CN`。可参考[测试中的 WAT 示例](tests/runtime.rs)。
+
 ## 访问与资源限制
 
 | 项目 | 每次调用的限制 |
@@ -52,7 +60,7 @@ cargo test -p rtools-wasm
 | 输入和输出大小 | 输入 64 KiB，输出 256 KiB |
 | 线性内存 | 1 块，最多 8 MiB |
 | 表 | 最多 1 张表，4096 个元素 |
-| 执行预算 | 10,000,000 单位燃料，模块启动、分配与计算共用 |
+| 执行预算 | 10,000,000 单位燃料，模块启动、语言回调、分配与计算共用 |
 | 调用深度 | 128 层 |
 | 宿主导入 | 全部拒绝，包括 WASI、文件、网络、剪贴板和进程操作 |
 

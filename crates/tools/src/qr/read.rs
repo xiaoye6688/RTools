@@ -1,6 +1,7 @@
 //! In-memory QR recognition. Decoded text is returned verbatim, never executed or logged.
 use image::{DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, Limits, Luma};
 use quircs::{DataType, Eci, Quirc};
+use rtools_i18n::tr;
 use std::io::Cursor;
 
 const MAX_BYTES: usize = 32 * 1024 * 1024;
@@ -25,28 +26,28 @@ pub fn read_qr_png_or_jpeg(bytes: &[u8]) -> Result<String, String> {
         let codes = scanner.identify(gray.width() as usize, gray.height() as usize, &gray);
         for data in codes.filter_map(|code| code.ok()?.decode().ok()) {
             if found.replace(data).is_some() {
-                return Err(MULTIPLE.into());
+                return Err(tr(MULTIPLE).into());
             }
         }
     }
-    let data = found.ok_or(NOT_FOUND)?;
+    let data = found.ok_or_else(|| tr(NOT_FOUND))?;
     if data.data_type == Some(DataType::Kanji)
         || !matches!(data.eci, None | Some(Eci::Utf8))
         || data.payload.is_empty()
         || data.payload.contains(&0)
     {
-        return Err(NOT_TEXT.into());
+        return Err(tr(NOT_TEXT).into());
     }
-    String::from_utf8(data.payload).map_err(|_| NOT_TEXT.into())
+    String::from_utf8(data.payload).map_err(|_| tr(NOT_TEXT).into())
 }
 
 fn grayscale(bytes: &[u8]) -> Result<GrayImage, String> {
     if bytes.len() > MAX_BYTES {
-        return Err("图片超过 32 MiB，请先裁剪或压缩".into());
+        return Err(tr("图片超过 32 MiB，请先裁剪或压缩").into());
     }
     let format = match image::guess_format(bytes) {
         Ok(f @ (ImageFormat::Png | ImageFormat::Jpeg)) => f,
-        _ => return Err("二维码识别仅支持 PNG 和 JPEG 图片".into()),
+        _ => return Err(tr("二维码识别仅支持 PNG 和 JPEG 图片").into()),
     };
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_EDGE);
@@ -56,14 +57,14 @@ fn grayscale(bytes: &[u8]) -> Result<GrayImage, String> {
     reader.limits(limits);
     let mut decoder = reader
         .into_decoder()
-        .map_err(|_| "无法读取图片，请检查文件格式和尺寸")?;
+        .map_err(|_| tr("无法读取图片，请检查文件格式和尺寸"))?;
     let (width, height) = decoder.dimensions();
     if u64::from(width) * u64::from(height) > MAX_PIXELS || decoder.total_bytes() > MAX_ALLOC {
-        return Err("图片尺寸过大，请裁剪到 3200 万像素以内".into());
+        return Err(tr("图片尺寸过大，请裁剪到 3200 万像素以内").into());
     }
     let orientation = decoder.orientation().ok();
     let mut image =
-        DynamicImage::from_decoder(decoder).map_err(|_| "图片解码失败，请检查文件是否完整")?;
+        DynamicImage::from_decoder(decoder).map_err(|_| tr("图片解码失败，请检查文件是否完整"))?;
     if let Some(orientation) = orientation {
         image.apply_orientation(orientation);
     }

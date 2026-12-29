@@ -2,6 +2,7 @@ use chrono::{
     DateTime, Datelike, Days, Local, Months, NaiveDate, NaiveDateTime, TimeDelta, TimeZone, Utc,
 };
 use chrono_tz::Tz;
+use rtools_i18n::tr;
 
 const DISPLAY: &str = "%Y-%m-%d %H:%M:%S%.3f %:z";
 const WORLD: &[(&str, Tz)] = &[
@@ -20,7 +21,7 @@ fn supported(year: i32) -> Result<(), String> {
     if (1602..=9998).contains(&year) {
         Ok(())
     } else {
-        Err("请输入 1602 至 9998 年之间的时间".into())
+        Err(tr("请输入 1602 至 9998 年之间的时间").into())
     }
 }
 
@@ -39,7 +40,7 @@ fn parse_date(input: &str) -> Result<DateTime<Utc>, String> {
                 .ok()?
                 .and_hms_opt(0, 0, 0)
         })
-        .ok_or("请输入日期时间，如 2026-12-28 12:00:00 或带时区的 ISO 8601 日期")?;
+        .ok_or_else(|| tr("请输入日期时间，如 2026-12-28 12:00:00 或带时区的 ISO 8601 日期"))?;
     local_time(date)
 }
 
@@ -49,7 +50,7 @@ fn local_time(date: NaiveDateTime) -> Result<DateTime<Utc>, String> {
         .from_local_datetime(&date)
         .single()
         .map(|time| time.to_utc())
-        .ok_or_else(|| "本地时间不存在或有歧义，请补充时区偏移量".into())
+        .ok_or_else(|| tr("本地时间不存在或有歧义，请补充时区偏移量").into())
 }
 
 /// The launcher accepts calendar expressions such as 2024-01-31 + 1 month.
@@ -83,8 +84,16 @@ pub(crate) fn expression(text: &str) -> Option<Result<String, String>> {
         if rest.is_empty() {
             // A plain date is most useful as a weekday lookup.
             let weekday = dt.with_timezone(&Local).weekday().num_days_from_monday();
-            let names = ["一", "二", "三", "四", "五", "六", "日"];
-            Ok(format!("{base} 星期{}", names[weekday as usize]))
+            let names = [
+                "星期一",
+                "星期二",
+                "星期三",
+                "星期四",
+                "星期五",
+                "星期六",
+                "星期日",
+            ];
+            Ok(format!("{base} {}", tr(names[weekday as usize])))
         } else {
             shift(dt, rest, timed)
         }
@@ -92,13 +101,13 @@ pub(crate) fn expression(text: &str) -> Option<Result<String, String>> {
 }
 
 fn shift(dt: DateTime<Utc>, offset: &str, timed: bool) -> Result<String, String> {
-    let overflow = "日期超出可表示范围";
+    let overflow = tr("日期超出可表示范围");
     let backward = offset.starts_with('-');
     let rest = offset[1..].trim_start();
     let len = rest.bytes().take_while(u8::is_ascii_digit).count();
     let n = rest[..len]
         .parse::<u32>()
-        .map_err(|_| "请输入非负整数作为日期偏移量")?;
+        .map_err(|_| tr("请输入非负整数作为日期偏移量"))?;
     let unit = rest[len..].trim();
     let amount = if backward {
         -i64::from(n)
@@ -142,7 +151,7 @@ fn shift(dt: DateTime<Utc>, offset: &str, timed: bool) -> Result<String, String>
                     local.checked_add_months(months)
                 }
             }
-            _ => return Err("请指定年、月、周、天、小时或分钟".into()),
+            _ => return Err(tr("请指定年、月、周、天、小时或分钟").into()),
         }
         .ok_or(overflow)?;
         // Reject non-existent local wall times around a DST transition.
@@ -163,14 +172,14 @@ fn parse(input: &str, mode: usize) -> Result<DateTime<Utc>, String> {
         return Ok(Utc::now());
     }
     if input.len() > 96 {
-        return Err("时间输入过长".into());
+        return Err(tr("时间输入过长").into());
     }
     if mode == 3 || mode == 4 {
         return parse_date(input);
     }
     let Ok(n) = input.parse::<i64>() else {
         if mode == 1 || mode == 2 {
-            return Err("时间戳须为整数".into());
+            return Err(tr("时间戳须为整数").into());
         }
         return parse_date(input);
     };
@@ -179,7 +188,7 @@ fn parse(input: &str, mode: usize) -> Result<DateTime<Utc>, String> {
     } else {
         DateTime::from_timestamp(n, 0)
     }
-    .ok_or_else(|| "时间戳超出范围".into())
+    .ok_or_else(|| tr("时间戳超出范围").into())
 }
 
 pub(crate) fn run(input: &str, target: &str, mode: usize) -> Result<String, String> {
@@ -192,7 +201,7 @@ pub(crate) fn run(input: &str, target: &str, mode: usize) -> Result<String, Stri
         1 | 2 => Ok(time.with_timezone(&Local).format(DISPLAY).to_string()),
         3 => Ok(time.timestamp().to_string()),
         4 => Ok(time.timestamp_millis().to_string()),
-        _ => Err("无效时间模式".into()),
+        _ => Err(tr("无效时间模式").into()),
     }
 }
 
@@ -224,7 +233,7 @@ pub fn timestamp_summary(input: &str, target: &str, world: bool) -> Result<TimeS
                     .map(|(_, zone)| *zone)
                     .ok_or(())
             })
-            .map_err(|_| "无效时区，请输入 Asia/Shanghai、Europe/London 等时区名")?;
+            .map_err(|_| tr("无效时区，请输入 Asia/Shanghai、Europe/London 等时区名"))?;
         fields.push((
             zone.to_string(),
             time.with_timezone(&zone).format(DISPLAY).to_string(),

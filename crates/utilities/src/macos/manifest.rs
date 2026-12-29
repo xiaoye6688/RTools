@@ -1,9 +1,10 @@
-//! 使用主线程的 NSOpenPanel 选择单个清单。回调只传出路径，文件检查仍在工作线程。
+//! 用主线程的 NSOpenPanel 选择清单或输入文件。回调只传出路径，文件检查仍在工作线程。
 
+use crate::{MAX_INPUT_FILES, selected_files::matches_extension};
 use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use objc2::{
-    MainThreadMarker, MainThreadOnly, define_class, msg_send,
+    DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::Retained,
     runtime::{AnyObject, ProtocolObject},
 };
@@ -11,74 +12,116 @@ use objc2_app_kit::{
     NSApplication, NSModalResponse, NSModalResponseCancel, NSModalResponseOK, NSOpenPanel,
     NSOpenSavePanelDelegate,
 };
-use objc2_foundation::{NSObject, NSObjectProtocol, NSURL, ns_string};
+use objc2_foundation::{NSObject, NSObjectProtocol, NSString, NSURL, ns_string};
+use rtools_i18n::{tr, trf};
 use std::{path::PathBuf, sync::mpsc};
 
+enum Filter {
+    Manifest,
+    Files(Vec<String>),
+}
+
+impl Filter {
+    fn enabled_url(&self, url: &NSURL) -> bool {
+        if !url.isFileURL() {
+            return false;
+        }
+        if url.hasDirectoryPath() {
+            return true;
+        }
+        match self {
+            Self::Manifest => url.lastPathComponent().as_deref() == Some(ns_string!("plugin.json")),
+            Self::Files(extensions) => url
+                .to_file_path()
+                .is_some_and(|path| matches_extension(&path, extensions)),
+        }
+    }
+}
+
 define_class!(
-    // SAFETY: 无实例变量的 NSObject 子类，仅供主线程的面板使用。
+    // SAFETY: NSObject 无额外子类约束，筛选规则归此主线程委托独立持有。
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    struct RToolsManifestFilter;
+    #[ivars = Filter]
+    struct RToolsFileFilter;
 
     // SAFETY: 继承 NSObject 的协议实现。
-    unsafe impl NSObjectProtocol for RToolsManifestFilter {}
+    unsafe impl NSObjectProtocol for RToolsFileFilter {}
 
     // SAFETY: 签名与面板委托一致。URL 仅在回调期间借用，不进行磁盘访问。
-    unsafe impl NSOpenSavePanelDelegate for RToolsManifestFilter {
+    unsafe impl NSOpenSavePanelDelegate for RToolsFileFilter {
         #[unsafe(method(panel:shouldEnableURL:))]
         fn should_enable(&self, _sender: &AnyObject, url: &NSURL) -> bool {
-            enabled_url(url)
+            self.ivars().enabled_url(url)
         }
     }
 );
 
-fn enabled_url(url: &NSURL) -> bool {
-    url.isFileURL()
-        && (url.hasDirectoryPath()
-            || url.lastPathComponent().as_deref() == Some(ns_string!("plugin.json")))
-}
-
-fn selection(panel: &NSOpenPanel, response: NSModalResponse) -> Result<Option<PathBuf>, String> {
+fn selection(panel: &NSOpenPanel, response: NSModalResponse) -> Result<Vec<PathBuf>, String> {
     if response == NSModalResponseCancel {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     if response != NSModalResponseOK {
-        return Err("系统未能显示文件选择窗口".into());
+        return Err(tr("系统未能显示文件选择窗口").into());
     }
-    panel
-        .URL()
-        .filter(|url| url.isFileURL())
-        .and_then(|url| url.to_file_path())
-        .map(Some)
-        .ok_or_else(|| "无法获取插件清单的本地路径".into())
+    let urls = panel.URLs();
+    let count = urls.count();
+    if count == 0 {
+        return Err(tr("没有可用的文件路径").into());
+    }
+    if count > MAX_INPUT_FILES {
+        return Err(trf!("一次最多选择 {} 个文件", MAX_INPUT_FILES));
+    }
+    (0..count)
+        .map(|index| {
+            let url = urls.objectAtIndex(index);
+            if !url.isFileURL() {
+                return Err(tr("请选择本地文件").into());
+            }
+            url.to_file_path()
+                .ok_or_else(|| tr("无法获取本地路径").into())
+        })
+        .collect()
 }
 
 pub(crate) fn choose_plugin_manifest() -> Result<Option<PathBuf>, String> {
+    Ok(choose(Filter::Manifest)?.pop())
+}
+
+pub(crate) fn choose_plugin_files(extensions: &[String]) -> Result<Vec<PathBuf>, String> {
+    choose(Filter::Files(extensions.to_vec()))
+}
+
+fn choose(filter: Filter) -> Result<Vec<PathBuf>, String> {
     if MainThreadMarker::new().is_some() {
-        return Err("请在后台线程调用插件选择器".into());
+        return Err(tr("请在后台线程调用插件选择器").into());
     }
     let (reply, receive) = mpsc::sync_channel(1);
     DispatchQueue::main().exec_async(move || {
         let Some(mtm) = MainThreadMarker::new() else {
-            let _ = reply.try_send(Err("未能在主线程打开文件选择窗口".into()));
+            let _ = reply.try_send(Err(tr("未能在主线程打开文件选择窗口").into()));
             return;
         };
         let parent = NSApplication::sharedApplication(mtm).keyWindow();
         let panel = NSOpenPanel::openPanel(mtm);
-        panel.setMessage(Some(ns_string!(
-            "请选择 uTools 插件目录中的 plugin.json 文件"
-        )));
-        panel.setPrompt(Some(ns_string!("选择")));
+        let multiple = matches!(filter, Filter::Files(_));
+        let message = if multiple {
+            tr("选择要交给插件的本地文件")
+        } else {
+            tr("请选择 uTools 插件目录中的 plugin.json 文件")
+        };
+        panel.setMessage(Some(&NSString::from_str(message)));
+        panel.setPrompt(Some(&NSString::from_str(tr("选择"))));
         panel.setCanChooseFiles(true);
         panel.setCanChooseDirectories(false);
         panel.setCanCreateDirectories(false);
         panel.setCanDownloadUbiquitousContents(false);
-        panel.setAllowsMultipleSelection(false);
+        panel.setAllowsMultipleSelection(multiple);
         panel.setResolvesAliases(false);
 
-        // SAFETY: 主线程初始化无自定义状态的 NSObject 子类，返回值由 Retained 管理。
-        let filter: Retained<RToolsManifestFilter> =
-            unsafe { msg_send![RToolsManifestFilter::alloc(mtm), init] };
+        let allocated = RToolsFileFilter::alloc(mtm).set_ivars(filter);
+        // SAFETY: 筛选条件已初始化，使用 NSObject 的 init，Retained 持有到面板关闭。
+        let filter: Retained<RToolsFileFilter> = unsafe { msg_send![super(allocated), init] };
         // SAFETY: 面板弱引用委托，完成回调持有强引用直至解除关联。
         unsafe { panel.setDelegate(Some(ProtocolObject::from_ref(&*filter))) };
         let displayed = panel.clone();
@@ -94,7 +137,7 @@ pub(crate) fn choose_plugin_manifest() -> Result<Option<PathBuf>, String> {
             panel.beginWithCompletionHandler(&handler);
         }
     });
-    receive.recv().map_err(|_| "文件选择窗口已关闭")?
+    receive.recv().map_err(|_| tr("文件选择窗口已关闭"))?
 }
 
 #[cfg(test)]
@@ -108,9 +151,25 @@ mod tests {
             let folder = NSURL::from_directory_path(&dir).unwrap();
             let manifest = NSURL::from_file_path(dir.join("plugin.json")).unwrap();
             let script = NSURL::from_file_path(dir.join("preload.js")).unwrap();
-            assert!(enabled_url(&folder));
-            assert!(enabled_url(&manifest));
-            assert!(!enabled_url(&script));
+            let filter = Filter::Manifest;
+            assert!(filter.enabled_url(&folder));
+            assert!(filter.enabled_url(&manifest));
+            assert!(!filter.enabled_url(&script));
+        });
+    }
+
+    #[test]
+    fn file_filter_keeps_navigation_and_matches_extensions_case_insensitively() {
+        objc2::rc::autoreleasepool(|_| {
+            let dir = std::env::temp_dir().join("本地插件");
+            let folder = NSURL::from_directory_path(&dir).unwrap();
+            let image = NSURL::from_file_path(dir.join("测试.PNG")).unwrap();
+            let other = NSURL::from_file_path(dir.join("测试.png.txt")).unwrap();
+            let filter = Filter::Files(vec!["jpg".into(), "png".into()]);
+            assert!(filter.enabled_url(&folder));
+            assert!(filter.enabled_url(&image));
+            assert!(!filter.enabled_url(&other));
+            assert!(Filter::Files(Vec::new()).enabled_url(&other));
         });
     }
 }

@@ -1,5 +1,15 @@
 //! Native desktop integration. Only the UI thread calls show, resize and hide.
 
+// 仅翻译操作失败的提示，平台返回的选文、路径、网络名称和凭据原样交还。
+fn localize_error(reason: String) -> String {
+    let message = rtools_i18n::tr(&reason);
+    if message == reason {
+        reason
+    } else {
+        message.to_owned()
+    }
+}
+
 /// 快捷窗边框与系统裁剪共用逻辑像素，缩放由各平台处理。
 pub const LAUNCHER_RADIUS: f32 = 11.0;
 
@@ -7,6 +17,11 @@ pub const LAUNCHER_RADIUS: f32 = 11.0;
 pub enum Event {
     Toggle,
     SuperPanel,
+    #[cfg(windows)]
+    PanelFrom(SelectionSource),
+    /// 只收起产生该次外部点击的浮窗，避免过期通知关闭下一次会话。
+    #[cfg(windows)]
+    OutsidePanel(u64),
     PanelError(&'static str),
     Show,
     Main,
@@ -29,6 +44,8 @@ mod wifi;
 pub use wifi::{current_password, current_ssid, request_ssid};
 
 mod selection;
+#[cfg(windows)]
+pub use selection::SelectionSource;
 pub use selection::{Selection, read_selection};
 
 #[cfg(windows)]

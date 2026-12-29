@@ -9,11 +9,13 @@ fn preview_stays_inside_a_shorter_offset_monitor() {
         h: 1080,
     };
     for point in [(1920, 200), (3839, 200), (1920, 1279), (3839, 1279)] {
-        let panel = monitor.panel(point, 186, 98);
-        assert!(panel.x >= monitor.x && panel.y >= monitor.y);
-        assert!(panel.x + panel.w <= 3840 && panel.y + panel.h <= 1280);
-        assert!(panel.x > point.0 || panel.x + panel.w < point.0);
-        assert!(panel.y > point.1 || panel.y + panel.h < point.1);
+        for selecting in [false, true] {
+            let panel = overlay::preview_panel(monitor, point, selecting);
+            assert!(panel.x >= monitor.x && panel.y >= monitor.y);
+            assert!(panel.x + panel.w <= 3840 && panel.y + panel.h <= 1280);
+            assert!(panel.x > point.0 || panel.x + panel.w < point.0);
+            assert!(panel.y > point.1 || panel.y + panel.h < point.1);
+        }
     }
 }
 

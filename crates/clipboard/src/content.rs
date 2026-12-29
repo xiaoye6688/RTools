@@ -7,8 +7,10 @@ pub(crate) use images::decode_dib;
 pub(crate) use images::decode_image;
 use images::thumbnail_dimensions;
 pub(crate) use images::{decode_png, dimensions_allowed, encode_image};
+use rtools_i18n::{tr, trf};
 
 use std::{
+    borrow::Cow,
     fmt,
     path::{Path, PathBuf},
     sync::Arc,
@@ -29,7 +31,7 @@ pub enum Kind {
 #[cfg_attr(windows, derive(serde::Serialize, serde::Deserialize))]
 pub struct Entry {
     pub id: u64,
-    /// Compact display caption. Use copy() to restore the complete, original data.
+    /// Caption at capture time. Use preview() for display and copy() to restore the original data.
     #[cfg_attr(windows, serde(skip))]
     pub text: String,
     pub pinned: bool,
@@ -65,6 +67,14 @@ impl Entry {
         }
     }
 
+    /// Rebuild file and image captions in the current language, leaving copied text untouched.
+    pub fn preview(&self) -> Cow<'_, str> {
+        match self.kind() {
+            Kind::Text => Cow::Borrowed(&self.text),
+            Kind::Files | Kind::Image => Cow::Owned(self.data.caption()),
+        }
+    }
+
     pub fn matches(&self, query: &str) -> bool {
         let query = query.trim();
         if query.is_empty() {
@@ -74,7 +84,7 @@ impl Entry {
         let needle = query.to_lowercase();
         let fold = needle.chars().any(char::is_lowercase);
         let contains = |s: &str| s.contains(&needle) || fold && s.to_lowercase().contains(&needle);
-        contains(&self.text)
+        contains(&self.preview())
             || match &*self.data {
                 Content::Text(value) => contains(value),
                 Content::Files(files) => files.iter().any(|file| contains(&file.to_string_lossy())),
@@ -129,12 +139,12 @@ impl Entry {
             Content::Files(files) => {
                 // Preserve an Explorer/Finder copy. Never turn it into a move, or a pasted command.
                 if files.iter().any(|p| !p.exists()) {
-                    return Err("部分文件已移动或无权访问，未更改剪贴板".into());
+                    return Err(tr("部分文件已移动或无权访问，未更改剪贴板").into());
                 }
                 clipboard()?
                     .set()
                     .file_list(files)
-                    .map_err(|_| "复制文件列表失败".into())
+                    .map_err(|_| tr("复制文件列表失败").into())
             }
         }
     }
@@ -220,12 +230,12 @@ impl Content {
                     .map(|s| s.to_string_lossy())
                     .unwrap_or_default();
                 if files.len() == 1 {
-                    format!("文件 · {}", preview(&name))
+                    trf!("文件 · {}", preview(&name))
                 } else {
-                    format!("{} 个文件 · {}", files.len(), preview(&name))
+                    trf!("{} 个文件 · {}", files.len(), preview(&name))
                 }
             }
-            Self::Image { width, height, .. } => format!("图片 · {width} × {height}"),
+            Self::Image { width, height, .. } => trf!("图片 · {} × {}", width, height),
         }
     }
 }
@@ -326,27 +336,27 @@ fn looks_sensitive(text: &str) -> bool {
 }
 
 pub(crate) fn clipboard() -> Result<Clipboard, String> {
-    Clipboard::new().map_err(|_| "系统剪贴板当前不可用".into())
+    Clipboard::new().map_err(|_| tr("系统剪贴板当前不可用").into())
 }
 
 pub fn copy_text(text: &str) -> Result<(), String> {
     if text.contains('\0') {
-        return Err("文本含有空字符".into());
+        return Err(tr("文本含有空字符").into());
     }
     clipboard()?
         .set_text(text)
-        .map_err(|_| "写入剪贴板失败".into())
+        .map_err(|_| tr("写入剪贴板失败").into())
 }
 
 pub fn read_text() -> Result<String, String> {
     clipboard()?
         .get_text()
-        .map_err(|_| "剪贴板中没有可用的文本".into())
+        .map_err(|_| tr("剪贴板中没有可用的文本").into())
 }
 
 pub fn copy_png(data: &[u8]) -> Result<(), String> {
     let image = decode_png(data)?;
     clipboard()?
         .set_image(image)
-        .map_err(|_| "写入图片失败".into())
+        .map_err(|_| tr("写入图片失败").into())
 }
