@@ -249,9 +249,10 @@ mod tests {
     #[test]
     fn reads_only_existing_files_within_budget() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        #[cfg(unix)]
-        let root = root.canonicalize().unwrap();
+        // 临时目录可能使用短路径或链接。模拟文件选择器返回的普通绝对路径。
+        let root = dir.path().canonicalize().unwrap();
+        #[cfg(windows)]
+        let root = Path::new(root.to_str().unwrap().strip_prefix(r"\\?\").unwrap());
         let file = root.join("测试 文件.bin");
         let missing = read_selected_file(&file, 4).unwrap_err();
         assert!(!missing.contains("测试 文件.bin"));

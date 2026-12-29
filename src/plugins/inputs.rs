@@ -90,9 +90,10 @@ mod tests {
     use std::fs;
 
     fn file(dir: &tempfile::TempDir) -> PathBuf {
-        let root = dir.path();
-        #[cfg(unix)]
-        let root = root.canonicalize().unwrap();
+        // 临时目录可能使用短路径或链接。模拟文件选择器返回的普通绝对路径。
+        let root = dir.path().canonicalize().unwrap();
+        #[cfg(windows)]
+        let root = std::path::Path::new(root.to_str().unwrap().strip_prefix(r"\\?\").unwrap());
         root.join("图 1.JpG")
     }
 
