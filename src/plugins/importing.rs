@@ -10,7 +10,7 @@ use std::{path::PathBuf, sync::Arc};
 
 impl Panel {
     pub(super) fn preview_import(&mut self, path: Option<PathBuf>) -> Task<Msg> {
-        if self.busy()
+        if self.local_busy()
             || self.removing.is_some()
             || self.importing.is_some()
             || !matches!(self.page, Page::Local | Page::Market)
@@ -69,7 +69,7 @@ impl Panel {
     }
 
     pub(super) fn install_import(&mut self) -> Task<Msg> {
-        if self.busy() || !matches!(self.page, Page::Local) {
+        if self.local_busy() || !matches!(self.page, Page::Local) {
             return Task::none();
         }
         let Some(preview) = self.importing.take() else {
@@ -108,6 +108,30 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_import_does_not_wait_for_market_listing() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("crates/plugins/examples/utools-text");
+        let preview = Arc::new(utools::preview(&dir).unwrap());
+        let mut panel = Panel::with_plugins(vec![]);
+        let _ = panel.update(Msg::Market);
+        assert!(panel.listing && !panel.local_busy());
+        let _ = panel.update(Msg::PreviewImport(dir));
+        assert!(panel.previewing && panel.local_busy());
+        let _ = panel.update(Msg::Previewed(
+            panel.runner.revision,
+            Ok(Some(preview.clone())),
+        ));
+        assert!(panel.importing.is_some() && !panel.local_busy());
+        // 仅检查任务分发，不执行写入本机插件目录的任务。
+        let _ = panel.update(Msg::ConfirmImport);
+        assert_eq!(panel.installing.as_ref(), Some(&preview.id));
+        let _ = panel.update(Msg::Listed(Err("超时".into())));
+        assert!(panel.local_busy() && !panel.market_open());
+        assert_eq!(panel.message.as_deref(), Some("正在导入插件…"));
+    }
+
     #[test]
     fn cancelled_or_late_previews_cannot_install_or_change_the_page() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

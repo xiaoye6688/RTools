@@ -16,7 +16,7 @@ impl Panel {
         let open = button(text("导入 uTools 插件").size(13))
             .style(style::primary)
             .padding([7, 12])
-            .on_press_maybe((!self.busy()).then_some(Msg::ImportUtools));
+            .on_press_maybe((!self.local_busy()).then_some(Msg::ImportUtools));
         let help = column![
             text("选择解压后的 plugin.json，或将插件文件夹、清单拖入主窗口。不支持 .upx 安装包。")
                 .size(13),
@@ -86,7 +86,7 @@ impl Panel {
             button(text("确认导入").size(13))
                 .style(style::primary)
                 .padding([7, 14])
-                .on_press_maybe((!self.busy()).then_some(Msg::ConfirmImport)),
+                .on_press_maybe((!self.local_busy()).then_some(Msg::ConfirmImport)),
         ]
         .align_y(Center)
         .spacing(8);

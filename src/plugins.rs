@@ -326,8 +326,12 @@ impl Panel {
     }
 
     fn busy(&self) -> bool {
-        self.listing
-            || self.previewing
+        self.listing || self.local_busy()
+    }
+
+    // 在线目录查询不会改写本地文件或插件列表，离线导入无需等它返回。
+    fn local_busy(&self) -> bool {
+        self.previewing
             || self.refreshing
             || self.installing.is_some()
             || self.runner.busy
