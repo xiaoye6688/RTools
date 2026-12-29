@@ -120,7 +120,11 @@ fn decode_bytes(input: &str, url: bool) -> Result<String, String> {
         } else {
             byte
         };
-        let lo = bytes.next().ok_or("十六进制编码须成对出现")?;
+        let lo = bytes.next().ok_or(if url {
+            "不完整的 URL 转义"
+        } else {
+            "十六进制编码须成对出现"
+        })?;
         decoded.push((hex(hi)? << 4) | hex(lo)?);
     }
     utf8(decoded)
@@ -219,9 +223,11 @@ mod tests {
 
     #[test]
     fn reject_malformed_encodings() {
+        for input in ["%", "%A"] {
+            assert_eq!(run(input, 7).unwrap_err(), "不完整的 URL 转义");
+        }
         for (input, mode) in [
             ("====", 5),
-            ("%", 7),
             ("%Q1", 7),
             ("ff", 9),
             ("abc", 9),

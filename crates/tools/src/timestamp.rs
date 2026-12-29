@@ -183,47 +183,77 @@ fn parse(input: &str, mode: usize) -> Result<DateTime<Utc>, String> {
 }
 
 pub(crate) fn run(input: &str, target: &str, mode: usize) -> Result<String, String> {
+    if matches!(mode, 0 | 5) {
+        return timestamp_summary(input, target, mode == 5).map(|summary| summary.text);
+    }
     let time = parse(input.trim(), mode)?;
     supported(time.year())?;
-    let local = time.with_timezone(&Local).format(DISPLAY).to_string();
     match mode {
-        1 | 2 => Ok(local),
+        1 | 2 => Ok(time.with_timezone(&Local).format(DISPLAY).to_string()),
         3 => Ok(time.timestamp().to_string()),
         4 => Ok(time.timestamp_millis().to_string()),
-        0 | 5 => {
-            let mut lines = vec![
-                format!("本地  {local}"),
-                format!("UTC   {}", time.format(DISPLAY)),
-            ];
-            if !target.trim().is_empty() {
-                let zone = target
-                    .trim()
-                    .parse::<Tz>()
-                    .or_else(|_| {
-                        WORLD
-                            .iter()
-                            .find(|(city, _)| *city == target.trim())
-                            .map(|(_, tz)| *tz)
-                            .ok_or(())
-                    })
-                    .map_err(|_| "无效时区，请输入 Asia/Shanghai、Europe/London 等时区名")?;
-                lines.push(format!(
-                    "{zone}  {}",
-                    time.with_timezone(&zone).format(DISPLAY)
-                ));
-            }
-            if mode == 5 {
-                lines.extend(WORLD.iter().map(|(city, tz)| {
-                    format!("{city}  {}", time.with_timezone(tz).format(DISPLAY))
-                }));
-            } else {
-                lines.push(format!("秒      {}", time.timestamp()));
-                lines.push(format!("毫秒  {}", time.timestamp_millis()));
-            }
-            Ok(lines.join("\n"))
-        }
         _ => Err("无效时间模式".into()),
     }
+}
+
+/// 整体文本与各项均来自同一时刻，复制单项时无须重新读时钟。
+pub struct TimeSummary {
+    pub text: String,
+    pub fields: Vec<(String, String)>,
+}
+
+/// 按本地、UTC、可选目标时区及秒/毫秒或世界时钟生成结果。无效日期或时区返回错误。
+pub fn timestamp_summary(input: &str, target: &str, world: bool) -> Result<TimeSummary, String> {
+    let time = parse(input.trim(), 0)?;
+    supported(time.year())?;
+    let mut fields = vec![
+        (
+            "本地".to_owned(),
+            time.with_timezone(&Local).format(DISPLAY).to_string(),
+        ),
+        ("UTC".to_owned(), time.format(DISPLAY).to_string()),
+    ];
+    if !target.trim().is_empty() {
+        let zone = target
+            .trim()
+            .parse::<Tz>()
+            .or_else(|_| {
+                WORLD
+                    .iter()
+                    .find(|(city, _)| *city == target.trim())
+                    .map(|(_, zone)| *zone)
+                    .ok_or(())
+            })
+            .map_err(|_| "无效时区，请输入 Asia/Shanghai、Europe/London 等时区名")?;
+        fields.push((
+            zone.to_string(),
+            time.with_timezone(&zone).format(DISPLAY).to_string(),
+        ));
+    }
+    if world {
+        fields.extend(WORLD.iter().map(|(city, zone)| {
+            (
+                (*city).to_owned(),
+                time.with_timezone(zone).format(DISPLAY).to_string(),
+            )
+        }));
+    } else {
+        fields.push(("秒".into(), time.timestamp().to_string()));
+        fields.push(("毫秒".into(), time.timestamp_millis().to_string()));
+    }
+    let text = fields
+        .iter()
+        .map(|(name, value)| {
+            let gap = match name.as_str() {
+                "秒" => "      ",
+                "UTC" => "   ",
+                _ => "  ",
+            };
+            format!("{name}{gap}{value}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    Ok(TimeSummary { text, fields })
 }
 
 #[cfg(test)]
