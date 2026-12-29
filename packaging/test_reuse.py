@@ -6,6 +6,7 @@ import os
 import subprocess
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import reuse
 
@@ -16,7 +17,7 @@ class ReuseTests(unittest.TestCase):
 
     def setUp(self):
         platforms = ["windows-x64", "windows-arm64", "macos-x64", "macos-arm64"]
-        self.run_info = dict(id=123, event="push", head_branch="rust-native", head_sha=self.sha,
+        self.run_info = dict(id=123, event="push", head_branch="main", head_sha=self.sha,
                              head_repository={"full_name": self.repo}, status="completed",
                              path=".github/workflows/rust-desktop.yml", conclusion="success")
         names = ["Test / windows-2025", "Test / macos-26-intel"] + [f"Build / {p}" for p in platforms]
@@ -26,14 +27,17 @@ class ReuseTests(unittest.TestCase):
 
     def select(self):
         with patch("reuse.api", side_effect=[{"workflow_runs": [self.run_info]},
-                                              {"jobs": self.jobs}, {"artifacts": self.files}]):
-            return reuse.find_run(self.repo, self.sha, "1.2.3")
+                                              {"jobs": self.jobs}, {"artifacts": self.files}]) as api:
+            result = reuse.find_run(self.repo, self.sha, "1.2.3")
+            query = parse_qs(urlsplit(api.call_args_list[0].args[0]).query)
+            self.assertEqual(query.get("branch"), ["main"])
+            return result
 
     def test_complete_branch_build(self):
         self.assertEqual(self.select(), 123)
 
     def test_wrong_source_or_unsuccessful_run(self):
-        for change in [dict(event="pull_request"), dict(head_branch="main"), dict(head_sha="b" * 40),
+        for change in [dict(event="pull_request"), dict(head_branch="feature"), dict(head_sha="b" * 40),
                        dict(head_repository={"full_name": "fork/RTools"}), dict(status="in_progress"),
                        dict(path=".github/workflows/other.yml"), dict(conclusion="failure")]:
             with self.subTest(change=change), patch.dict(self.run_info, change):

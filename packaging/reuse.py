@@ -7,6 +7,8 @@ import sys
 
 from release import DEVICES
 
+BUILD_BRANCH = "main"
+
 
 def api(endpoint):
     return json.loads(subprocess.check_output(["gh", "api", endpoint], timeout=20))
@@ -15,9 +17,9 @@ def api(endpoint):
 def find_run(repo, sha, version):
     actions = f"repos/{repo}/actions"
     runs = api(f"{actions}/workflows/rust-desktop.yml/runs"
-               f"?branch=rust-native&event=push&status=success&head_sha={sha}")["workflow_runs"]
+               f"?branch={BUILD_BRANCH}&event=push&status=success&head_sha={sha}")["workflow_runs"]
     # 不使用 PR、其他仓库、其他分支或只碰巧版本号相同的构建。
-    run = next((r for r in runs if r["event"] == "push" and r["head_branch"] == "rust-native"
+    run = next((r for r in runs if r["event"] == "push" and r["head_branch"] == BUILD_BRANCH
                 and r["head_sha"] == sha and r["head_repository"]["full_name"] == repo
                 and r["path"] == ".github/workflows/rust-desktop.yml"
                 and r["status"] == "completed" and r["conclusion"] == "success"), None)

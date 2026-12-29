@@ -133,4 +133,4 @@ Get-Content (Join-Path $env:RTOOLS_DATA_DIR 'smoke.txt')
 
 ## 来源与授权
 
-RTools 在默认分支 `rust-native` 上用 Rust 重新实现桌面启动器。项目源自 [ZToolsTeam/ZTools](https://github.com/ZToolsTeam/ZTools)，保留了 [Electron 版参考代码](https://github.com/xiaoye6688/RTools/tree/943d2be6ce55110f44974afd87f0e27802782126) 和原项目的部分内置工具图标。RTools 使用独立的应用图标与名称。代码采用 [GNU GPL v3.0](LICENSE) 许可证。
+RTools 是用 Rust 重新实现的桌面启动器，在 `main` 分支独立维护。项目源自 [ZToolsTeam/ZTools](https://github.com/ZToolsTeam/ZTools)，沿用了原项目的部分内置工具图标。RTools 使用独立的应用图标与名称。代码采用 [GNU GPL v3.0](LICENSE) 许可证。
