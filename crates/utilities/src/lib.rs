@@ -24,9 +24,35 @@ use unsupported as platform;
 
 pub use platform::{auto_start_enabled, set_auto_start, system_info};
 
-use std::sync::Mutex;
+use std::{path::PathBuf, sync::Mutex};
 
 static SCREEN_SESSION: Mutex<()> = Mutex::new(());
+static MANIFEST_DIALOG: Mutex<()> = Mutex::new(());
+
+/// 从工作线程调用原生文件选择器。只返回 plugin.json 路径，不导入或执行插件。
+/// 取消返回 Ok(None)。对话框已打开、系统调用失败或选择无效时返回错误。
+pub fn choose_plugin_manifest() -> Result<Option<PathBuf>, String> {
+    let _dialog = MANIFEST_DIALOG
+        .try_lock()
+        .map_err(|_| "插件选择窗口已打开，请先完成选择")?;
+    selected_manifest(platform::choose_plugin_manifest()?)
+}
+
+fn selected_manifest(path: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
+    let Some(path) = path else {
+        return Ok(None);
+    };
+    if !path.is_absolute() || path.file_name().is_none_or(|name| name != "plugin.json") {
+        return Err("请选择 uTools 插件目录中的 plugin.json 文件".into());
+    }
+    let meta = path
+        .symlink_metadata()
+        .map_err(|e| format!("无法访问插件清单，{e}"))?;
+    if !meta.is_file() {
+        return Err("请选择普通的 plugin.json 文件，不能是目录或链接".into());
+    }
+    Ok(Some(path))
+}
 
 /// 同一时刻只显示一个屏幕选择器，防止嵌套截取或重复响应鼠标操作。
 fn session<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
@@ -70,6 +96,40 @@ fn gib(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancellation_and_invalid_manifest_names_do_not_start_an_import() {
+        assert_eq!(selected_manifest(None), Ok(None));
+        assert!(selected_manifest(Some("plugin.json".into())).is_err());
+        let root = std::env::temp_dir();
+        for name in ["package.json", "plugin.json.txt", "plugin.json.bak"] {
+            assert!(selected_manifest(Some(root.join(name))).is_err());
+        }
+    }
+
+    #[test]
+    fn selection_only_returns_existing_regular_files_and_preserves_their_contents() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("中文 插件");
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.join("plugin.json");
+        assert!(selected_manifest(Some(path.clone())).is_err());
+        std::fs::create_dir(&path).unwrap();
+        assert!(selected_manifest(Some(path.clone())).is_err());
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, b"not parsed by the dialog").unwrap();
+        assert_eq!(
+            selected_manifest(Some(path.clone())),
+            Ok(Some(path.clone()))
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"not parsed by the dialog");
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("plugin.json");
+            std::os::unix::fs::symlink(path, &link).unwrap();
+            assert!(selected_manifest(Some(link)).is_err());
+        }
+    }
 
     #[test]
     fn display_values() {

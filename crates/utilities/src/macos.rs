@@ -1,3 +1,6 @@
+mod manifest;
+pub(super) use manifest::choose_plugin_manifest;
+
 use crate::{gib, hex_color, logical_cores};
 use block2::RcBlock;
 use dispatch2::DispatchQueue;

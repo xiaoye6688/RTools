@@ -1,5 +1,9 @@
 const UNAVAILABLE: &str = "此功能目前支持 Windows 和 macOS";
 
+pub(super) fn choose_plugin_manifest() -> Result<Option<std::path::PathBuf>, String> {
+    Err(UNAVAILABLE.into())
+}
+
 pub fn system_info() -> String {
     format!(
         "系统  {}\n架构  {}\n可用逻辑核心  {}",

@@ -17,7 +17,9 @@ use windows_sys::Win32::{
 
 use super::{gib, logical_cores};
 
+mod manifest;
 mod screen;
+pub(super) use manifest::choose_plugin_manifest;
 pub(super) use screen::{capture, pick_color};
 
 const STARTUP_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
