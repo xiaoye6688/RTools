@@ -56,12 +56,44 @@ fn geometry(
     )
 }
 
-fn place(hwnd: HWND, width: u32, height: u32, opening: bool) {
+/// 超级面板在光标旁展开，遇到工作区边缘时优先翻到另一侧。
+fn panel_geometry(
+    work: RECT,
+    cursor: POINT,
+    dpi: u32,
+    width: u32,
+    height: u32,
+) -> (i32, i32, i32, i32) {
+    let scale = |dip: u32| ((dip as f64 * dpi as f64 / 96.0).round() as i32).max(1);
+    let gap = scale(12);
+    let axis = |start: i32, end: i32, pos: i32, dip: u32| {
+        let size = scale(dip).min((end - start).max(1));
+        let limit = (end - size).max(start);
+        let after = pos.saturating_add(gap);
+        let before = pos.saturating_sub(gap).saturating_sub(size);
+        let origin = if after <= limit { after } else { before };
+        (origin.clamp(start, limit), size)
+    };
+    let (x, w) = axis(work.left, work.right, cursor.x, width);
+    let (y, h) = axis(work.top, work.bottom, cursor.y, height);
+    (x, y, w, h)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Placement {
+    Launcher,
+    Panel,
+    Resize,
+}
+
+fn place(hwnd: HWND, width: u32, height: u32, mode: Placement) {
     // SAFETY: all buffers passed to Win32 outlive these synchronous calls.
     unsafe {
         let mut point = POINT::default();
         let current = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        let monitor = if opening && GetCursorPos(&mut point) != 0 {
+        let opening = mode != Placement::Resize;
+        let follow = opening && GetCursorPos(&mut point) != 0;
+        let monitor = if follow {
             MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST)
         } else {
             current
@@ -80,13 +112,12 @@ fn place(hwnd: HWND, width: u32, height: u32, opening: bool) {
         let passes = if monitor == current { 1 } else { 2 };
         for pass in 0..passes {
             let dpi = GetDpiForWindow(hwnd);
-            let (x, y, w, h) = geometry(
-                info.rcWork,
-                previous,
-                if dpi == 0 { 96 } else { dpi },
-                width,
-                height,
-            );
+            let dpi = if dpi == 0 { 96 } else { dpi };
+            let (x, y, w, h) = if mode == Placement::Panel && follow {
+                panel_geometry(info.rcWork, point, dpi, width, height)
+            } else {
+                geometry(info.rcWork, previous, dpi, width, height)
+            };
             if (pass > 0 || !opening)
                 && GetWindowRect(hwnd, &mut rect) != 0
                 && (rect.left, rect.top, rect.right, rect.bottom) == (x, y, x + w, y + h)
@@ -100,6 +131,15 @@ fn place(hwnd: HWND, width: u32, height: u32, opening: bool) {
 }
 
 pub fn show(title: &str, width: u32, height: u32) {
+    reveal(title, width, height, Placement::Launcher);
+}
+
+/// 在鼠标所在显示器的可用工作区内显示超级面板。仅在 UI 线程调用。
+pub fn show_panel(title: &str, width: u32, height: u32) {
+    reveal(title, width, height, Placement::Panel);
+}
+
+fn reveal(title: &str, width: u32, height: u32, mode: Placement) {
     let Some(hwnd) = launcher_window(title) else {
         return;
     };
@@ -109,7 +149,7 @@ pub fn show(title: &str, width: u32, height: u32) {
         if IsIconic(hwnd) != 0 {
             ShowWindow(hwnd, SW_RESTORE);
         }
-        place(hwnd, width, height, true);
+        place(hwnd, width, height, mode);
         ShowWindow(hwnd, SW_SHOW);
         SetForegroundWindow(hwnd);
         if GetForegroundWindow() == hwnd {
@@ -120,7 +160,7 @@ pub fn show(title: &str, width: u32, height: u32) {
 
 pub fn resize(title: &str, width: u32, height: u32) {
     if let Some(hwnd) = launcher_window(title) {
-        place(hwnd, width, height, false);
+        place(hwnd, width, height, Placement::Resize);
     }
 }
 
@@ -133,6 +173,28 @@ pub fn hide(title: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn panel_follows_mouse_flips_near_edges_and_clamps_on_small_monitors() {
+        let work = RECT {
+            left: -1920,
+            right: 0,
+            top: 40,
+            bottom: 1080,
+        };
+        assert_eq!(
+            panel_geometry(work, POINT { x: -1860, y: 60 }, 144, 400, 300),
+            (-1842, 78, 600, 450)
+        );
+        assert_eq!(
+            panel_geometry(work, POINT { x: -5, y: 1050 }, 144, 400, 300),
+            (-623, 582, 600, 450)
+        );
+        assert_eq!(
+            panel_geometry(work, POINT { x: 0, y: 10 }, 192, 1024, 650),
+            (-1920, 40, 1920, 1040)
+        );
+    }
 
     #[test]
     fn positions_on_negative_origin_monitor_with_dpi_and_taskbar() {

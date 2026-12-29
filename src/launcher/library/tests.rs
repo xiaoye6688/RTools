@@ -157,6 +157,28 @@ fn text_commands_match_whole_aliases_without_storing_the_query() {
 }
 
 #[test]
+fn translation_command_does_not_attach_the_text_to_saved_items() {
+    let lib = Library::default();
+    let state = State::default();
+    for input in [
+        "翻译 hello",
+        "translate   hello",
+        "TRANSLATE\t你好",
+        "翻译   hello\nworld",
+    ] {
+        let items = lib.results(&state, input, None);
+        assert_eq!(items.first(), Some(&tool_item("super-panel")));
+        assert_eq!(
+            items
+                .iter()
+                .filter(|i| i.target == "tool:super-panel")
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
 fn web_search_preserves_plugins_with_the_same_command() {
     let mut lib = Library::default();
     let plugin = Item {

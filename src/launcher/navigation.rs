@@ -18,7 +18,7 @@ impl Launcher {
     }
 
     pub(super) fn is_launcher(&self) -> bool {
-        !matches!(self.page, Page::Tool(_))
+        matches!(self.page, Page::Home | Page::Shelf(_))
     }
 
     pub(super) fn window_size(&self) -> (u32, u32) {
@@ -26,6 +26,11 @@ impl Launcher {
             return pin_editor::size(self.visible_items().len());
         }
         let height = match self.page {
+            Page::Super => {
+                return self
+                    .panel
+                    .size(!self.state.settings.super_panel.tools.is_empty());
+            }
             Page::Tool(_) => PANEL_HEIGHT,
             _ if self.searching() => 472,
             Page::Home => home_height(self.state.pins.len()),
@@ -50,13 +55,21 @@ impl Launcher {
         if self.capturing {
             return Task::none();
         }
+        if self.page != Page::Super {
+            self.panel.clear();
+        }
         self.visible = true;
         let (width, height) = self.window_size();
-        desktop::show(TITLE, width, height);
+        if self.page == Page::Super {
+            desktop::show_panel(TITLE, width, height);
+        } else {
+            desktop::show(TITLE, width, height);
+        }
         self.focus()
     }
 
     pub(super) fn hide(&mut self) {
+        self.panel.clear();
         self.menu = None;
         self.pin_drag = None;
         self.pin_hover = None;
@@ -159,6 +172,7 @@ impl Launcher {
     }
 
     pub(super) fn navigate(&mut self, page: Page) -> Task<Msg> {
+        self.panel.clear();
         self.menu = None;
         self.pin_hover = None;
         self.pin_drag = None;
@@ -178,8 +192,26 @@ impl Launcher {
     }
 
     pub(super) fn open_tool(&mut self, id: &'static str, target: Option<&str>) -> Task<Msg> {
+        let input = if self.page == Page::Super
+            && matches!(
+                id,
+                "json-format"
+                    | "qr-code"
+                    | "calculator"
+                    | "crypto-tool"
+                    | "file-compare"
+                    | "timestamp"
+            ) {
+            self.panel.input()
+        } else if id == "calculator" && rtools_tools::calculate(&self.query).is_some() {
+            self.query.clone()
+        } else {
+            String::new()
+        };
+        self.panel.clear();
         self.menu = None;
         match id {
+            "super-panel" => return self.manual_panel(),
             "settings" => return self.open_section(Section::Settings, None),
             "plugins" => return self.open_section(Section::Plugins, target),
             _ => {}
@@ -200,17 +232,7 @@ impl Launcher {
             "archive" => self.archives.open().map(Msg::Archives),
             "snippets" | "emoji" => self.snippets.open(id).map(Msg::Snippets),
             "monitor" => self.monitor.open().map(Msg::Monitor),
-            _ => self
-                .tools
-                .open(
-                    id,
-                    if id == "calculator" && rtools_tools::calculate(&self.query).is_some() {
-                        &self.query
-                    } else {
-                        ""
-                    },
-                )
-                .map(Msg::Toolkit),
+            _ => self.tools.open(id, &input).map(Msg::Toolkit),
         };
         self.query.clear();
         work

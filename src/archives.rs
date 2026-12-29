@@ -41,6 +41,19 @@ pub enum Msg {
 }
 
 impl Panel {
+    /// 只有整批选区都有效才交给压缩页，不与其他任务的来源或输出路径混用。
+    pub(crate) fn use_selection(&mut self, paths: &[PathBuf]) -> Result<(), String> {
+        if self.running.is_some() {
+            return Err("请等当前压缩任务结束后再操作".into());
+        }
+        let mut fresh = Self::default();
+        for path in paths {
+            fresh.add(path.clone())?;
+        }
+        *self = fresh;
+        Ok(())
+    }
+
     pub fn open(&mut self) -> Task<Msg> {
         self.confirming = false;
         operation::focus(SOURCE)

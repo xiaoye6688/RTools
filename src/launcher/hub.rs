@@ -20,6 +20,7 @@ pub enum Section {
     #[cfg(feature = "legacy-js")]
     Market,
     Plugins,
+    Super,
     Settings,
 }
 
@@ -30,6 +31,7 @@ impl Section {
             #[cfg(feature = "legacy-js")]
             Self::Market => "插件市场",
             Self::Plugins => "我的插件",
+            Self::Super => "超级面板",
             Self::Settings => "设置",
         }
     }
@@ -55,6 +57,13 @@ impl Launcher {
         if Some(id) == self.main_window {
             return match event {
                 Event::Window(Window::CloseRequested) => self.close_main(),
+                Event::Keyboard(KeyPressed {
+                    key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+                    ..
+                }) if self.section == Section::Super => {
+                    self.panel.dismiss_models();
+                    Task::none()
+                }
                 #[cfg(feature = "legacy-js")]
                 Event::Window(Window::FileDropped(path))
                     if matches!(self.section, Section::Market | Section::Plugins) =>
@@ -96,6 +105,7 @@ impl Launcher {
     }
 
     pub(super) fn present_main(&mut self) -> Task<Msg> {
+        self.panel.clear();
         self.menu = None;
         #[cfg(target_os = "macos")]
         rtools_desktop::set_main_open(true);
@@ -118,6 +128,8 @@ impl Launcher {
     }
 
     pub(super) fn close_main(&mut self) -> Task<Msg> {
+        self.panel
+            .reset_draft(&self.state.settings.super_panel.translator);
         self.flush();
         let Some(id) = self.main_window.take() else {
             return Task::none();
@@ -128,6 +140,10 @@ impl Launcher {
     }
 
     pub(super) fn open_section(&mut self, section: Section, target: Option<&str>) -> Task<Msg> {
+        if self.section != section {
+            self.panel
+                .reset_draft(&self.state.settings.super_panel.translator);
+        }
         self.section = section;
         let show = self.present_main();
         let content = match section {
@@ -182,6 +198,7 @@ impl Launcher {
         }
         links = links
             .push(nav(Section::Plugins, "box"))
+            .push(nav(Section::Super, "panel"))
             .push(nav(Section::Settings, "settings"));
         container(
             column![
@@ -253,6 +270,7 @@ impl Launcher {
         let body = match self.section {
             Section::Home => self.workspace(),
             Section::Settings => self.settings(),
+            Section::Super => self.panel_settings(),
             _ => self.plugin.view().map(Msg::Plugins),
         };
         let divider = container(Space::new())

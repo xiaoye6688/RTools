@@ -6,10 +6,20 @@ pub const LAUNCHER_RADIUS: f32 = 11.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
     Toggle,
+    SuperPanel,
+    PanelError(&'static str),
     Show,
     Main,
     Settings,
     Quit,
+}
+
+/// 鼠标手势可关闭。独立的面板快捷键仍可使用。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanelTrigger {
+    Off,
+    Middle,
+    RightHold,
 }
 
 mod selection;

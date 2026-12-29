@@ -17,6 +17,7 @@ const OPEN: usize = 1;
 const SETTINGS: usize = 2;
 const EXIT: usize = 3;
 const MAIN: usize = 4;
+const SUPER_PANEL: usize = 5;
 const ICON: &[u8] = include_bytes!("../../../../assets/icon.ico");
 
 /// Extract the best tray frame from the embedded multi-resolution ICO.
@@ -163,6 +164,7 @@ fn popup(hwnd: HWND) -> Option<Event> {
         }
         AppendMenuW(menu, MF_STRING, MAIN, w!("打开主窗口"));
         AppendMenuW(menu, MF_STRING, OPEN, w!("快捷搜索"));
+        AppendMenuW(menu, MF_STRING, SUPER_PANEL, w!("超级面板"));
         AppendMenuW(menu, MF_STRING, SETTINGS, w!("设置"));
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         AppendMenuW(menu, MF_STRING, EXIT, w!("退出 RTools"));
@@ -181,6 +183,7 @@ fn popup(hwnd: HWND) -> Option<Event> {
         match command as usize {
             MAIN => Some(Event::Main),
             OPEN => Some(Event::Show),
+            SUPER_PANEL => Some(Event::SuperPanel),
             SETTINGS => Some(Event::Settings),
             EXIT => Some(Event::Quit),
             _ => None,

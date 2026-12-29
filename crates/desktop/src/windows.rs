@@ -2,12 +2,13 @@
 //! its own message loop so the launch shortcut works while Iced is hidden.
 
 mod hotkey;
+mod panel;
 mod placement;
 mod tray;
 
-pub use placement::{hide, resize, show};
+pub use placement::{hide, resize, show, show_panel};
 
-use super::Event;
+use super::{Event, PanelTrigger};
 use hotkey::{DoubleAlt, Shortcut};
 use std::{
     cell::{Cell, OnceCell},
@@ -46,6 +47,7 @@ struct Desktop {
     commands: mpsc::Receiver<Command>,
     shortcut: Cell<Shortcut>,
     taps: Cell<DoubleAlt>,
+    panel: panel::Bindings,
     tray: tray::Tray,
 }
 
@@ -58,6 +60,7 @@ thread_local! {
 
 enum Command {
     ChangeShortcut(bool, mpsc::Sender<Result<(), String>>),
+    PanelTrigger(PanelTrigger, mpsc::Sender<Result<(), String>>),
     Stop(mpsc::Sender<()>),
 }
 
@@ -95,9 +98,13 @@ pub fn start(title: &str, double_alt: bool) -> Result<mpsc::Receiver<Event>, Str
                     commands: requests,
                     shortcut: Cell::new(Shortcut::Disabled),
                     taps: Cell::default(),
+                    panel: panel::Bindings::new(),
                     tray,
                 });
                 desktop.tray.install(window);
+                if let Err(reason) = desktop.panel.register(window) {
+                    desktop.emit(Event::PanelError(reason));
+                }
                 if let Err(reason) = desktop.configure(window, double_alt) {
                     eprintln!("启动快捷键不可用：{reason}");
                     if !double_alt || desktop.configure(window, false).is_err() {
@@ -137,6 +144,15 @@ pub fn set_double_alt(enabled: bool) -> Result<(), String> {
     result
         .recv_timeout(Duration::from_secs(2))
         .map_err(|_| "切换快捷键未收到响应".to_string())?
+}
+
+/// 在托盘线程切换超级面板的鼠标手势。监听安装失败时保留原设置和键盘快捷键。
+pub fn set_panel_trigger(trigger: PanelTrigger) -> Result<(), String> {
+    let (ack, result) = mpsc::channel();
+    dispatch(Command::PanelTrigger(trigger, ack))?;
+    result
+        .recv_timeout(Duration::from_secs(2))
+        .map_err(|_| "切换超级面板手势未收到响应".to_string())?
 }
 
 /// Remove the notification icon and release the hotkey before exiting.
@@ -230,12 +246,16 @@ impl Desktop {
             ACTIVATE => self.emit(Event::Main),
             WM_CLOSE => self.emit(Event::Quit),
             WM_HOTKEY if w == HOTKEY_ID as usize => self.emit(Event::Toggle),
+            WM_HOTKEY if self.panel.matches(w, l) => self.emit(Event::SuperPanel),
             NOTIFY_ICON => self.tray.on_click(self, hwnd, l),
             COMMAND => {
                 while let Ok(request) = self.commands.try_recv() {
                     match request {
                         Command::ChangeShortcut(enabled, reply) => {
                             let _ = reply.send(self.configure(hwnd, enabled));
+                        }
+                        Command::PanelTrigger(trigger, reply) => {
+                            let _ = reply.send(self.panel.configure(trigger));
                         }
                         Command::Stop(reply) => {
                             // SAFETY: this synchronously runs WM_DESTROY on the owner thread.
@@ -247,6 +267,7 @@ impl Desktop {
                 }
             }
             WM_DESTROY => {
+                self.panel.release(hwnd);
                 self.shortcut.replace(Shortcut::Disabled).release(hwnd);
                 self.tray.remove(hwnd);
                 unsafe { PostQuitMessage(0) };

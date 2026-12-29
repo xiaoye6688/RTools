@@ -281,6 +281,11 @@ impl Library {
             });
         }
         let mut seen = HashSet::new();
+        if super::super_panel::translation::after_command(search).is_some() {
+            let panel = tool_item("super-panel");
+            seen.insert(panel.target.clone());
+            result.push(panel);
+        }
         // 命令参数只参与本次交互，固定项和最近记录仍只保存插件本身。
         for entry in &self.plugins {
             if self.matches_command(&entry.item.target, search) {

@@ -26,6 +26,14 @@ pub(crate) fn run() -> iced::Result {
             other => other,
         }
     };
+    let trigger_error = if smoke.is_none() && events.is_ok() {
+        desktop::set_panel_trigger(super::super_panel::trigger(
+            &state.settings.super_panel.gesture,
+        ))
+        .err()
+    } else {
+        None
+    };
     let initial = Mutex::new(Some((state, events, smoke)));
     let result = iced::daemon(
         move || {
@@ -34,7 +42,11 @@ pub(crate) fn run() -> iced::Result {
                 .unwrap()
                 .take()
                 .expect("one launcher per process");
-            Launcher::new(state, events, smoke)
+            let (mut app, task) = Launcher::new(state, events, smoke);
+            if let Some(reason) = &trigger_error {
+                app.notice = Some(reason.clone());
+            }
+            (app, task)
         },
         Launcher::update,
         Launcher::view,
@@ -159,6 +171,7 @@ impl Launcher {
             ..Default::default()
         });
         let mut app = Self {
+            panel: super::super_panel::Panel::new(&state.settings.super_panel.translator),
             pictures: Default::default(),
             productivity: Default::default(),
             archives: Default::default(),

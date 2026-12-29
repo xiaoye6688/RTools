@@ -39,6 +39,7 @@ tools! {
     "monitor" => ("进程与资源", "monitor 任务管理器 进程 CPU 内存"),
     "calendar" => ("日历", "calendar 日程 月历 日期"),
     "focus" => ("专注计时", "focus 番茄钟 计时器 休息"),
+    "super-panel" => ("超级面板", "super panel 翻译 划词 translate translation 谷歌 翻译器"),
     "plugins" => ("插件中心", "plugin wasm 插件市场"),
     "settings" => ("设置", "settings 偏好设置 快捷键 主题"),
 }

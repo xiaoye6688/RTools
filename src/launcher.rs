@@ -10,6 +10,7 @@ mod pin_editor;
 mod pointer;
 mod smoke;
 mod startup;
+mod super_panel;
 mod views;
 
 use crate::{
@@ -56,6 +57,7 @@ fn home_height(pins: usize) -> u32 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     Home,
+    Super,
     Shelf(Shelf),
     Tool(&'static str),
 }
@@ -70,7 +72,16 @@ enum OptionKey {
     Reindex,
 }
 
-#[derive(Clone, Debug)]
+// 键盘、链接、文件及插件消息可能含有选文或凭据，调试输出仅区分事件类型。
+impl std::fmt::Debug for Msg {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Msg")
+            .field(&std::mem::discriminant(self))
+            .finish()
+    }
+}
+
+#[derive(Clone)]
 enum Msg {
     Ready(window::Id),
     Window(window::Id, iced::Event),
@@ -83,6 +94,7 @@ enum Msg {
     Quit,
     Drag,
     Native(desktop::Event),
+    Super(super_panel::Event),
     Key(Key, keyboard::Modifiers),
     Apps(Vec<Entry>),
     Icon(String, Option<Handle>),
@@ -127,6 +139,7 @@ enum Msg {
 }
 
 struct Launcher {
+    panel: super_panel::Panel,
     pictures: pictures::Panel,
     productivity: productivity::Panel,
     archives: archives::Panel,

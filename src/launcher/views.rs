@@ -46,6 +46,7 @@ impl Launcher {
             return context_menu::Menu::layer(self.menu_for(id), self.main_view());
         }
         let body = match self.page {
+            Page::Super => self.panel_view(),
             Page::Home | Page::Shelf(Shelf::Pinned) if self.pin_editor.is_some() => {
                 self.pin_editor_view()
             }

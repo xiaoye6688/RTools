@@ -1,16 +1,16 @@
 //! AppKit 使用逻辑点，屏幕原点在左下角。托盘和事件监听都由应用主线程持有。
 
 mod option_key;
+mod panel_mouse;
+mod shortcuts;
 mod window;
 use option_key::OptionMonitors;
-pub use window::{hide, resize, set_main_open, show};
+use panel_mouse::PanelMonitor;
+use shortcuts::Shortcuts;
+pub use window::{hide, resize, set_main_open, show, show_panel};
 
-use super::Event;
+use super::{Event, PanelTrigger};
 use dispatch2::DispatchQueue;
-use global_hotkey::{
-    GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
-    hotkey::{Code, HotKey, Modifiers},
-};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::{Retained, autoreleasepool},
@@ -25,7 +25,7 @@ use objc2_foundation::{
     NSNotificationSuspensionBehavior, NSObject, NSPoint, NSString, ns_string,
 };
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     fs::{File, OpenOptions, TryLockError},
     os::unix::fs::OpenOptionsExt,
     sync::mpsc::{self, Receiver, Sender},
@@ -33,6 +33,8 @@ use std::{
 
 thread_local! {
     static DESKTOP: RefCell<Option<Desktop>> = const { RefCell::new(None) };
+    // start 返回后，winit 事件循环可能尚未执行下方的主线程初始化任务。
+    static PENDING_TRIGGER: Cell<Option<PanelTrigger>> = const { Cell::new(None) };
 }
 
 // 保留预览版的单实例锁和唤醒通知，两版不能同时写入同一份用户数据。
@@ -88,6 +90,7 @@ define_class!(
                 2 => Event::Settings,
                 3 => Event::Quit,
                 4 => Event::Main,
+                5 => Event::SuperPanel,
                 _ => return,
             };
             let _ = self.ivars().tx.send(command);
@@ -148,6 +151,7 @@ fn install_menu(mtm: MainThreadMarker, target: &RToolsMenuTarget) -> Retained<NS
     for (tag, label) in [
         (4, "打开主窗口"),
         (1, "快捷搜索"),
+        (5, "超级面板"),
         (2, "设置…"),
         (3, "退出 RTools"),
     ] {
@@ -167,33 +171,16 @@ fn install_menu(mtm: MainThreadMarker, target: &RToolsMenuTarget) -> Retained<NS
     status
 }
 
-/// 普通组合键通过 Carbon 注册，无需读取其他程序的键盘内容。
-fn register_shortcut() -> Result<GlobalHotKeyManager, String> {
-    let manager = GlobalHotKeyManager::new().map_err(|e| e.to_string())?;
-    let hotkey = HotKey::new(Some(Modifiers::ALT), Code::Space);
-    manager.register(hotkey).map_err(|e| e.to_string())?;
-    GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
-        if event.id() == hotkey.id() && event.state() == HotKeyState::Pressed {
-            option_key::reset();
-            // global-hotkey 只允许安装一次进程级回调，按下时再取当前实例，
-            // 避免 stop 后仍持有旧通道，或再次初始化时把事件发给旧窗口。
-            DESKTOP.with(|state| {
-                if let Ok(desktop) = state.try_borrow()
-                    && let Some(desktop) = desktop.as_ref()
-                {
-                    let _ = desktop.target.ivars().tx.send(Event::Toggle);
-                }
-            });
-        }
-    }));
-    Ok(manager)
+fn hotkeys_disabled() -> bool {
+    std::env::var_os("RTOOLS_NO_HOTKEYS").as_deref() == Some("1".as_ref())
 }
 
 struct Desktop {
     status: Retained<NSStatusItem>,
     target: Retained<RToolsMenuTarget>,
     monitors: Option<OptionMonitors>,
-    shortcut: Option<GlobalHotKeyManager>,
+    panel_monitor: Option<PanelMonitor>,
+    shortcuts: Shortcuts,
     _instance: File,
 }
 
@@ -217,9 +204,13 @@ pub fn start(_title: &str, double_alt: bool) -> Result<Receiver<Event>, String> 
     MainThreadMarker::new().ok_or("请在主线程初始化菜单栏")?;
     let instance = autoreleasepool(|_| claim_instance())?;
     let (tx, rx) = mpsc::channel();
+    PENDING_TRIGGER.set(Some(PanelTrigger::Off));
     // 让 winit 先初始化应用和事件循环，再配置菜单栏及应用激活策略。
     DispatchQueue::main().exec_async(move || {
         let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let Some(trigger) = PENDING_TRIGGER.take() else {
             return;
         };
         let app = NSApplication::sharedApplication(mtm);
@@ -252,15 +243,21 @@ pub fn start(_title: &str, double_alt: bool) -> Result<Receiver<Event>, String> 
                     NSNotificationSuspensionBehavior::DeliverImmediately,
                 );
         }
+        let shortcuts = Shortcuts::install(&target.ivars().tx);
         let status = install_menu(mtm, &target);
-        let shortcut = register_shortcut()
-            .inspect_err(|e| eprintln!("注册 Option+空格失败：{e}"))
-            .ok();
+        let panel_monitor =
+            PanelMonitor::install(trigger, &target.ivars().tx).unwrap_or_else(|_| {
+                let _ = target.ivars().tx.send(Event::PanelError(
+                    "无法启用超级面板鼠标手势，请检查系统权限或从菜单栏打开。",
+                ));
+                None
+            });
         DESKTOP.replace(Some(Desktop {
             status,
             target,
             monitors: None,
-            shortcut,
+            panel_monitor,
+            shortcuts,
             _instance: instance,
         }));
         if double_alt && let Err(e) = set_double_alt(true) {
@@ -271,14 +268,15 @@ pub fn start(_title: &str, double_alt: bool) -> Result<Receiver<Event>, String> 
 }
 
 pub fn set_double_alt(enabled: bool) -> Result<(), String> {
+    if hotkeys_disabled() {
+        return Ok(());
+    }
     DESKTOP.with_borrow_mut(|state| {
         let desktop = state.as_mut().ok_or("菜单栏尚未初始化")?;
         if enabled && desktop.monitors.is_none() {
             desktop.monitors = Some(OptionMonitors::install(&desktop.target.ivars().tx)?);
         } else if !enabled {
-            if desktop.shortcut.is_none() {
-                desktop.shortcut = Some(register_shortcut()?);
-            }
+            desktop.shortcuts.register_search()?;
             desktop.monitors = None;
         }
         option_key::reset();
@@ -286,8 +284,26 @@ pub fn set_double_alt(enabled: bool) -> Result<(), String> {
     })
 }
 
+/// 在主线程选择超级面板鼠标手势。切换失败保留原手势，关闭手势不注销快捷键。
+pub fn set_panel_trigger(trigger: PanelTrigger) -> Result<(), String> {
+    MainThreadMarker::new().ok_or("请在主线程调整超级面板手势")?;
+    if hotkeys_disabled() {
+        return Ok(());
+    }
+    if PENDING_TRIGGER.get().is_some() {
+        PENDING_TRIGGER.set(Some(trigger));
+        return Ok(());
+    }
+    DESKTOP.with_borrow_mut(|state| {
+        let desktop = state.as_mut().ok_or("菜单栏尚未初始化")?;
+        desktop.panel_monitor = PanelMonitor::install(trigger, &desktop.target.ivars().tx)?;
+        Ok(())
+    })
+}
+
 /// 在主线程释放菜单栏、手势监听、热键和实例锁。
 pub fn stop() {
+    PENDING_TRIGGER.set(None);
     autoreleasepool(|_| drop(DESKTOP.take()));
     option_key::reset();
 }

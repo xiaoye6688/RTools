@@ -88,6 +88,25 @@ impl Run {
             return None;
         }
         fs::create_dir_all(&dir).ok()?;
+        if std::env::args().any(|a| a == "--smoke-panel") {
+            assert!(
+                fs::read_dir(&dir).ok()?.next().is_none(),
+                "超级面板自检需要全新的空目录"
+            );
+            return Some(Self {
+                dir,
+                pages: vec![
+                    "super-text",
+                    "super-result",
+                    "super-files",
+                    "super-settings",
+                    "super-models",
+                    "super-ai",
+                ],
+                frame: 0,
+                focus: vec![],
+            });
+        }
         let mut pages = PAGES.to_vec();
         if std::env::args().any(|a| a == "--smoke-ocr") {
             let pos = pages.iter().position(|&x| x == "ocr").unwrap();
@@ -155,6 +174,7 @@ impl Launcher {
         };
         let id = self.main_window.unwrap_or(self.window);
         match step {
+            Step::Inspect if run.pages[0] == "super-text" => self.panel_sample("super-text"),
             Step::Inspect => {
                 operation::is_focused(SEARCH).map(|yes| Msg::Smoke(Step::Focused(yes)))
             }
@@ -186,6 +206,17 @@ impl Launcher {
                 .expect("write Iced frame");
                 run.frame += 1;
                 let next = run.pages.get(run.frame).copied();
+                if run.pages[0] == "super-text" {
+                    if let Some(page) = next {
+                        return self.panel_sample(page);
+                    }
+                    fs::write(
+                        run.dir.join("smoke.txt"),
+                        format!("frames={} panel=selection,translation,files,settings,models,ai (fixtures)\n",run.frame),
+                    )
+                    .expect("write diagnostics");
+                    return iced::exit();
+                }
                 self.next_frame(next)
             }
             Step::Reopen => {

@@ -58,6 +58,9 @@ impl Launcher {
     }
 
     pub(super) fn file_dropped(&mut self, path: PathBuf) -> Task<Msg> {
+        if self.page == Page::Super {
+            return self.drop_in_panel(path);
+        }
         if matches!(self.page, Page::Tool("ocr" | "image")) {
             return self.pictures.dropped(path).map(Msg::Pictures);
         }
@@ -157,7 +160,11 @@ impl Launcher {
 
     pub(super) fn reveal_item(&mut self, item: Item) -> Task<Msg> {
         if let Err(e) = rtools_catalog::reveal(&item.target) {
-            self.notice = Some(e)
+            if self.page == Page::Super {
+                self.panel.reveal_error(e);
+            } else {
+                self.notice = Some(e);
+            }
         } else {
             self.hide()
         }

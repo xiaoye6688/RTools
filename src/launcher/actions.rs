@@ -14,9 +14,10 @@ use std::path::Path;
 impl Launcher {
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         let old_size = self.window_size();
+        let was_panel = self.page == Page::Super;
         let work = self.handle(msg);
         let (width, height) = self.window_size();
-        if self.visible && (width, height) != old_size {
+        if self.visible && (width, height) != old_size && (was_panel || self.page != Page::Super) {
             desktop::resize(TITLE, width, height);
         }
         work
@@ -32,6 +33,7 @@ impl Launcher {
                 Task::batch([action, self.show()])
             }
             Msg::Native(event) => self.native(event),
+            Msg::Super(event) => self.panel_action(event),
             Msg::QuickSearch => self.native(desktop::Event::Show),
             Msg::Quit => self.native(desktop::Event::Quit),
             Msg::Focus(focused) => self.focus_changed(focused),
@@ -40,7 +42,9 @@ impl Launcher {
                 self.hide();
                 Task::none()
             }
-            Msg::Back if self.page == Page::Home && !self.searching() => {
+            Msg::Back
+                if self.page == Page::Super || (self.page == Page::Home && !self.searching()) =>
+            {
                 self.hide();
                 Task::none()
             }
@@ -146,6 +150,11 @@ impl Launcher {
 
     fn native(&mut self, event: desktop::Event) -> Task<Msg> {
         match event {
+            desktop::Event::SuperPanel if !self.capturing => self.request_panel(),
+            desktop::Event::PanelError(reason) => {
+                self.notice = Some(reason.into());
+                Task::none()
+            }
             desktop::Event::Main if !self.capturing => self.present_main(),
             desktop::Event::Settings if !self.capturing => {
                 self.open_section(Section::Settings, None)
@@ -203,6 +212,9 @@ impl Launcher {
 
     fn key(&mut self, key: Key, mods: keyboard::Modifiers) -> Task<Msg> {
         let command = mods.command();
+        if self.page == Page::Super {
+            return self.panel_key(key, mods);
+        }
         if self.pin_editor.is_some() {
             return self.pin_key(key, mods);
         }
