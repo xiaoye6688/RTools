@@ -107,6 +107,10 @@ pub struct Settings {
     pub file_search: bool,
     pub clipboard: bool,
     pub check_app_updates: bool,
+    /// 用户明确跳过的应用版本，不影响后续版本的提醒。
+    pub skipped_app_version: Option<String>,
+    /// 暂停应用更新提醒的截止时间（Unix 秒），0 表示未暂停。
+    pub app_update_snoozed_until: u64,
     pub plugin_auto_update: bool,
     pub launch_at_login: bool,
 }
@@ -120,6 +124,8 @@ impl Default for Settings {
             file_search: true,
             clipboard: false,
             check_app_updates: true,
+            skipped_app_version: None,
+            app_update_snoozed_until: 0,
             plugin_auto_update: false,
             launch_at_login: false,
         }

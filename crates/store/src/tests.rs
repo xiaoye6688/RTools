@@ -15,6 +15,30 @@ fn app_update_checks_are_independent_of_plugin_installation() {
     assert!(reloaded.plugin_auto_update);
 }
 
+#[test]
+fn app_update_reminders_survive_restarts_and_can_be_cleared() {
+    let dir = tempdir().unwrap();
+    fs::write(
+        dir.path().join(STATE),
+        br#"{"settings":{"check_app_updates":false,"plugin_auto_update":true}}"#,
+    )
+    .unwrap();
+    let mut state = load_from(dir.path(), None);
+    assert_eq!(state.settings.skipped_app_version, None);
+    assert_eq!(state.settings.app_update_snoozed_until, 0);
+
+    for (version, until) in [(Some("0.1.4"), 0), (None, 1_900_000_000), (None, 0)] {
+        state.settings.skipped_app_version = version.map(String::from);
+        state.settings.app_update_snoozed_until = until;
+        save_to(dir.path(), &state).unwrap();
+        state = load_from(dir.path(), None);
+        assert_eq!(state.settings.skipped_app_version.as_deref(), version);
+        assert_eq!(state.settings.app_update_snoozed_until, until);
+        assert!(!state.settings.check_app_updates);
+        assert!(state.settings.plugin_auto_update);
+    }
+}
+
 fn item(target: &str) -> Item {
     Item {
         name: target.into(),

@@ -16,6 +16,7 @@ pub(super) fn release() -> Value {
             "name": name,
             "state": "uploaded",
             "size": 1024,
+            "digest": format!("sha256:{}", "AB".repeat(32)),
             "browser_download_url": format!("{RELEASES}/download/rust-v0.10.2/{name}")
         })
     })
@@ -86,12 +87,19 @@ fn selects_only_the_matching_architecture_and_package_kind() {
         let path = format!("{RELEASES}/download/rust-v0.10.2/RTools-0.10.2");
         let win = get("windows");
         assert_eq!(
-            win.download,
+            win.download.map(|p| p.url),
             Some(format!("{path}-windows-{target}-setup.exe"))
         );
-        assert_eq!(win.portable, Some(format!("{path}-windows-{target}.zip")));
+        assert_eq!(
+            win.portable.map(|p| p.url),
+            Some(format!("{path}-windows-{target}.zip"))
+        );
         let mac = get("macos");
-        assert_eq!(mac.download, Some(format!("{path}-macos-{target}.dmg")));
+        let dmg = mac.download.unwrap();
+        assert_eq!(dmg.url, format!("{path}-macos-{target}.dmg"));
+        assert_eq!(dmg.name, format!("RTools-0.10.2-macos-{target}.dmg"));
+        assert_eq!(dmg.sha256, "ab".repeat(32));
+        assert_eq!(dmg.size, 1024);
         assert_eq!(mac.portable, None);
     }
     for (os, arch) in [("windows", "x86"), ("linux", "x86_64")] {
@@ -106,6 +114,11 @@ fn invalid_or_missing_asset_only_offers_the_release_page() {
         ("name", json!("RTools-0.10.2-macos-arm64.dmg")),
         ("state", json!("starter")),
         ("size", json!(0)),
+        ("size", json!(download::MAX_BYTES + 1)),
+        ("digest", Value::Null),
+        ("digest", json!("sha256:abc")),
+        ("digest", json!(format!("sha1:{}", "aa".repeat(32)))),
+        ("digest", json!(format!("sha256:{}", "xx".repeat(32)))),
         (
             "browser_download_url",
             json!("https://example.org/RTools-0.10.2-macos-x64.dmg"),
@@ -140,4 +153,47 @@ fn github_latest() {
             println!("{} {os} {arch} OK", latest.version);
         }
     }
+}
+
+fn verify_github_packages(os: &str, arch: &str) {
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    let metadata = fetch(now()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let release = resolve(&metadata, "0.0.0", os, arch).unwrap().unwrap();
+    assert!(release.download.is_some());
+    assert_eq!(release.portable.is_some(), os == "windows");
+    for package in release.download.iter().chain(&release.portable) {
+        let progress = AtomicU64::default();
+        let path = download::fetch(package, dir.path(), &progress, &AtomicBool::default())
+            .unwrap_or_else(|e| {
+                panic!(
+                    "{} 下载到 {} 字节后失败 {e}",
+                    package.name,
+                    progress.load(Ordering::Relaxed)
+                )
+            });
+        assert_eq!(progress.load(Ordering::Relaxed), package.size);
+        download::verify(package, &path).unwrap();
+        println!("{} {} OK", package.name, package.size);
+    }
+}
+
+#[test]
+#[ignore = "真实下载 GitHub 正式版到临时目录，校验后删除，不打开文件"]
+fn github_packages_macos() {
+    for arch in ["aarch64", "x86_64"] {
+        verify_github_packages("macos", arch);
+    }
+}
+
+#[test]
+#[ignore = "真实下载 GitHub 正式版到临时目录，校验后删除，不打开文件"]
+fn github_packages_windows_arm64() {
+    verify_github_packages("windows", "aarch64");
+}
+
+#[test]
+#[ignore = "真实下载 GitHub 正式版到临时目录，校验后删除，不打开文件"]
+fn github_packages_windows_x64() {
+    verify_github_packages("windows", "x86_64");
 }

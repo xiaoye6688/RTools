@@ -165,6 +165,7 @@ impl Launcher {
                 if self.dirty {
                     self.show()
                 } else {
+                    self.updates.transfer.cancel();
                     iced::exit()
                 }
             }

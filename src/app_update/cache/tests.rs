@@ -14,6 +14,24 @@ fn offline() -> Result<Metadata, Failure> {
 }
 
 #[test]
+fn old_snapshots_without_asset_digests_are_refreshed() {
+    let dir = tempdir().unwrap();
+    let mut legacy = release();
+    for asset in legacy["assets"].as_array_mut().unwrap() {
+        asset.as_object_mut().unwrap().remove("digest");
+    }
+    let old = query(dir.path(), NOW, false, VERSION, || {
+        Ok(serde_json::from_value(legacy).unwrap())
+    });
+    assert!(old.available.unwrap().download.is_none());
+    let fresh = query(dir.path(), NOW + 30, false, VERSION, latest);
+    assert_eq!(fresh.next.as_secs(), INTERVAL);
+    if cfg!(any(windows, target_os = "macos")) {
+        assert!(fresh.available.unwrap().download.is_some());
+    }
+}
+
+#[test]
 fn restart_reuses_release_until_due_and_rechecks_installed_version() {
     let d = tempdir().unwrap();
     let first = query(d.path(), NOW, false, VERSION, latest);

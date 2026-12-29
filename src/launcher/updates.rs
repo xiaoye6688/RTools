@@ -1,4 +1,10 @@
-//! 应用更新只检查正式发布信息，与插件的下载、安装及更新设置互相独立。
+//! 正式版检查、提醒偏好和手动下载。插件的更新策略由插件面板独立管理。
+
+mod reminders;
+mod sample;
+#[cfg(test)]
+mod tests;
+mod transfer;
 
 use super::{Launcher, Msg, after, links};
 use crate::{
@@ -6,7 +12,12 @@ use crate::{
     task::blocking,
 };
 use iced::{Subscription, Task};
+pub(super) use reminders::Reminder;
+use reminders::snoozed;
+use rtools_store::Settings;
 use std::time::Duration;
+use transfer::Transfer;
+pub(super) use transfer::{Action, Kind, Phase};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Trigger {
@@ -15,28 +26,27 @@ pub(super) enum Trigger {
     Manual,
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum Link {
-    Notes,
-    Installer,
-    Portable,
-}
-
 #[derive(Clone)]
 pub(super) enum Event {
     Toggle(bool),
     Check(Trigger),
-    Checked(Result<Report, String>),
-    Open(Link),
+    Checked(Box<Result<Report, String>>),
+    Remind(Reminder),
+    Wake(u64),
+    Notes,
     Opened(Result<(), String>),
+    Transfer(Action),
 }
 
 #[derive(Default)]
 pub(super) struct Updates {
     pending: Option<Trigger>,
-    pub(super) available: Option<Release>,
+    available: Option<Release>,
+    manual_view: bool,
     last_check: Option<Result<(), String>>,
     next: Duration,
+    deferred_check: bool,
+    pub(super) transfer: Transfer,
 }
 
 impl Updates {
@@ -44,14 +54,23 @@ impl Updates {
         self.pending.is_some()
     }
 
+    pub(super) fn check_error(&self) -> Option<&str> {
+        self.last_check.as_ref()?.as_ref().err().map(String::as_str)
+    }
+
     fn start(&mut self, trigger: Trigger, enabled: bool) -> bool {
-        // 启动等待期间用户可能已经手动查过，或关闭了自动检查。
         if self.checking()
             || (!enabled && trigger != Trigger::Manual)
             || (trigger == Trigger::Startup && self.last_check.is_some())
         {
             return false;
         }
+        if self.transfer.busy() {
+            self.deferred_check |= trigger != Trigger::Manual;
+            return false;
+        }
+        self.deferred_check = false;
+        self.manual_view = trigger == Trigger::Manual;
         self.pending = Some(trigger);
         true
     }
@@ -67,64 +86,83 @@ impl Updates {
         self.next = Duration::from_secs(app_update::RETRY);
         self.last_check = Some(result.and_then(|report| {
             self.next = report.next;
-            if report.warning.is_none() || report.available.is_some() {
+            if (report.warning.is_none() || report.available.is_some())
+                && report.available != self.available
+            {
+                self.transfer.reset();
                 self.available = report.available;
             }
             report.warning.map_or(Ok(()), Err)
         }));
     }
 
-    pub(super) fn status(&self) -> &str {
+    pub(super) fn status(&self, settings: &Settings, now: u64) -> String {
         if self.checking() {
-            return "正在检查 GitHub 正式版…";
+            return "正在检查 GitHub 正式版…".into();
         }
-        match &self.last_check {
-            Some(Err(reason)) => reason,
-            Some(Ok(())) if self.available.is_none() => "已是最新版本",
-            _ if let Some(release) = &self.available => {
-                if release.download.is_none() && release.portable.is_none() {
-                    "暂无匹配的安装包，请查看版本说明"
-                } else {
-                    "通过浏览器下载，退出 RTools 后再安装"
-                }
+        if let Some(reason) = self.check_error() {
+            return reason.to_owned();
+        }
+        if let Some(release) = self.details(settings, now) {
+            return match release.download.as_ref().or(release.portable.as_ref()) {
+                Some(pkg) => format!("{:.1} MB  ·  下载后需手动安装", pkg.size as f64 / 1e6),
+                None => "没有可校验的安装包，请查看更新日志".into(),
+            };
+        }
+        if snoozed(settings, now) {
+            let until =
+                std::time::UNIX_EPOCH + Duration::from_secs(settings.app_update_snoozed_until);
+            let local = chrono::DateTime::<chrono::Local>::from(until);
+            return format!("已暂停提醒至 {}", local.format("%m 月 %d 日 %H:%M"));
+        }
+        match self.available.as_ref() {
+            Some(r) if settings.skipped_app_version.as_deref() == Some(&r.version) => {
+                format!("已跳过 {}，仍可手动检查", r.version)
             }
-            _ => "从 GitHub Releases 获取正式版",
+            None if self.last_check.is_some() => "已是最新版本".into(),
+            _ => "从 GitHub Releases 获取正式版".into(),
         }
     }
 
-    fn destination(&self, link: Link) -> Option<&str> {
-        match link {
-            Link::Notes => Some(
-                self.available
-                    .as_ref()
-                    .map_or(app_update::RELEASES, |r| &r.page),
-            ),
-            Link::Installer => self.available.as_ref()?.download.as_deref(),
-            Link::Portable => self.available.as_ref()?.portable.as_deref(),
-        }
+    fn notes(&self) -> &str {
+        self.available
+            .as_ref()
+            .map_or(app_update::RELEASES, |r| &r.page)
     }
 }
 
 impl Launcher {
-    fn automatic_checks(&self) -> bool {
-        self.smoke.is_none() && self.state.settings.check_app_updates
-    }
-
     pub(super) fn initial_update_check(&self) -> Task<Msg> {
-        if self.automatic_checks() {
+        let startup = if self.smoke.is_none() && self.state.settings.check_app_updates {
             after(4000, Msg::AppUpdate(Event::Check(Trigger::Startup)))
         } else {
             Task::none()
-        }
+        };
+        Task::batch([startup, self.reminder_timer()])
     }
 
     pub(super) fn update_subscription(&self) -> Subscription<Msg> {
-        if self.automatic_checks() && !self.updates.checking() && !self.updates.next.is_zero() {
+        if self.smoke.is_some() {
+            return Subscription::none();
+        }
+        let progress = if matches!(self.updates.transfer.phase, Phase::Fetching { .. }) {
+            iced::time::every(Duration::from_millis(150))
+                .map(|_| Msg::AppUpdate(Event::Transfer(Action::Progress)))
+        } else {
+            Subscription::none()
+        };
+        // 下载期间保留原来的检查计时器，恰好到期时在任务结束后补查。
+        let checks = if self.state.settings.check_app_updates
+            && !self.updates.checking()
+            && !self.updates.deferred_check
+            && !self.updates.next.is_zero()
+        {
             iced::time::every(self.updates.next)
                 .map(|_| Msg::AppUpdate(Event::Check(Trigger::Scheduled)))
         } else {
             Subscription::none()
-        }
+        };
+        Subscription::batch([checks, progress])
     }
 
     pub(super) fn app_update(&mut self, event: Event) -> Task<Msg> {
@@ -146,79 +184,56 @@ impl Launcher {
                 {
                     return blocking(
                         move || Ok(app_update::check(trigger == Trigger::Manual)),
-                        |result| Msg::AppUpdate(Event::Checked(result)),
+                        |result| Msg::AppUpdate(Event::Checked(Box::new(result))),
                     );
                 }
             }
             Event::Checked(result) => {
                 self.updates
-                    .finish(result, self.state.settings.check_app_updates);
+                    .finish(*result, self.state.settings.check_app_updates);
             }
-            Event::Open(link) => {
-                if let Some(url) = self.updates.destination(link).map(str::to_owned) {
-                    return blocking(
-                        move || links::open(&url),
-                        |result| Msg::AppUpdate(Event::Opened(result)),
-                    );
+            Event::Remind(choice) => {
+                if self
+                    .updates
+                    .remind(&mut self.state.settings, choice, app_update::now())
+                {
+                    self.persist();
+                    return self.reminder_timer();
                 }
+            }
+            Event::Wake(until) => {
+                if until == self.state.settings.app_update_snoozed_until {
+                    return self.reminder_timer();
+                }
+            }
+            Event::Notes => {
+                let url = self.updates.notes().to_owned();
+                return blocking(
+                    move || links::open(&url),
+                    |result| Msg::AppUpdate(Event::Opened(result)),
+                );
             }
             Event::Opened(Err(_)) => {
                 self.notice = Some("无法打开浏览器，请检查默认浏览器设置".into())
             }
             Event::Opened(Ok(())) => {}
+            Event::Transfer(action) => {
+                if !self.updates.checking()
+                    && let Some(release) = &self.updates.available
+                {
+                    let task = self
+                        .updates
+                        .transfer
+                        .update(action, release)
+                        .map(|action| Msg::AppUpdate(Event::Transfer(action)));
+                    if self.updates.deferred_check && !self.updates.transfer.busy() {
+                        let check = self.app_update(Event::Check(Trigger::Scheduled));
+                        return Task::batch([task, check]);
+                    }
+                    return task;
+                }
+            }
         }
         Task::none()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn success(available: Option<Release>) -> Report {
-        Report {
-            available,
-            warning: None,
-            next: Duration::from_secs(120),
-        }
-    }
-
-    #[test]
-    fn disabled_checks_allow_manual_use_and_ignore_late_automatic_results() {
-        let mut checks = Updates::default();
-        assert!(!checks.start(Trigger::Startup, false));
-        assert!(!checks.start(Trigger::Scheduled, false));
-        assert!(checks.start(Trigger::Scheduled, true));
-        assert!(!checks.start(Trigger::Manual, true));
-        checks.finish(Ok(success(None)), false);
-        assert!(checks.last_check.is_none());
-        assert!(checks.start(Trigger::Manual, false));
-        checks.finish(Ok(success(None)), false);
-        assert_eq!(checks.next, Duration::from_secs(120));
-        assert_eq!(checks.status(), "已是最新版本");
-        assert!(!checks.start(Trigger::Startup, true));
-    }
-
-    #[test]
-    fn failure_keeps_validated_links_but_a_new_success_replaces_them() {
-        let mut checks = Updates::default();
-        let release = Release {
-            version: "1.0.1".into(),
-            page: "notes".into(),
-            download: Some("installer".into()),
-            portable: None,
-        };
-        assert!(checks.start(Trigger::Startup, true));
-        checks.finish(Ok(success(Some(release))), true);
-        assert!(checks.start(Trigger::Scheduled, true));
-        checks.finish(Err("offline".into()), true);
-        assert_eq!(checks.status(), "offline");
-        assert_eq!(checks.destination(Link::Installer), Some("installer"));
-        assert_eq!(checks.destination(Link::Notes), Some("notes"));
-        assert_eq!(checks.destination(Link::Portable), None);
-        assert!(checks.start(Trigger::Manual, true));
-        checks.finish(Ok(success(None)), true);
-        assert_eq!(checks.destination(Link::Notes), Some(app_update::RELEASES));
-        assert_eq!(checks.destination(Link::Installer), None);
     }
 }

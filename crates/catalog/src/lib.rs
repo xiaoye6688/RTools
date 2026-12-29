@@ -4,6 +4,8 @@
 //! line is assembled from targets. These calls are for trusted host actions,
 //! not raw plugin requests; the host must authorize any plugin access first.
 
+pub mod provenance;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct App {
     pub name: String,

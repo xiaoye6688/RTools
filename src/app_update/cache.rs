@@ -7,7 +7,7 @@ use std::{
     fs::{self, File},
     io::{self, Read, Write},
     path::Path,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
 const INTERVAL: u64 = 12 * 3600;
@@ -57,7 +57,12 @@ impl Snapshot {
         if age >= INTERVAL {
             return None;
         }
-        let available = resolve(self.metadata.as_ref()?, current, consts::OS, consts::ARCH).ok()?;
+        let metadata = self.metadata.as_ref()?;
+        // 0.1.3 的缓存没有保存摘要。升级后重新取一次，不能据此直接下载安装包。
+        if !metadata.assets.is_empty() && metadata.assets.iter().all(|a| a.digest.is_none()) {
+            return None;
+        }
+        let available = resolve(metadata, current, consts::OS, consts::ARCH).ok()?;
         Some(Report {
             available,
             warning: None,
@@ -92,10 +97,7 @@ impl Snapshot {
 
 /// 在工作线程读取或刷新独立缓存。缓存目录只读时仍然返回本次查询的结果。
 pub(crate) fn check(manual: bool) -> Report {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+    let now = super::now();
     query(
         &rtools_store::data_dir(),
         now,

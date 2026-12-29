@@ -1,11 +1,13 @@
-//! 仅请求 RTools 的公开正式版信息。安装包在用户选择后交给浏览器下载。
+//! 自动检查只读取正式版信息。用户确认后才能下载通过版本、架构和摘要校验的安装包。
 
+use rtools_catalog::provenance;
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 mod cache;
+pub(crate) mod download;
 #[cfg(test)]
 mod tests;
 pub(crate) use cache::{RETRY, Report, check};
@@ -18,8 +20,23 @@ const INVALID: &str = "GitHub 版本信息无效";
 pub(crate) struct Release {
     pub(crate) version: String,
     pub(crate) page: String,
-    pub(crate) download: Option<String>,
-    pub(crate) portable: Option<String>,
+    pub(crate) download: Option<Package>,
+    pub(crate) portable: Option<Package>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Package {
+    pub(crate) name: String,
+    pub(crate) url: String,
+    pub(crate) size: u64,
+    pub(crate) sha256: String,
+}
+
+pub(crate) fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
 #[derive(Deserialize, Serialize)]
@@ -37,6 +54,7 @@ struct Asset {
     state: String,
     size: u64,
     browser_download_url: String,
+    digest: Option<String>,
 }
 
 #[derive(Debug)]
@@ -141,16 +159,22 @@ fn resolve(
         let name = format!("RTools-{version}-{}{suffix}", target?);
         let url = format!("{RELEASES}/download/{tag}/{name}");
         // 只返回根据正式版本和本机架构构造的链接，且须在已上传的资产中精确匹配。
-        metadata
-            .assets
-            .iter()
-            .any(|a| {
-                a.name == name
-                    && a.state == "uploaded"
-                    && a.size > 0
-                    && a.browser_download_url == url
-            })
-            .then_some(url)
+        let asset = metadata.assets.iter().find(|a| {
+            a.name == name
+                && a.state == "uploaded"
+                && (1..=download::MAX_BYTES).contains(&a.size)
+                && a.browser_download_url == url
+        })?;
+        let hash = asset.digest.as_deref()?.strip_prefix("sha256:")?;
+        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        Some(Package {
+            name,
+            url,
+            size: asset.size,
+            sha256: hash.to_ascii_lowercase(),
+        })
     };
     let (download, portable) = match os {
         "windows" => (asset("-setup.exe"), asset(".zip")),

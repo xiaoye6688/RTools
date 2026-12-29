@@ -16,6 +16,8 @@ default = ["legacy-js"]
 legacy-js = ["dep:rtools-market", "dep:rtools-plugins"]
 
 [dependencies]
+dirs = "6"
+sha2 = "0.10"
 semver = "1"
 ureq = { version = "3.6.1", default-features = false, features = ["native-tls-no-default", "gzip"] }
 url = "2"

@@ -128,6 +128,7 @@ impl Launcher {
     }
 
     pub(super) fn close_main(&mut self) -> Task<Msg> {
+        self.updates.leave_settings();
         self.panel
             .reset_draft(&self.state.settings.super_panel.translator);
         self.flush();
@@ -141,6 +142,7 @@ impl Launcher {
 
     pub(super) fn open_section(&mut self, section: Section, target: Option<&str>) -> Task<Msg> {
         if self.section != section {
+            self.updates.leave_settings();
             self.panel
                 .reset_draft(&self.state.settings.super_panel.translator);
         }
@@ -191,7 +193,10 @@ impl Launcher {
             .on_press(Msg::Section(section))
         };
         let logo = image(Handle::from_bytes(LOGO)).width(38).height(38);
-        let version: Element<'_, Msg> = if let Some(release) = &self.updates.available {
+        let version: Element<'_, Msg> = if let Some(release) = self
+            .updates
+            .badge(&self.state.settings, crate::app_update::now())
+        {
             button(
                 row![
                     text(format!("新版 {}", release.version))

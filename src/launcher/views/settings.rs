@@ -1,9 +1,10 @@
+mod updates;
+
 use super::{hint, space};
 use crate::launcher::library::tool_item;
-use crate::launcher::updates::{Event, Link, Trigger};
 use crate::launcher::{Launcher, Msg, OptionKey};
-use crate::style::{BOLD, action, line, pill, secondary, selectable};
-use iced::widget::{button, column, container, row, scrollable, text, toggler};
+use crate::style::{action, line, pill, secondary, selectable};
+use iced::widget::{button, column, container, row, scrollable, text};
 use iced::{Center, Element, Fill, Right};
 use rtools_store::Item;
 
@@ -116,56 +117,6 @@ impl Launcher {
         .spacing(3)
         .padding([0, 10]);
         scrollable(form).height(Fill).into()
-    }
-
-    fn app_update_row(&self) -> Element<'_, Msg> {
-        let update = &self.updates;
-        let check = if update.checking() {
-            text("检查中…").size(13).style(secondary).into()
-        } else {
-            pill("检查更新", Msg::AppUpdate(Event::Check(Trigger::Manual)))
-        };
-        let open = |link| Msg::AppUpdate(Event::Open(link));
-        let mut buttons = row![check].align_y(Center).spacing(4);
-        let mut title = format!("RTools  {}", env!("CARGO_PKG_VERSION"));
-        if let Some(release) = &update.available {
-            title.push_str(&format!("  →  {}", release.version));
-            buttons = buttons.push(pill("版本说明", open(Link::Notes)));
-            if release.portable.is_some() {
-                buttons = buttons.push(pill("便携 ZIP", open(Link::Portable)));
-            }
-            if release.download.is_some() {
-                let label = if cfg!(target_os = "macos") {
-                    "下载 DMG"
-                } else {
-                    "下载安装包"
-                };
-                buttons = buttons.push(action(label, open(Link::Installer)));
-            }
-        } else {
-            buttons = buttons.push(pill("发布页", open(Link::Notes)));
-        }
-        let summary = column![text(title).size(15).font(BOLD), hint(update.status())]
-            .spacing(4)
-            .width(Fill);
-        let automatic = toggler(self.state.settings.check_app_updates)
-            .on_toggle(|on| Msg::AppUpdate(Event::Toggle(on)))
-            .size(20);
-        column![
-            container(row![summary, buttons].align_y(Center)).center_y(56),
-            container(
-                row![
-                    text("自动检查应用更新").size(14),
-                    hint("每 12 小时检查一次，仅提示新版"),
-                    space(),
-                    automatic
-                ]
-                .align_y(Center)
-                .spacing(12)
-            )
-            .center_y(40)
-        ]
-        .into()
     }
 }
 
