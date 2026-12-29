@@ -11,7 +11,7 @@ src/
 ├── launcher.rs               Launcher 状态、页面和跨窗口消息
 ├── launcher/
 │   ├── startup.rs            初始化、订阅、应用扫描和图标线程
-│   ├── updates.rs            应用更新检查调度、状态与用户确认后的浏览器跳转
+│   ├── updates.rs + updates/ 应用更新检查调度、提醒偏好、下载与打开文件
 │   ├── hub.rs                主窗口与快捷窗的协调、工作台
 │   ├── navigation.rs         显示、隐藏、刷新和启动目标
 │   ├── actions.rs            消息分发、焦点、键盘和设置
@@ -60,7 +60,9 @@ src/
 
 ### 应用更新
 
-[更新检查](../src/launcher/updates.rs)独立于插件更新，在后台请求正式版元数据。[本地缓存](../src/app_update/cache.rs)使用数据目录的 `github-release.json`，重新读取时仍按当前应用版本和架构校验。下载只交给浏览器，应用不执行安装程序。
+[更新检查](../src/launcher/updates.rs)独立于插件更新，在后台请求正式版元数据。[本地缓存](../src/app_update/cache.rs)使用数据目录的 `github-release.json`，重新读取时仍按当前应用版本和架构校验。[提醒逻辑](../src/launcher/updates/reminders.rs)将跳过的版本号与暂停提醒的截止时间保存在[用户设置](../crates/store/src/lib.rs)中。手动检查仅在[设置页](../src/launcher/views/settings/updates.rs)展示隐藏的版本，提醒到期不额外请求 GitHub。
+
+[下载任务](../src/launcher/updates/transfer.rs)只响应用户操作。[下载模块](../src/app_update/download.rs)只接受经校验的 GitHub 正式版资产，限制 HTTPS 跳转目标和文件大小，流式核对字节数及 GitHub 返回的 SHA-256，写入[系统下载来源标记](../crates/catalog/src/provenance.rs)后再将临时文件保存到下载目录。用户打开或定位时再次核对文件。更新日志由浏览器打开，安装由用户完成。可用 `cargo test --locked -p rtools app_update::tests::github_packages -- --ignored --nocapture` 将六个真实发布包下载到临时目录做校验，测试不会运行安装包。
 
 ### 超级面板与翻译
 
