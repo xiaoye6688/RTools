@@ -22,6 +22,7 @@ mod unsupported;
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 use unsupported as platform;
 
+pub mod credentials;
 pub use platform::{auto_start_enabled, set_auto_start, system_info};
 
 use std::{path::PathBuf, sync::Mutex};
