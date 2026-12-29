@@ -2,7 +2,7 @@
 
 use super::{Launcher, Msg, after, links};
 use crate::{
-    app_update::{self, Release},
+    app_update::{self, Release, Report},
     task::blocking,
 };
 use iced::{Subscription, Task};
@@ -26,7 +26,7 @@ pub(super) enum Link {
 pub(super) enum Event {
     Toggle(bool),
     Check(Trigger),
-    Checked(Result<Option<Release>, String>),
+    Checked(Result<Report, String>),
     Open(Link),
     Opened(Result<(), String>),
 }
@@ -36,6 +36,7 @@ pub(super) struct Updates {
     pending: Option<Trigger>,
     pub(super) available: Option<Release>,
     last_check: Option<Result<(), String>>,
+    next: Duration,
 }
 
 impl Updates {
@@ -55,7 +56,7 @@ impl Updates {
         true
     }
 
-    fn finish(&mut self, result: Result<Option<Release>, String>, enabled: bool) {
+    fn finish(&mut self, result: Result<Report, String>, enabled: bool) {
         let Some(trigger) = self.pending.take() else {
             return;
         };
@@ -63,7 +64,14 @@ impl Updates {
             return;
         }
         // 网络暂时不可用时保留本次运行中已核验的版本和地址。
-        self.last_check = Some(result.map(|release| self.available = release));
+        self.next = Duration::from_secs(app_update::RETRY);
+        self.last_check = Some(result.and_then(|report| {
+            self.next = report.next;
+            if report.warning.is_none() || report.available.is_some() {
+                self.available = report.available;
+            }
+            report.warning.map_or(Ok(()), Err)
+        }));
     }
 
     pub(super) fn status(&self) -> &str {
@@ -111,8 +119,8 @@ impl Launcher {
     }
 
     pub(super) fn update_subscription(&self) -> Subscription<Msg> {
-        if self.automatic_checks() {
-            iced::time::every(Duration::from_secs(12 * 3600))
+        if self.automatic_checks() && !self.updates.checking() && !self.updates.next.is_zero() {
+            iced::time::every(self.updates.next)
                 .map(|_| Msg::AppUpdate(Event::Check(Trigger::Scheduled)))
         } else {
             Subscription::none()
@@ -136,9 +144,10 @@ impl Launcher {
                     .updates
                     .start(trigger, self.state.settings.check_app_updates)
                 {
-                    return blocking(app_update::check, |result| {
-                        Msg::AppUpdate(Event::Checked(result))
-                    });
+                    return blocking(
+                        move || Ok(app_update::check(trigger == Trigger::Manual)),
+                        |result| Msg::AppUpdate(Event::Checked(result)),
+                    );
                 }
             }
             Event::Checked(result) => {
@@ -166,6 +175,14 @@ impl Launcher {
 mod tests {
     use super::*;
 
+    fn success(available: Option<Release>) -> Report {
+        Report {
+            available,
+            warning: None,
+            next: Duration::from_secs(120),
+        }
+    }
+
     #[test]
     fn disabled_checks_allow_manual_use_and_ignore_late_automatic_results() {
         let mut checks = Updates::default();
@@ -173,10 +190,11 @@ mod tests {
         assert!(!checks.start(Trigger::Scheduled, false));
         assert!(checks.start(Trigger::Scheduled, true));
         assert!(!checks.start(Trigger::Manual, true));
-        checks.finish(Ok(None), false);
+        checks.finish(Ok(success(None)), false);
         assert!(checks.last_check.is_none());
         assert!(checks.start(Trigger::Manual, false));
-        checks.finish(Ok(None), false);
+        checks.finish(Ok(success(None)), false);
+        assert_eq!(checks.next, Duration::from_secs(120));
         assert_eq!(checks.status(), "已是最新版本");
         assert!(!checks.start(Trigger::Startup, true));
     }
@@ -191,7 +209,7 @@ mod tests {
             portable: None,
         };
         assert!(checks.start(Trigger::Startup, true));
-        checks.finish(Ok(Some(release)), true);
+        checks.finish(Ok(success(Some(release))), true);
         assert!(checks.start(Trigger::Scheduled, true));
         checks.finish(Err("offline".into()), true);
         assert_eq!(checks.status(), "offline");
@@ -199,7 +217,7 @@ mod tests {
         assert_eq!(checks.destination(Link::Notes), Some("notes"));
         assert_eq!(checks.destination(Link::Portable), None);
         assert!(checks.start(Trigger::Manual, true));
-        checks.finish(Ok(None), true);
+        checks.finish(Ok(success(None)), true);
         assert_eq!(checks.destination(Link::Notes), Some(app_update::RELEASES));
         assert_eq!(checks.destination(Link::Installer), None);
     }

@@ -7,7 +7,7 @@ RTools 在一个 Cargo 工作区中维护桌面程序和 13 个功能库。先�
 ```text
 src/
 ├── main.rs                   进程入口与插件运行时选择
-├── app_update.rs             查询 GitHub 正式版、比较版本和校验当前架构的下载地址
+├── app_update.rs + …         查询 GitHub 正式版、比较版本、核对下载地址与缓存结果
 ├── launcher.rs               Launcher 状态、页面和跨窗口消息
 ├── launcher/
 │   ├── startup.rs            初始化、订阅、应用扫描和图标线程
@@ -57,6 +57,10 @@ src/
 | [wasm](../crates/wasm/src/lib.rs) | WASM 插件的校验、资源限制与执行 |
 
 根包组合这些能力。功能库之间现有的直接依赖为 `rtools-plugins → rtools-store → rtools-catalog`。标准版启用 `legacy-js`，精简版关闭此特性并使用 `native_plugins`。平台分支放在功能库内部，面板通过共同入口调用。
+
+### 应用更新
+
+[更新检查](../src/launcher/updates.rs)独立于插件更新，在后台请求正式版元数据。[本地缓存](../src/app_update/cache.rs)使用数据目录的 `github-release.json`，重新读取时仍按当前应用版本和架构校验。下载只交给浏览器，应用不执行安装程序。
 
 ### 超级面板与翻译
 

@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::{Value, json};
 
-fn release() -> Value {
+pub(super) fn release() -> Value {
     let assets: Vec<_> = [
         "macos-x64.dmg",
         "macos-arm64.dmg",
@@ -29,9 +29,9 @@ fn release() -> Value {
     })
 }
 
-fn mac(data: &Value, installed: &str) -> Result<Option<Release>, String> {
+fn mac(data: &Value, installed: &str) -> Result<Option<Release>, &'static str> {
     resolve(
-        &serde_json::to_vec(data).unwrap(),
+        &serde_json::from_value(data.clone()).map_err(|_| INVALID)?,
         installed,
         "macos",
         "x86_64",
@@ -75,15 +75,12 @@ fn rejects_unrelated_or_unpublished_releases_and_invalid_data() {
         data[field] = value;
         assert!(mac(&data, "0.1.0").is_err(), "{field}");
     }
-    assert_eq!(
-        resolve(b"unexpected body", "0.1.0", "macos", "x86_64"),
-        Err(INVALID.into())
-    );
+    assert!(serde_json::from_slice::<Metadata>(b"unexpected body").is_err());
 }
 
 #[test]
 fn selects_only_the_matching_architecture_and_package_kind() {
-    let data = serde_json::to_vec(&release()).unwrap();
+    let data = serde_json::from_value(release()).unwrap();
     for (arch, target) in [("x86_64", "x64"), ("aarch64", "arm64")] {
         let get = |os| resolve(&data, "0.1.0", os, arch).unwrap().unwrap();
         let path = format!("{RELEASES}/download/rust-v0.10.2/RTools-0.10.2");
@@ -134,10 +131,10 @@ fn invalid_or_missing_asset_only_offers_the_release_page() {
 #[test]
 #[ignore = "手动验证 GitHub 公开接口，默认测试不联网"]
 fn github_latest() {
-    let bytes = fetch().unwrap();
+    let metadata = fetch(0).unwrap();
     for os in ["macos", "windows"] {
         for arch in ["x86_64", "aarch64"] {
-            let latest = resolve(&bytes, "0.0.0", os, arch).unwrap().unwrap();
+            let latest = resolve(&metadata, "0.0.0", os, arch).unwrap().unwrap();
             assert!(latest.download.is_some());
             assert_eq!(latest.portable.is_some(), os == "windows");
             println!("{} {os} {arch} OK", latest.version);

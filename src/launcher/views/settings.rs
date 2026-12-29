@@ -156,7 +156,7 @@ impl Launcher {
             container(
                 row![
                     text("自动检查应用更新").size(14),
-                    hint("启动后及每 12 小时检查一次，仅提示新版"),
+                    hint("每 12 小时检查一次，仅提示新版"),
                     space(),
                     automatic
                 ]

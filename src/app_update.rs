@@ -1,12 +1,14 @@
 //! 仅请求 RTools 的公开正式版信息。安装包在用户选择后交给浏览器下载。
 
 use semver::Version;
-use serde::Deserialize;
-use std::{env::consts, time::Duration};
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
+mod cache;
 #[cfg(test)]
 mod tests;
+pub(crate) use cache::{RETRY, Report, check};
 
 const LATEST: &str = "https://api.github.com/repos/xiaoye6688/RTools/releases/latest";
 pub(crate) const RELEASES: &str = "https://github.com/xiaoye6688/RTools/releases";
@@ -20,7 +22,7 @@ pub(crate) struct Release {
     pub(crate) portable: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct Metadata {
     tag_name: String,
     html_url: String,
@@ -29,7 +31,7 @@ struct Metadata {
     assets: Vec<Asset>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct Asset {
     name: String,
     state: String,
@@ -37,17 +39,37 @@ struct Asset {
     browser_download_url: String,
 }
 
-/// 在后台线程调用。仅在正式版高于当前版本时返回下载选项。
-pub(crate) fn check() -> Result<Option<Release>, String> {
-    resolve(
-        &fetch()?,
-        env!("CARGO_PKG_VERSION"),
-        consts::OS,
-        consts::ARCH,
-    )
+#[derive(Debug)]
+struct Failure {
+    reason: &'static str,
+    cooldown: u64,
 }
 
-fn fetch() -> Result<Vec<u8>, String> {
+impl From<&'static str> for Failure {
+    fn from(reason: &'static str) -> Self {
+        Self {
+            reason,
+            cooldown: 0,
+        }
+    }
+}
+
+fn rate_limit(headers: &ureq::http::HeaderMap, now: u64) -> Failure {
+    let number = |key: &str| headers.get(key)?.to_str().ok()?.parse::<u64>().ok();
+    let wait = number("retry-after").or_else(|| {
+        if number("x-ratelimit-remaining") == Some(0) {
+            number("x-ratelimit-reset")?.checked_sub(now)
+        } else {
+            None
+        }
+    });
+    Failure {
+        reason: "GitHub 暂时限制访问，请稍后再试",
+        cooldown: wait.unwrap_or(RETRY).clamp(60, 86400),
+    }
+}
+
+fn fetch(now: u64) -> Result<Metadata, Failure> {
     let tls = TlsConfig::builder()
         .provider(TlsProvider::NativeTls)
         .root_certs(RootCerts::PlatformVerifier)
@@ -55,6 +77,7 @@ fn fetch() -> Result<Vec<u8>, String> {
     let agent = ureq::Agent::config_builder()
         .tls_config(tls)
         .https_only(true)
+        .http_status_as_error(false)
         .max_redirects(0)
         .timeout_global(Some(Duration::from_secs(12)))
         .build()
@@ -67,23 +90,29 @@ fn fetch() -> Result<Vec<u8>, String> {
         .call()
         .map_err(|error| match error {
             ureq::Error::Timeout(_) => "检查更新超时",
-            ureq::Error::StatusCode(403 | 429) => "GitHub 暂时限制访问，请稍后再试",
-            ureq::Error::StatusCode(404) => "GitHub 未找到正式版本",
             _ => "无法连接 GitHub，请稍后再试",
         })?;
-    if response.status() != 200 {
-        return Err("GitHub 响应异常".into());
+    match response.status().as_u16() {
+        200 => {}
+        403 | 429 => return Err(rate_limit(response.headers(), now)),
+        404 => return Err("GitHub 未找到正式版本".into()),
+        _ => return Err("GitHub 响应异常".into()),
     }
-    response
+    let bytes = response
         .body_mut()
         .with_config()
         .limit(512 * 1024)
         .read_to_vec()
-        .map_err(|_| "未能读取 GitHub 版本信息".into())
+        .map_err(|_| "未能读取 GitHub 版本信息")?;
+    serde_json::from_slice(&bytes).map_err(|_| INVALID.into())
 }
 
-fn resolve(bytes: &[u8], current: &str, os: &str, arch: &str) -> Result<Option<Release>, String> {
-    let metadata: Metadata = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+fn resolve(
+    metadata: &Metadata,
+    current: &str,
+    os: &str,
+    arch: &str,
+) -> Result<Option<Release>, &'static str> {
     let tag = &metadata.tag_name;
     let version = tag.strip_prefix("rust-v").ok_or(INVALID)?;
     let remote = Version::parse(version).map_err(|_| INVALID)?;
@@ -94,7 +123,7 @@ fn resolve(bytes: &[u8], current: &str, os: &str, arch: &str) -> Result<Option<R
         || !remote.build.is_empty()
         || metadata.html_url != page
     {
-        return Err(INVALID.into());
+        return Err(INVALID);
     }
     let installed = Version::parse(current).map_err(|_| "当前版本号无效")?;
     if !remote.cmp_precedence(&installed).is_gt() {
