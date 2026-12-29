@@ -50,6 +50,15 @@ impl Launcher {
         task
     }
 
+    pub(super) fn update_picture(&mut self, msg: crate::pictures::Msg) -> Task<Msg> {
+        if !matches!(self.page, Page::Tool("ocr" | "image")) {
+            return Task::none();
+        }
+        let task = self.pictures.update(msg).map(Msg::Pictures);
+        self.page = Page::Tool(self.pictures.tool_id());
+        task
+    }
+
     pub(super) fn pick_color(&mut self) -> Task<Msg> {
         self.capture_after_hide(rtools_utilities::pick_color, Msg::Picked)
     }

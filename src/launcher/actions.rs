@@ -28,6 +28,7 @@ impl Launcher {
             Msg::Ready(id) => self.ready(id),
             Msg::Window(id, event) => self.window_event(id, event),
             Msg::Section(page) => self.open_section(page, None),
+            Msg::QuickTool(_) if self.capturing => Task::none(),
             Msg::QuickTool(id) => {
                 let action = self.launch(tool_item(id));
                 Task::batch([action, self.show()])
@@ -116,7 +117,7 @@ impl Launcher {
             Msg::Plugins(msg) => self.update_plugins(msg),
             Msg::Toolkit(toolkit::Msg::PickColor) => self.pick_color(),
             Msg::Pictures(pictures::Msg::Capture) => self.capture(true),
-            Msg::Pictures(msg) => self.pictures.update(msg).map(Msg::Pictures),
+            Msg::Pictures(msg) => self.update_picture(msg),
             Msg::Toolkit(toolkit::Msg::Capture(region)) => self.capture(region),
             Msg::Picked(result) => {
                 self.capturing = false;
