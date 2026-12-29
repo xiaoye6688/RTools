@@ -42,7 +42,7 @@ permissions:
 jobs:
   validate:
     name: Validate plugin submissions
-    if: github.event_name != 'workflow_dispatch' && !github.event.deleted
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && !github.event.deleted)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -65,12 +65,11 @@ jobs:
 
   publish:
     name: Apply reviewed marketplace changes
-    needs: validate
+    # 只有仓库所有者在 main 上发起的首次手动运行可以获得写令牌。
     if: >-
-      !cancelled() && github.repository == 'xiaoye6688/RTools' && github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'push' && needs.validate.result == 'success') ||
-       (github.event_name == 'workflow_dispatch' && github.run_attempt == 1 &&
-        github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
+      github.event_name == 'workflow_dispatch' && github.run_attempt == 1 &&
+      github.repository == 'xiaoye6688/RTools' && github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     concurrency:
       group: rtools-marketplace-deploy
       cancel-in-progress: false
@@ -96,7 +95,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd site
-          if [[ ! -f catalog.json ]]; then exit 0; fi
           git add -f -- approved catalog.json history.json
           for dir in packages reviews; do
             if [[ -d "$dir" ]]; then git add -f -- "$dir"; fi

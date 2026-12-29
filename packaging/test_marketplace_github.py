@@ -3,9 +3,10 @@
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
-import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -27,6 +28,23 @@ def dispatch(action, plugin="", run=100, **env):
     return base | env
 
 
+def write_fixture(root, key, *, wasm=False):
+    """只在本次临时目录中生成独立的测试投稿，绝不读取仓库中的真实插件。"""
+    folder = root / "plugins" / key
+    folder.mkdir(parents=True)
+    listing = dict(author="Fixture", version="1.0.0", category="测试", changelog="初次发布")
+    manifest = dict(id=key, name=key, description="只供静态审核测试使用")
+    if wasm:
+        manifest["abi"] = 1
+        # 空的模块和名为 x 的自定义段，不调用 WASM 运行器。
+        (folder / "plugin.wasm").write_bytes(b"\x00asm\x01\0\0\0\0\x02\x01x")
+    else:
+        manifest.update(version=listing["version"], entry="index.js", permissions=[])
+        (folder / "index.js").write_text(f'export default () => "{key}";', encoding="utf-8")
+    for name, obj in (("listing.json", listing), ("plugin.json", manifest)):
+        (folder / name).write_text(json.dumps(obj), encoding="utf-8")
+
+
 class AuthorizationTests(unittest.TestCase):
     def test_only_fresh_owner_review_from_exact_commit(self):
         self.assertEqual(github.authorize(dispatch("bootstrap")).targets, github.EXAMPLES)
@@ -42,9 +60,27 @@ class AuthorizationTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 github.authorize(dispatch("approve", "text-stats", **invalid))
 
-    def test_push_has_no_approval_privileges(self):
-        env = dispatch("approve", "demo", GITHUB_EVENT_NAME="push")
-        self.assertEqual(github.authorize(env), github.Review("rebuild"))
+    def test_push_and_pr_cannot_reach_any_publish_step(self):
+        for event in ("push", "pull_request"):
+            for action in ("approve", "rebuild", "bootstrap"):
+                env = dispatch(action, "demo" if action == "approve" else "", GITHUB_EVENT_NAME=event)
+                with self.subTest(event=event, action=action), patch.dict(os.environ, env), \
+                        patch.object(sys, "argv", ["github.py", "stage"]), \
+                        patch.object(subprocess, "check_output") as read, \
+                        patch.object(subprocess, "run") as write:
+                    with self.assertRaisesRegex(ValueError, "需要仓库所有者"):
+                        github.main()
+                    read.assert_not_called()
+                    write.assert_not_called()
+
+    def test_check_does_not_initialize_absent_market(self):
+        with patch.object(sys, "argv", ["github.py", "check"]), \
+                patch.object(subprocess, "check_output", return_value="") as read, \
+                patch.object(subprocess, "run") as write, patch.object(github, "process") as process:
+            github.main()
+            self.assertEqual(read.call_args.args[0][:2], ["git", "ls-remote"])
+            self.assertEqual(process.call_args.args[2:4], (False, "check"))
+            write.assert_not_called()
 
     def test_branch_race_and_network_errors_cannot_reset_history(self):
         with patch.object(subprocess, "run") as run, patch.object(
@@ -67,8 +103,9 @@ class MarketplaceWorkflow(unittest.TestCase):
         self.site = parent / "marketplace"
         self.site.mkdir()
         self.source = parent / "submissions"
-        fixture = Path(__file__).resolve().parents[1] / "marketplace"
-        shutil.copytree(fixture / "plugins", self.source / "plugins", symlinks=True)
+        write_fixture(self.source, "ascii-uppercase", wasm=True)
+        write_fixture(self.source, "tag-dedupe")
+        write_fixture(self.source, "text-stats")
         self.key = "tag-dedupe"
         self.current = self.source / "plugins" / self.key
         self.manifest = self.current / "plugin.json"
@@ -97,7 +134,7 @@ class MarketplaceWorkflow(unittest.TestCase):
         # 无论投稿人把审批记录伪造成什么状态，线上只接受现场人工批准。
         (self.source / "approved" / "fake.json").write_text("{}", encoding="utf-8")
         self.run_job("bootstrap", mode="check", GITHUB_EVENT_NAME="pull_request")
-        self.run_job("bootstrap", GITHUB_EVENT_NAME="push")
+        self.run_job("bootstrap", mode="check", GITHUB_EVENT_NAME="push")
         self.assertFalse(list(self.site.iterdir()))
         self.run_job("bootstrap")
         self.assertEqual(set(self.listings()), set(github.EXAMPLES))
@@ -109,6 +146,30 @@ class MarketplaceWorkflow(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_job("bootstrap", run=101)
 
+    def test_empty_site_rejects_non_publishing_actions_then_allows_bootstrap(self):
+        for action in ("reject", "withdraw", "rebuild"):
+            key = self.key if action != "rebuild" else ""
+            with self.subTest(action=action):
+                with self.assertRaisesRegex(ValueError, "请先执行 bootstrap 或 approve"):
+                    self.run_job(action, key, REVIEW_REASON="暂缓" if key else "")
+                self.assertFalse(list(self.site.iterdir()))
+        self.run_job("bootstrap")
+        self.assertEqual({key: row["runtime"] for key, row in self.listings().items()},
+                         {"tag-dedupe": "js", "text-stats": "js", "ascii-uppercase": "wasm"})
+
+    def test_symlink_submission_does_not_touch_its_target(self):
+        outside = self.source / "outside.js"
+        outside.write_bytes(b"untouched")
+        try:
+            (self.current / "link.js").symlink_to(outside)
+        except OSError as error:
+            self.skipTest(f"当前环境不允许创建链接，{error}")
+        for mode in ("check", "stage"):
+            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "链接"):
+                self.run_job("approve", self.key, mode=mode)
+        self.assertEqual(outside.read_bytes(), b"untouched")
+        self.assertFalse(list(self.site.iterdir()))
+
     def test_review_is_scoped_and_preserves_old_packages(self):
         self.run_job("approve", self.key)
         before = self.listings()
@@ -116,8 +177,8 @@ class MarketplaceWorkflow(unittest.TestCase):
         old_zip = self.site / f"packages/{self.key}/{self.old_version}.zip"
         old_bytes = old_zip.read_bytes()
         self.update_version("9999.1.0")
-        self.run_job("rebuild", mode="check")
-        self.run_job("rebuild", GITHUB_EVENT_NAME="push")
+        self.run_job("rebuild", mode="check", GITHUB_EVENT_NAME="push")
+        self.run_job("rebuild")
         self.assertEqual(before, self.listings())
         self.run_job("reject", self.key, run=101, REVIEW_REASON="请补充测试")
         self.assertEqual(before, self.listings())

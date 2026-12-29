@@ -1,4 +1,4 @@
-"""GitHub Actions 专用。PR 仅校验，线上审批记录只从独立市场分支读取。"""
+"""GitHub Actions 专用。PR 和 push 仅校验，只有主仓库所有者的人工操作可发布。"""
 
 from dataclasses import dataclass
 import json
@@ -35,8 +35,6 @@ def authorize(env):
     """仅明确的人工 dispatch 能更改审核状态。每次审批重新核对 SHA 并拒绝重跑。"""
     require(env.get("GITHUB_REPOSITORY") == REPO and env.get("GITHUB_REF") == "refs/heads/main",
             "仅接受主仓库 main 分支")
-    if env.get("GITHUB_EVENT_NAME") == "push":
-        return Review("rebuild")
     owner = REPO.split("/")[0]
     require(env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             and env.get("GITHUB_ACTOR") == owner and env.get("GITHUB_TRIGGERING_ACTOR") == owner
@@ -66,8 +64,6 @@ def clone_market(site):
     branch = "refs/heads/marketplace"
     ref = subprocess.check_output(["git", "ls-remote", REMOTE, branch], text=True).strip()
     if not ref:
-        subprocess.run(["git", "init", "-q", "--initial-branch=marketplace", str(site)], check=True)
-        subprocess.run(["git", "-C", str(site), "remote", "add", "origin", REMOTE], check=True)
         return False
     subprocess.run(["git", "clone", "-q", "--single-branch", "--no-tags", "--depth=1",
                     "--branch=marketplace", REMOTE, str(site)], check=True)
@@ -106,8 +102,6 @@ def candidates(source, work, targets):
 def apply_review(work, previous, review):
     require(review.action != "bootstrap" or not previous, "已有市场无法再次初始化")
     for key in review.targets:
-        if review.action == "withdraw":
-            require(previous, "市场尚未建立")
         catalog.decide(
             work, key, "approve" if review.action == "bootstrap" else review.action,
             previous=previous, reason=review.reason,
@@ -132,6 +126,7 @@ def add_audit(site, review, env):
 
 def overlay(site, output, reviews):
     """仅覆盖生成的索引和审批记录。保留历史包，绝不替换同路径的其他字节。"""
+    site.mkdir(exist_ok=True)
     for package in (output / "packages").glob("*/*.zip"):
         target = site / package.relative_to(output)
         if target.exists():
@@ -157,10 +152,8 @@ def process(source, site, exists, mode, env):
             candidates(source, work, None)
             catalog.assemble(work, previous, None)
             return
-        if not exists and review.action == "rebuild":
-            require(env.get("GITHUB_EVENT_NAME") == "push", "请先执行 bootstrap 或 approve")
-            print("尚未建立市场，等待维护者首次批准插件。")
-            return
+        if not exists:
+            require(review.action in {"bootstrap", "approve"}, "请先执行 bootstrap 或 approve")
         # 下架时不读取候选源码。其他未审核、被拒绝或已删除的投稿均沿用线上记录。
         candidates(source, work, () if review.action == "withdraw" else review.targets)
         apply_review(work, previous, review)
@@ -173,12 +166,18 @@ def process(source, site, exists, mode, env):
 
 def main():
     mode, = sys.argv[1:]
+    require(mode in {"check", "stage"}, "未知运行模式")
     if mode == "stage":
         authorize(os.environ)
         head = subprocess.check_output(["git", "-C", "source", "rev-parse", "HEAD"], text=True)
         require(head.strip() == os.environ["GITHUB_SHA"], "待审核源目录与指定提交不符")
     site = Path("site").absolute()
-    process(Path("source/marketplace").absolute(), site, clone_market(site), mode, os.environ)
+    exists = clone_market(site)
+    process(Path("source/marketplace").absolute(), site, exists, mode, os.environ)
+    # 首次站点先通过人工批准并完整生成，再准备发布分支。只读预检不创建分支。
+    if mode == "stage" and not exists:
+        subprocess.run(["git", "init", "-q", "--initial-branch=marketplace", str(site)], check=True)
+        subprocess.run(["git", "-C", str(site), "remote", "add", "origin", REMOTE], check=True)
 
 
 if __name__ == "__main__":
