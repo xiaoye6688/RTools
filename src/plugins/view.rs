@@ -12,7 +12,7 @@ use iced::{
     Center, Element, Fill, Theme,
     widget::{button, column, container, row, text, tooltip},
 };
-use rtools_market::{Listing, Source};
+use rtools_market::Listing;
 use std::time::Duration;
 
 const LIMITS: &str = "仅兼容部分声明式 JS 插件。插件可保存自身数据，不能读取其他文件、联网或读取剪贴板，复制需手动确认。";
@@ -121,19 +121,12 @@ impl Panel {
         container(body).center(Fill).into()
     }
 
-    fn source_name(&self) -> &'static str {
-        match self.source {
-            Source::RTools if self.offline => "RTools · 随附目录",
-            Source::RTools => "RTools · 在线目录",
-            Source::ZTools => "ZTools · cdn.ztools.cn",
+    fn catalog_label(&self) -> &'static str {
+        if self.offline {
+            "RTools · 随附目录"
+        } else {
+            "RTools · 在线目录"
         }
-    }
-}
-
-fn same_source(plugin: &Plugin, item: &Listing) -> bool {
-    match item.source {
-        Source::RTools => plugin.receipt.is_some(),
-        Source::ZTools => plugin.receipt.is_none() && plugin.state.manageable(),
     }
 }
 

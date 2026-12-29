@@ -1,9 +1,6 @@
 //! 在确认操作前展示目录来源、版本变动以及实际申请的权限。
 
-use super::{
-    LIMITS, Listing, Msg, Panel, Plugin, Runtime, Source, State, accent, back, fact, mark,
-    same_source,
-};
+use super::{LIMITS, Listing, Msg, Panel, Plugin, Runtime, State, accent, back, fact, mark};
 use crate::style::{self, BOLD, action, card, line, pill, secondary};
 use iced::{
     Center, Element, Fill, Theme,
@@ -15,7 +12,7 @@ impl Panel {
         let header = row![
             back("插件市场"),
             space::horizontal(),
-            text(self.source_name()).style(secondary).size(12)
+            text(self.catalog_label()).style(secondary).size(12)
         ]
         .align_y(Center);
         let mut body = column![identity(item), self.metadata(item)]
@@ -48,7 +45,7 @@ impl Panel {
             body = body.push(text(format!("不兼容 · {reason}")).size(13).font(BOLD));
         }
         let local = self.local_plugin(item);
-        let conflict = local.is_some_and(|p| !same_source(p, item));
+        let conflict = local.is_some_and(|p| p.receipt.is_none());
         let update = !conflict && self.update_available(item);
         let needs_permission = update && self.permission_change(item);
         let (hint, control) = if conflict {
@@ -130,15 +127,12 @@ impl Panel {
     }
 
     fn metadata<'a>(&'a self, item: &'a Listing) -> Element<'a, Msg> {
-        let source = if item.source == Source::RTools && self.offline {
+        let source = if self.offline {
             "RTools 随附安装包"
         } else {
             item.download_url().unwrap_or("无兼容安装包")
         };
-        let local = self
-            .local_plugin(item)
-            .filter(|p| same_source(p, item))
-            .and_then(|p| p.receipt.as_ref());
+        let local = self.local_plugin(item).and_then(|p| p.receipt.as_ref());
         let mut fields = column![fact("插件 ID", &item.id), fact("安装来源", source)].spacing(9);
         if let Some(receipt) = local {
             fields = fields.push(fact("已装版本", format!("v{}", receipt.version)));

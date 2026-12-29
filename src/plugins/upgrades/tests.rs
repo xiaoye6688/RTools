@@ -89,6 +89,7 @@ fn manual_check_shows_permission_change_and_never_installs_in_background() {
     let (_profile, mut panel, items) = fixture();
     let item = items.iter().find(|i| i.id == "text-stats").unwrap();
     let dir = panel.local_plugin(item).unwrap().dir.clone();
+    let before = managed::inspect(&dir).unwrap().unwrap();
     let _ = panel.update(Msg::ShowUpdate(dir.clone()));
     assert!(panel.checking && panel.updating.is_empty());
     let report = check_versions(items.clone(), panel.local.clone());
@@ -98,7 +99,7 @@ fn manual_check_shows_permission_change_and_never_installs_in_background() {
     };
     assert_eq!(panel.listing(index), Some(item));
     assert!(panel.permission_change(item) && panel.can_install(item));
-    assert_eq!(managed::inspect(&dir).unwrap().unwrap().version, "1.0.0");
+    assert_eq!(managed::inspect(&dir).unwrap(), Some(before));
     let _ = panel.view();
 }
 
@@ -109,8 +110,9 @@ fn late_check_never_replaces_an_open_detail() {
     panel.market = Some(rtools_market::bundled().unwrap());
     let _ = panel.update(Msg::Market);
     let _ = panel.update(Msg::Details(0));
+    let before = panel.listing(0).unwrap().clone();
     let report = check_versions(items, panel.local.clone());
     let _ = panel.update(Msg::Checked(Ok(report)));
     assert!(matches!(panel.page, Page::Details(0)));
-    assert_eq!(panel.listing(0).unwrap().version, "1.0.0");
+    assert_eq!(panel.listing(0).unwrap(), &before);
 }

@@ -1,4 +1,4 @@
-use super::{BATCH_SIZE, FIELD, Feed, INPUT, LIST, Msg, Page, Panel, SEARCH};
+use super::{BATCH_SIZE, FIELD, INPUT, LIST, Msg, Page, Panel, SEARCH};
 use crate::task::blocking;
 use iced::{
     Task,
@@ -9,16 +9,6 @@ impl Panel {
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
             Msg::Publish => return Self::publish_guide(),
-            Msg::Source(source) => {
-                if matches!(self.page, Page::Market) && self.source != source && !self.busy() {
-                    self.source = source;
-                    self.market = None;
-                    self.offline = false;
-                    self.feed = Feed::All;
-                    self.category.clear();
-                    return self.open_market();
-                }
-            }
             Msg::Feed(feed) => {
                 self.feed = feed;
                 return self.reset_list();

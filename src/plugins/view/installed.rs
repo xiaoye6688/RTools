@@ -56,8 +56,6 @@ impl Panel {
         };
         let by = if let Some(receipt) = &plugin.receipt {
             format!("RTools · {} · v{}", plugin.runtime.label(), receipt.version)
-        } else if plugin.state.manageable() {
-            format!("ZTools · {}", plugin.runtime.label())
         } else {
             format!("本地 · {}", plugin.runtime.label())
         };
@@ -186,8 +184,7 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::plugins::{Page, catalog::discover_in, view::same_source};
-    use rtools_market::Source;
+    use crate::plugins::{Page, catalog::discover_in};
 
     #[test]
     fn installed_entry_and_confirmation_keep_ownership_separate() {
@@ -195,7 +192,7 @@ mod tests {
         let scratch = tempfile::tempdir().unwrap();
         let scripts = scratch.path().join("plugins");
         let wasm = scratch.path().join("wasm-plugins");
-        let mut item = rtools_market::bundled()
+        let item = rtools_market::bundled()
             .unwrap()
             .into_iter()
             .find(|i| i.runtime == Runtime::Js)
@@ -203,15 +200,17 @@ mod tests {
         let dir = rtools_market::install(&item, &scripts).unwrap();
         let mut panel = Panel::with_plugins(discover_in(&scripts, &wasm));
         assert_eq!(panel.local.len(), 1);
-        assert!(same_source(&panel.local[0], &item));
+        assert!(panel.local[0].receipt.is_some());
         let _ = panel.view();
         panel.removing = Some(dir.clone());
         let _ = panel.view();
         assert!(dir.join("plugin.json").exists());
-        panel.removing = None;
-        item.source = Source::ZTools;
-        panel.source = Source::ZTools;
-        assert!(!same_source(&panel.local[0], &item));
+        // 无市场收据的同名本地插件，既不能被覆盖，也不能通过市场卸载。
+        let _ = panel.update(Msg::CancelRemove);
+        panel.local[0].receipt = None;
+        panel.local[0].state = State::Manual;
+        let _ = panel.update(Msg::Remove(dir));
+        assert!(panel.removing.is_none());
         assert!(!panel.can_install(&item));
         panel.market = Some(vec![item]);
         panel.page = Page::Details(0);

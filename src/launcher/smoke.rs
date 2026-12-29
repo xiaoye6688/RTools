@@ -21,8 +21,6 @@ pub enum Step {
     Focused(bool),
     #[cfg(feature = "legacy-js")]
     WaitInstall,
-    #[cfg(feature = "legacy-js")]
-    WaitMarket,
     WaitOcr,
     Capture,
     Frame(window::Screenshot),
@@ -155,17 +153,6 @@ impl Launcher {
             }
             #[cfg(feature = "legacy-js")]
             Step::WaitInstall => self.wait_for_sample(),
-            #[cfg(feature = "legacy-js")]
-            Step::WaitMarket => {
-                if self.plugin.loading_market() {
-                    return after(150, Msg::Smoke(Step::WaitMarket));
-                }
-                let (total, available) = self.plugin.market_counts().expect("未获取到在线目录");
-                assert!(available > 0, "插件市场未返回通过预检的条目");
-                println!("market={total} compatible={available}");
-                // 请求完成和 Iced 提交列表画面是两个事件，避免截到加载占位。
-                after(360, Msg::Smoke(Step::Capture))
-            }
             Step::WaitOcr => {
                 let Some(text) = self.pictures.recognition_result() else {
                     return after(100, Msg::Smoke(Step::WaitOcr));
@@ -296,9 +283,7 @@ impl Launcher {
             Some(page) if market::PAGES.contains(&page) => return self.smoke_market(page),
             Some("workspace-dark") => {
                 #[cfg(feature = "legacy-js")]
-                if self.section == Section::Market {
-                    assert!(self.plugin.market_open());
-                }
+                let _ = self.update(Msg::Plugins(crate::plugins::Msg::CancelRemove));
                 self.state.settings.theme = "dark".into();
                 self.update(Msg::Section(Section::Home))
             }

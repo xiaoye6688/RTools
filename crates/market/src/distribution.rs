@@ -1,6 +1,6 @@
 //! 浏览可回退到随安装程序分发的只读快照。后台更新必须在线复查，永不降级。
 use crate::{
-    CATALOG_LIMIT, Listing, Source, archive, get,
+    CATALOG_LIMIT, Listing, archive, get,
     managed::{self, Receipt},
     registry, verify_bytes,
 };
@@ -40,13 +40,10 @@ fn builtin_package(id: &str) -> Result<&'static [u8], String> {
 }
 
 /// 返回目录与是否使用内置版本。服务端成功返回的空目录或无效数据不会被替换。
-pub fn browse(source: Source) -> Result<(Vec<Listing>, bool), String> {
-    match source {
-        Source::ZTools => crate::list().map(|items| (items, false)),
-        Source::RTools => match index(get) {
-            Ok(bytes) => parse_catalog(&bytes).map(|items| (items, false)),
-            Err(_) => bundled().map(|items| (items, true)),
-        },
+pub fn browse() -> Result<(Vec<Listing>, bool), String> {
+    match index(get) {
+        Ok(bytes) => parse_catalog(&bytes).map(|items| (items, false)),
+        Err(_) => bundled().map(|items| (items, true)),
     }
 }
 
@@ -66,7 +63,8 @@ pub fn update(
     apply_with(item, root, Some((previous, mode)), get)
 }
 
-pub(super) fn install(item: &Listing, root: &Path) -> Result<PathBuf, String> {
+/// 用户确认插件及权限后调用。成功返回新插件目录，拒绝覆盖同名目录。
+pub fn install(item: &Listing, root: &Path) -> Result<PathBuf, String> {
     apply_with(item, root, None, get)
 }
 
@@ -88,8 +86,8 @@ fn apply_with(
     update: Option<(&Receipt, UpdateMode)>,
     mut fetch: impl FnMut(&str, u64) -> Result<Vec<u8>, String>,
 ) -> Result<PathBuf, String> {
-    if item.source != Source::RTools || !registry::valid_id(&item.id) {
-        return Err("不能跨来源安装或升级".into());
+    if !registry::valid_id(&item.id) {
+        return Err("插件标识无效".into());
     }
     let package = item.package.as_ref().map_err(Clone::clone)?;
     let automatic = matches!(update, Some((_, UpdateMode::Automatic)));

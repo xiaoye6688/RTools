@@ -13,7 +13,7 @@ use iced::{
     Task,
     widget::{image, operation, text_editor},
 };
-use rtools_market::{Listing, Runtime, Source};
+use rtools_market::{Listing, Runtime};
 use rtools_plugins::View;
 use rtools_store::Item;
 use std::{io::Cursor, path::PathBuf, sync::Arc};
@@ -35,7 +35,6 @@ pub enum Feed {
 
 #[derive(Debug, Clone)]
 pub enum Msg {
-    Source(Source),
     Feed(Feed),
     Category(String),
     Publish,
@@ -172,7 +171,6 @@ impl Msg {
 
 pub struct Panel {
     local: Vec<Plugin>,
-    source: Source,
     category: String,
     feed: Feed,
     offline: bool,
@@ -208,7 +206,6 @@ impl Panel {
     fn with_plugins(local: Vec<Plugin>) -> Self {
         Self {
             local,
-            source: Source::RTools,
             category: String::new(),
             feed: Feed::All,
             offline: false,
@@ -234,16 +231,6 @@ impl Panel {
 }
 
 impl Panel {
-    pub fn loading_market(&self) -> bool {
-        self.listing
-    }
-
-    pub fn market_counts(&self) -> Option<(usize, usize)> {
-        let items = self.market.as_ref()?;
-        let compatible = items.iter().filter(|p| p.download_url().is_some()).count();
-        Some((items.len(), compatible))
-    }
-
     pub fn market_open(&self) -> bool {
         matches!(self.page, Page::Market | Page::Details(_))
     }
@@ -340,7 +327,6 @@ impl Panel {
 
     fn can_install(&self, item: &Listing) -> bool {
         !self.busy()
-            && self.source == item.source
             && (self.local_plugin(item).is_none() || self.update_available(item))
             && item.compatibility().is_ok()
             && item.download_url().is_some()

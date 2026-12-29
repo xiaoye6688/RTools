@@ -3,7 +3,6 @@ use super::*;
 
 fn listing(v: &str) -> Listing {
     Listing {
-        source: Source::RTools,
         runtime: Runtime::Js,
         id: "demo".into(),
         name: "示例".into(),
@@ -118,9 +117,6 @@ fn rejects_manual_directories_and_mismatched_upgrade_targets() {
         assert!(commit(root, &listing(v), files(), Some(&old)).is_err());
     }
     let mut wrong = listing("2.0.0");
-    wrong.source = Source::ZTools;
-    assert!(commit(root, &wrong, files(), Some(&old)).is_err());
-    wrong.source = Source::RTools;
     wrong.runtime = Runtime::Wasm;
     assert!(commit(root, &wrong, files(), Some(&old)).is_err());
     wrong.runtime = Runtime::Js;

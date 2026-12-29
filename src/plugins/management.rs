@@ -1,8 +1,8 @@
 //! 管理操作和结果回写。安装、升级和卸载在后台校验来源和文件。
 
 use super::{
-    Msg, Page, Panel, Plugin, Source,
-    catalog::{State, discover, recover, register, root},
+    Msg, Page, Panel, Plugin,
+    catalog::{State, discover, recover, root},
 };
 use crate::task::blocking;
 use iced::Task;
@@ -25,8 +25,7 @@ impl Panel {
             }
             Page::Market if !self.listing => {
                 self.listing = true;
-                let source = self.source;
-                blocking(move || rtools_market::browse(source), Msg::Listed)
+                blocking(rtools_market::browse, Msg::Listed)
             }
             _ => Task::none(),
         }
@@ -50,20 +49,13 @@ impl Panel {
                 } else {
                     rtools_market::install(&item, &base)?
                 };
-                let warning = if item.source == Source::ZTools {
-                    register(&dir).err()
-                } else {
-                    None
-                };
                 let plugins = discover();
                 let action = if previous.is_some() {
                     "更新"
                 } else {
                     "安装"
                 };
-                let message = if let Some(warning) = warning {
-                    format!("已安装 {}，但{warning}，请手动管理。", item.name)
-                } else if plugins.iter().any(|p| {
+                let message = if plugins.iter().any(|p| {
                     p.runtime == item.runtime
                         && p.dir.file_name() == dir.file_name()
                         && p.state != State::Invalid

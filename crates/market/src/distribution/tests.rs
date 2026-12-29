@@ -194,11 +194,23 @@ fn rechecks_withdrawals_hash_and_manifest_before_installing() {
             .unwrap_err()
             .contains("SHA")
     );
+    let mut wrong_id = item.clone();
+    wrong_id.id = "../other".into();
+    assert!(apply_with(&wrong_id, &root, None, |_, _| panic!()).is_err());
+    let mut short = bytes.clone();
+    short.pop();
+    assert!(
+        apply_with(&item, &root, None, fetch(&row, &short))
+            .unwrap_err()
+            .contains("大小")
+    );
     row["name"] = json!("替换名称");
+    assert!(
+        apply_with(&item, &root, None, fetch(&row, &bytes))
+            .unwrap_err()
+            .contains("变更")
+    );
     assert!(apply_with(&from_row(&row), &root, None, fetch(&row, &bytes)).is_err());
-    let mut wrong_source = item.clone();
-    wrong_source.source = Source::ZTools;
-    assert!(apply_with(&wrong_source, &root, None, |_, _| panic!()).is_err());
     let mut wrong_runtime = item;
     wrong_runtime.runtime = Runtime::Wasm;
     assert!(apply_with(&wrong_runtime, &root, None, fetch(&row, &bytes)).is_err());

@@ -1,7 +1,7 @@
 //! 更新只采用在线的 RTools 目录。随附快照可供安装，不用于判断用户插件是否为最新版。
 
 use super::{
-    Feed, Listing, Msg, Page, Panel, Plugin, Source, State,
+    Feed, Listing, Msg, Page, Panel, Plugin, State,
     catalog::{discover, root},
 };
 use crate::task::blocking;
@@ -82,7 +82,6 @@ impl Panel {
         if self.listing || !matches!(self.page, Page::Local) {
             return;
         }
-        self.source = Source::RTools;
         self.offline = false;
         self.category.clear();
         self.feed = Feed::All;

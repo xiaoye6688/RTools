@@ -1,67 +1,58 @@
-use super::catalog::{DISABLED, MANAGED, discover_in, register};
-use std::fs;
-
+use super::catalog::{DISABLED, discover_in};
 use super::*;
 use rtools_plugins::Row;
+use std::fs;
 
 #[test]
 fn managed_plugin_disable_survives_refresh_and_preserves_files() {
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    // 使用独立的临时安装目录，绝不读取或修改真实用户配置。
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let item = rtools_market::bundled()
         .unwrap()
-        .as_nanos();
-    let root = std::env::temp_dir().join(format!("rtools-plugins-{}-{nonce}", std::process::id()));
-    let dir = root.join("demo");
-    let manifest = dir.join("plugin.json");
-    let entry = dir.join("main.js");
+        .into_iter()
+        .find(|i| i.runtime == Runtime::Js)
+        .unwrap();
+    let dir = rtools_market::install(&item, root).unwrap();
     let data = root.join("plugin-data");
-    fs::create_dir(&root).unwrap();
-    fs::create_dir(&dir).unwrap();
-    fs::write(
-        &manifest,
-        r#"{"id":"demo","name":"Demo","entry":"main.js"}"#,
-    )
-    .unwrap();
-    fs::write(&entry, "// demo").unwrap();
     fs::write(&data, "user data").unwrap();
-    let scan = || Panel::with_plugins(discover_in(&root, &root.join("unused")));
-
-    let manual = scan();
-    assert_eq!(manual.local[0].state, State::Manual);
-    assert!(manual.local[0].toggle().is_err());
-    assert!(!dir.join(MANAGED).exists());
-
-    register(&dir).unwrap();
+    let scan = || Panel::with_plugins(discover_in(root, &root.join("unused")));
     let enabled = scan();
-    assert_eq!(enabled.entries()[0].target, "plugin:demo");
+    let target = enabled.entries()[0].target.clone();
     enabled.local[0].toggle().unwrap();
     assert!(enabled.local[0].toggle().is_err());
     let mut disabled = scan();
     assert!(disabled.entries().is_empty());
-    let _ = disabled.open(Some("plugin:demo"));
+    let _ = disabled.open(Some(&target));
     assert!(disabled.active_item().is_none());
     assert!(disabled.message.as_deref().unwrap().contains("停用"));
     assert!(disabled.local[0].execute("", None).is_err());
-
-    let extra = dir.join(MANAGED).join(DISABLED).join("unexpected");
+    let extra = dir
+        .join(rtools_market::managed::MARKER)
+        .join(DISABLED)
+        .join("unexpected");
     fs::create_dir(&extra).unwrap();
     assert!(disabled.local[0].toggle().is_err());
     assert!(extra.is_dir());
     fs::remove_dir(&extra).unwrap();
     disabled.local[0].toggle().unwrap();
     assert_eq!(scan().entries(), enabled.entries());
-    assert_eq!(fs::read_to_string(&data).unwrap(), "user data");
-    assert_eq!(fs::read_to_string(&entry).unwrap(), "// demo");
+    assert_eq!(fs::read_to_string(data).unwrap(), "user data");
+}
 
-    fs::remove_file(&data).unwrap();
-    fs::remove_file(&entry).unwrap();
-    fs::remove_file(&manifest).unwrap();
-    fs::remove_dir(dir.join(MANAGED)).unwrap();
-    fs::remove_dir(&dir).unwrap();
-    fs::remove_dir(&root).unwrap();
+#[test]
+fn retired_market_plugins_are_neither_reactivated_nor_deleted() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("demo");
+    fs::create_dir_all(dir.join(".ztools-market-v1/disabled")).unwrap();
+    fs::write(
+        dir.join("plugin.json"),
+        r#"{"id":"demo","name":"Demo","entry":"main.js"}"#,
+    )
+    .unwrap();
+    fs::write(dir.join("main.js"), "// demo").unwrap();
+    assert!(discover_in(root.path(), &dir.join("unused")).is_empty());
+    assert!(dir.join(".ztools-market-v1/disabled").is_dir());
+    assert!(dir.join("main.js").exists());
 }
 
 fn panel() -> Panel {
@@ -270,17 +261,10 @@ fn both_market_runtimes_honor_disable_and_cancelled_uninstalls() {
 }
 
 #[test]
-fn switching_market_clears_filters_and_guards_the_pending_source() {
+fn leaving_the_market_does_not_show_late_errors() {
     let mut panel = panel();
-    panel.market = Some(rtools_market::bundled().unwrap());
     let _ = panel.update(Msg::Market);
-    let _ = panel.update(Msg::Category("文本".into()));
-    let _ = panel.update(Msg::Feed(Feed::Featured));
-    let _ = panel.update(Msg::Source(Source::ZTools));
-    assert_eq!(panel.feed, Feed::All);
-    assert!(panel.category.is_empty() && panel.market.is_none() && panel.listing);
-    let _ = panel.update(Msg::Source(Source::RTools));
-    assert_eq!(panel.source, Source::ZTools);
+    assert!(panel.listing);
     let _ = panel.update(Msg::Installed);
     let _ = panel.update(Msg::Listed(Err("读取失败".into())));
     assert!(!panel.listing && panel.message.is_none());

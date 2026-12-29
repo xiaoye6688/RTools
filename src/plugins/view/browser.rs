@@ -1,6 +1,6 @@
 //! 目录索引始终指向未排序的数据。筛选和排序都不改变详情页、安装操作绑定的条目。
 
-use super::{Feed, Listing, Msg, Panel, Source, State, entry, same_source};
+use super::{Feed, Listing, Msg, Panel, State, entry};
 use crate::{
     plugins::LIST,
     style::{self, glyph, line, pill, secondary},
@@ -35,7 +35,7 @@ impl Panel {
         let origin = if self.listing {
             "正在读取目录…"
         } else {
-            self.source_name()
+            self.catalog_label()
         };
         row![
             text(format!("{count} 个结果    ·    {origin}"))
@@ -104,8 +104,7 @@ impl Panel {
             .flatten()
             .enumerate()
             .filter(|(_, item)| {
-                item.source == self.source
-                    && (!self.compatible || item.compatibility().is_ok())
+                (!self.compatible || item.compatibility().is_ok())
                     && (self.category.is_empty() || self.category == item.category)
                     && matches_query(
                         query,
@@ -137,7 +136,7 @@ impl Panel {
         } else if let Some(plugin) = self.local_plugin(item) {
             if plugin.state == State::Invalid {
                 "状态异常"
-            } else if !same_source(plugin, item) {
+            } else if plugin.receipt.is_none() {
                 "其他来源"
             } else if self.update_available(item) {
                 "可更新"
@@ -156,12 +155,8 @@ impl Panel {
         } else {
             &item.author
         };
-        let by = if item.source == Source::RTools {
-            let badge = if item.featured { "推荐 · " } else { "" };
-            format!("{badge}{} · {author} · v{}", item.category, item.version)
-        } else {
-            format!("{author} · v{}", item.version)
-        };
+        let badge = if item.featured { "推荐 · " } else { "" };
+        let by = format!("{badge}{} · {author} · v{}", item.category, item.version);
         entry(
             &item.name,
             &item.description,
@@ -189,14 +184,14 @@ mod tests {
         seed.category = "转换".into();
         seed.featured = false;
         let mut pick = seed.clone();
+        pick.id = "featured".into();
         pick.category = "文本".into();
         pick.author = "ExampleAuthor".into();
         pick.featured = true;
-        let mut other = pick.clone();
-        other.source = Source::ZTools;
-        panel.market = Some(vec![seed, pick.clone(), other, pick]);
+        let mut newest = pick.clone();
+        newest.id = "newest".into();
+        panel.market = Some(vec![seed, newest, pick]);
         panel.page = Page::Market;
-        panel.source = Source::RTools;
         panel.offline = true;
         let indices = |panel: &Panel, q: &str| {
             panel
@@ -206,22 +201,18 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         panel.feed = Feed::All;
-        assert_eq!(indices(&panel, ""), [1, 3, 0]);
+        assert_eq!(indices(&panel, ""), [1, 2, 0]);
+        assert_eq!(indices(&panel, "newest"), [1]);
         panel.feed = Feed::Latest;
-        assert_eq!(indices(&panel, ""), [0, 1, 3]);
+        assert_eq!(indices(&panel, ""), [0, 1, 2]);
         panel.feed = Feed::Featured;
-        assert_eq!(indices(&panel, "exampleauthor"), [1, 3]);
+        assert_eq!(indices(&panel, "exampleauthor"), [1, 2]);
         panel.category = "转换".into();
         assert!(indices(&panel, "").is_empty());
         let _ = panel.view();
         panel.category.clear();
         panel.feed = Feed::Updates;
         assert!(indices(&panel, "").is_empty());
-        let _ = panel.view();
-        panel.feed = Feed::All;
-        panel.source = Source::ZTools;
-        panel.offline = false;
-        assert_eq!(indices(&panel, ""), [2]);
         let _ = panel.view();
     }
 }

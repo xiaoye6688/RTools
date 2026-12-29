@@ -1,13 +1,12 @@
 //! 仅供 --smoke-test --smoke-market 使用。安装固定的随附样例，只展示卸载确认。
 
-use super::{Msg, Page, Panel, Source, State};
+use super::{Msg, Page, Panel, State};
 
 const SAMPLE: &str = "tag-dedupe";
 
 impl Panel {
     pub(crate) fn prepare_bundled_market(&mut self) {
         assert!(self.local.is_empty() && !self.busy());
-        self.source = Source::RTools;
         self.market = Some(rtools_market::bundled().expect("随附目录可读取"));
         self.offline = true;
     }
@@ -27,7 +26,7 @@ impl Panel {
         };
         let item = self.listing(index).expect("样例详情有效");
         assert_eq!(item.id, SAMPLE);
-        assert!(self.offline && self.source == Source::RTools && self.can_install(item));
+        assert!(self.offline && self.can_install(item));
         Msg::Install
     }
 

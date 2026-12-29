@@ -14,8 +14,6 @@ use std::{
     sync::Arc,
 };
 
-// 市场解包器禁止以点开头的路径。此目录仅由本界面在新安装成功时创建。
-pub(super) const MANAGED: &str = ".ztools-market-v1";
 pub(super) const DISABLED: &str = "disabled";
 
 pub(super) fn root(runtime: Runtime) -> PathBuf {
@@ -70,22 +68,15 @@ fn check_dir(dir: &Path) -> Result<(), String> {
     }
 }
 
-pub(super) fn register(dir: &Path) -> Result<(), String> {
-    check_dir(dir)?;
-    fs::create_dir(dir.join(MANAGED)).map_err(|e| format!("未能创建管理标记 · {e}"))
-}
-
 fn status(dir: &Path, runtime: Runtime, id: &str) -> Result<(State, Option<Receipt>), String> {
     check_dir(dir)?;
     let receipt = managed::receipt(dir)?;
-    let legacy = runtime == Runtime::Js && plain_dir(&dir.join(MANAGED))?;
-    let marker = match &receipt {
-        Some(r) if !legacy && r.id == id && r.runtime == runtime => managed::MARKER,
+    match &receipt {
+        Some(r) if r.id == id && r.runtime == runtime => (),
         Some(_) => return Err("插件安装来源冲突".into()),
-        None if legacy => MANAGED,
         None => return Ok((State::Manual, None)),
-    };
-    let state = if plain_dir(&dir.join(marker).join(DISABLED))? {
+    }
+    let state = if plain_dir(&dir.join(managed::MARKER).join(DISABLED))? {
         State::Disabled
     } else {
         State::Enabled
@@ -133,12 +124,7 @@ impl Plugin {
         if !self.state.manageable() || !self.unchanged()? {
             return Err("插件状态已变化，请刷新".into());
         }
-        let marker = if self.receipt.is_some() {
-            managed::MARKER
-        } else {
-            MANAGED
-        };
-        let flag = self.dir.join(marker).join(DISABLED);
+        let flag = self.dir.join(managed::MARKER).join(DISABLED);
         if self.state == State::Disabled {
             fs::remove_dir(flag)
         } else {
@@ -179,6 +165,8 @@ pub(super) fn recover() -> Result<(), String> {
 pub(super) fn discover_in(js_root: &Path, wasm_root: &Path) -> Vec<Plugin> {
     let js = rtools_plugins::discover(js_root)
         .into_iter()
+        // 旧市场安装不再注册，连同停用标记和用户数据留在原处。
+        .filter(|p|matches!(p.dir.join(".ztools-market-v1").symlink_metadata(),Err(e) if e.kind()==ErrorKind::NotFound))
         .map(|p| Plugin::new(Runtime::Js, p.dir, p.id, p.name, p.description));
     let wasm = rtools_wasm::discover(wasm_root)
         .into_iter()

@@ -4,7 +4,7 @@
 mod integrity;
 mod transaction;
 
-use crate::{Listing, Runtime, Source, archive, registry::valid_id, version};
+use crate::{Listing, Runtime, archive, registry::valid_id, version};
 use integrity::{directory, fingerprint, metadata, snapshot, write_new};
 use serde_json::{Value, json};
 use std::{
@@ -14,7 +14,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// 与手工安装和 ZTools 市场隔离。可在此目录下创建或删除空目录 disabled。
+/// 与手工安装隔离。可在此目录下创建或删除空目录 disabled。
 pub const MARKER: &str = ".rtools-market-v1";
 const RECORD: &str = "receipt.json";
 const BROKEN: &str = "RTools 安装记录损坏或与当前目录不符，已保留原文件";
@@ -82,7 +82,7 @@ impl Receipt {
     }
 }
 
-/// 发现插件时仅读取安装记录。手工安装或旧版市场安装返回 None，标记异常返回错误。
+/// 发现插件时仅读取安装记录。未托管的目录返回 None，标记异常返回错误。
 /// 修改插件文件前额外调用 inspect，避免覆盖用户改动。
 pub fn receipt(dir: &Path) -> Result<Option<Receipt>, String> {
     if !directory(dir.parent().ok_or(BROKEN)?)? || !directory(dir)? {
@@ -127,9 +127,6 @@ pub(super) fn commit(
     files: Files,
     previous: Option<&Receipt>,
 ) -> Result<PathBuf, String> {
-    if listing.source != Source::RTools {
-        return Err("非 RTools 市场来源，已取消安装".into());
-    }
     let mut record = Receipt {
         id: listing.id.clone(),
         version: listing.version.clone(),

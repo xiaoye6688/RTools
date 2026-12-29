@@ -1,9 +1,9 @@
-//! 两个插件来源共用搜索框。RTools 支持分类与推荐，兼容市场保留预检筛选。
+//! 市场和本地插件共用搜索框，市场支持分类、推荐和兼容性筛选。
 
-use super::{Feed, Msg, Panel, Source, accent, short};
+use super::{Feed, Msg, Panel, short};
 use crate::{
     plugins::SEARCH,
-    style::{self, BOLD, card, glyph, secondary, selectable},
+    style::{self, BOLD, card, glyph, selectable},
 };
 use iced::{
     Center, Element, Theme,
@@ -34,42 +34,10 @@ impl Panel {
         .padding([1, 9])
         .width(214)
         .style(card);
-        let heading: Element<'_, Msg> = if market {
-            let source = |label: &'static str, src| {
-                let active = self.source == src;
-                button(
-                    text(label)
-                        .size(14)
-                        .font(if active { BOLD } else { style::FONT }),
-                )
-                .padding([7, 12])
-                .style(move |theme, status| {
-                    let mut base = selectable(false)(theme, status);
-                    if active {
-                        base.background = Some(
-                            iced::Color {
-                                a: 0.12,
-                                ..style::ACCENT
-                            }
-                            .into(),
-                        );
-                        base.text_color = accent(theme);
-                    }
-                    base
-                })
-                .on_press_maybe((!active && !self.busy()).then_some(Msg::Source(src)))
-            };
-            row![
-                source("RTools 市场", Source::RTools),
-                source("ZTools 兼容", Source::ZTools)
-            ]
-            .spacing(5)
-            .into()
+        let heading = if market {
+            format!("共 {} 个插件", self.market.as_ref().map_or(0, Vec::len))
         } else {
-            text(format!("已安装 {} 个插件", self.local.len()))
-                .size(14)
-                .font(BOLD)
-                .into()
+            format!("已安装 {} 个插件", self.local.len())
         };
         let loading = if market {
             self.listing
@@ -77,7 +45,7 @@ impl Panel {
             self.refreshing
         };
         row![
-            heading,
+            text(heading).size(14).font(BOLD),
             space::horizontal(),
             search,
             button(text(if loading { "刷新中…" } else { "刷新" }).size(13))
@@ -96,18 +64,6 @@ impl Panel {
             .size(15)
             .text_size(12)
             .on_toggle(|_| Msg::Compatible);
-        if self.source == Source::ZTools {
-            return row![
-                text("兼容部分 ZTools V2 声明式插件")
-                    .size(13)
-                    .style(secondary),
-                space::horizontal(),
-                compatible,
-            ]
-            .align_y(Center)
-            .padding([5, 0])
-            .into();
-        }
         let tab = |label: &'static str, feed| {
             let active = self.feed == feed;
             button(text(label).size(13))
@@ -135,7 +91,6 @@ impl Panel {
             .market
             .iter()
             .flatten()
-            .filter(|item| item.source == self.source)
             .map(|item| item.category.as_str())
             .filter(|name| !name.is_empty())
             .collect::<BTreeSet<_>>();

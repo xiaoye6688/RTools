@@ -6,22 +6,6 @@ use std::collections::HashSet;
 pub(super) const SITE: &str = "https://raw.githubusercontent.com/xiaoye6688/RTools/marketplace";
 const INVALID: &str = "RTools 插件目录格式无效，请稍后刷新";
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Source {
-    #[default]
-    RTools,
-    ZTools,
-}
-
-impl Source {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::RTools => "RTools",
-            Self::ZTools => "ZTools",
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Runtime {
@@ -126,7 +110,6 @@ impl Record {
             Err("当前版本不支持此插件的权限或入口".into())
         };
         Ok(Listing {
-            source: Source::RTools,
             runtime: self.runtime,
             id: self.id,
             name: self.name,
@@ -161,10 +144,9 @@ pub(super) fn parse(bytes: &[u8], bundled: bool) -> Result<Vec<Listing>, String>
 }
 
 impl Listing {
-    /// 只有同一市场、同一插件、同一运行时的较新在线版本可以升级。
+    /// 只有同一插件、同一运行时的较新在线版本可以升级。
     pub fn updates(&self, old: &Receipt) -> bool {
-        self.source == Source::RTools
-            && self.id == old.id
+        self.id == old.id
             && self.runtime == old.runtime
             && self.package.as_ref().is_ok_and(|p| !p.bundled)
             && version(&self.version) > version(&old.version)
