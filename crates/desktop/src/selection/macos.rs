@@ -56,16 +56,26 @@ fn selection(focus: &Element, finder: bool) -> Result<Selection, String> {
     ) {
         return Ok(Selection::Empty);
     }
-    // 不用 AXValue 或整篇文本模拟选区。访达重命名和搜索框中也优先取选中文字。
-    if let Some(text) = focus.text("AXSelectedText")?
-        && !text.trim().is_empty()
-    {
-        return Ok(Selection::Text(text));
-    }
-    if !finder || matches!(role.as_str(), "AXTextField" | "AXTextArea" | "AXComboBox") {
-        return Ok(Selection::Empty);
-    }
-    finder_files(focus)
+    super::focused_selection(
+        may_read_files(finder, &role),
+        || finder_files(focus),
+        || {
+            // 不用 AXValue 或整篇文本模拟选区。
+            Ok(match focus.text("AXSelectedText")? {
+                Some(text) if !text.trim().is_empty() => Selection::Text(text),
+                _ => Selection::Empty,
+            })
+        },
+    )
+}
+
+fn may_read_files(finder: bool, role: &str) -> bool {
+    // 访达重命名、地址栏和搜索框中即使没有选文，也不读取背后的文件选区。
+    finder
+        && !matches!(
+            role,
+            "AXTextField" | "AXTextArea" | "AXComboBox" | "AXSearchField"
+        )
 }
 
 fn finder_files(focus: &Element) -> Result<Selection, String> {
@@ -139,6 +149,17 @@ mod tests {
         assert!(protected("AXSecureTextField", None, false));
         assert!(protected("AXTextArea", None, true));
         assert!(!protected("AXTextField", Some("AXSearchField"), false));
+    }
+
+    #[test]
+    fn only_finder_views_can_prefer_files_over_labels() {
+        for role in ["AXList", "AXRow", "AXCell", "AXOutline", "AXIcon"] {
+            assert!(may_read_files(true, role));
+            assert!(!may_read_files(false, role));
+        }
+        for role in ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"] {
+            assert!(!may_read_files(true, role));
+        }
     }
 
     #[test]

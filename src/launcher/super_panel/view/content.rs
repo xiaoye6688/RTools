@@ -1,12 +1,12 @@
 //! 选中内容、译文和与输入匹配的插件。
-use super::{ACTION, PREVIEW, RESULT, editor_style, icon, option};
+use super::{ACTION, HEADER, PREVIEW, RESULT, ResultView, editor_style, icon, option, wide_panel};
 use crate::{
     launcher::{
         Launcher, Msg,
         super_panel::{Event, INPUT, Language},
         views::shorten,
     },
-    style::{self, BOLD, glyph, scroll, secondary},
+    style::{self, BOLD, glyph, line, scroll, secondary},
 };
 use iced::{
     Center, Element, Fill,
@@ -112,6 +112,35 @@ impl Launcher {
         container(block).width(Fill).padding([0, 12]).into()
     }
 
+    pub(super) fn translation_summary(&self) -> Element<'_, Msg> {
+        let output = self.panel.session.output.as_deref();
+        let preview = output.map_or_else(
+            || tr("正在翻译…").to_owned(),
+            |value| shorten(value.trim(), if wide_panel() { 52 } else { 40 }),
+        );
+        let mut summary = row![
+            glyph("translate", 17),
+            container(text(preview).size(14).wrapping(text::Wrapping::None))
+                .width(Fill)
+                .clip(true)
+        ]
+        .spacing(8)
+        .align_y(Center);
+        if output.is_some() {
+            summary = summary.push(glyph("next", 15));
+        }
+        let expand = button(summary)
+            .style(style::soft)
+            .padding([5, 6])
+            .width(Fill)
+            .on_press_maybe(output.map(|_| Msg::Super(Event::ToggleResult)));
+        let mut bar = row![expand].align_y(Center).spacing(4);
+        if output.is_some() {
+            bar = bar.push(icon("copy", Msg::Super(Event::Copy(true))));
+        }
+        column![line(), container(bar).padding([0, 9]).center_y(HEADER - 1)].into()
+    }
+
     pub(super) fn panel_result(&self, input: &str) -> Element<'_, Msg> {
         let s = &self.panel.session;
         let original = s.previous.is_some();
@@ -139,21 +168,29 @@ impl Launcher {
                 .push(reuse)
                 .push(option(s.copy_label(true), "copy", Event::Copy(true)));
         }
+        if s.result_view == ResultView::Expanded {
+            header = header.push(icon("close", Msg::Super(Event::ToggleResult)));
+        }
         let output = text(s.secondary_text().unwrap_or(tr("等待翻译服务返回…")))
             .size(15)
             .wrapping(text::Wrapping::WordOrGlyph)
             .width(Fill);
         let body = mouse_area(scroll::list(output)).on_double_click(Msg::Super(Event::Copy(true)));
+        let bottom = if s.result_view == ResultView::Expanded {
+            8.
+        } else {
+            0.
+        };
         let card = container(column![header, body].spacing(4))
             .padding([6, 10])
             .style(style::card)
-            .height(RESULT - 6);
+            .height((RESULT - 6) as f32 - bottom);
         container(card)
             .padding(iced::Padding {
                 top: 6.,
                 left: 12.,
                 right: 12.,
-                bottom: 0.,
+                bottom,
             })
             .into()
     }

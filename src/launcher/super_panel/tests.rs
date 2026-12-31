@@ -27,12 +27,43 @@ fn only_requested_external_nonempty_text_can_trigger_automatic_translation() {
     assert!(!should_translate(&c, false, &text));
     for selected in [
         Ok(Selection::Text(" \n".into())),
+        Ok(Selection::Text("a".repeat(MAX_TEXT + 1))),
         Ok(Selection::Empty),
+        Ok(Selection::WithFolder(vec!["folder".into()])),
         Ok(Selection::Files(vec!["test.txt".into()])),
         Err("no permission".into()),
     ] {
         assert!(!should_translate(&c, true, &selected));
     }
+}
+
+#[test]
+fn automatic_result_fits_one_row_until_expanded_and_clears_with_selection() {
+    let mut panel = Panel::new(&Translator::default());
+    panel.replace(Ok(Selection::Text("sample".into())), Language::Smart);
+    let base = panel.body_height(4);
+    panel.begin_translation(TranslationMode::Automatic);
+    let compact = panel.body_height(4);
+    assert_eq!(compact, base + desktop::PANEL_HEADER_HEIGHT);
+    panel.toggle_result();
+    assert!(panel.session.result_view == ResultView::Summary);
+    let output = "长译文。\n".repeat(100);
+    panel.finish(panel.revision, Ok(output.clone()));
+    assert_eq!(panel.body_height(4), compact);
+    assert_eq!(panel.session.copy_value(true), output);
+    panel.toggle_result();
+    assert!(panel.body_height(4) > compact);
+    panel.toggle_result();
+    assert_eq!(panel.body_height(4), compact);
+    panel.begin_translation(TranslationMode::Automatic);
+    let revision = panel.revision;
+    panel.replace(
+        Ok(Selection::Files(vec!["photo.jpg".into()])),
+        Language::Smart,
+    );
+    panel.finish(revision, Ok("late".into()));
+    assert!(panel.session.output.is_none());
+    assert_eq!(panel.body_height(4), base);
 }
 
 #[test]

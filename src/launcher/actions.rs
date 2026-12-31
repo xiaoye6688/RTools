@@ -38,7 +38,11 @@ impl Launcher {
             && (width, height) != old_size
             && (was_panel || self.page != Page::Super)
         {
-            desktop::resize(search_title(), width, height);
+            if self.page == Page::Super {
+                desktop::resize_panel(search_title(), width, height, self.panel.direction);
+            } else {
+                desktop::resize(search_title(), width, height);
+            }
         }
         self.sync_opacity(ready, work)
     }

@@ -84,10 +84,11 @@ impl Run {
             });
         }
         if std::env::args().any(|a| a == "--smoke-panel") {
-            return Some(Self {
+            let mut run = Self {
                 dir,
                 pages: vec![
                     "super-text",
+                    "super-auto",
                     "super-result",
                     "super-reuse",
                     "super-files",
@@ -109,7 +110,16 @@ impl Run {
                 ],
                 frame: 0,
                 focus: vec![],
-            });
+            };
+            if run.offscreen() {
+                let empty = run
+                    .pages
+                    .iter()
+                    .position(|&page| page == "super-empty")
+                    .unwrap();
+                run.pages.insert(empty + 1, "super-empty-up");
+            }
+            return Some(run);
         }
         let mut pages = PAGES.to_vec();
         if std::env::args().any(|a| a == "--smoke-ocr") {

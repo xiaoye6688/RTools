@@ -62,7 +62,7 @@ impl Launcher {
         }
         let (width, height) = self.window_size();
         if self.page == Page::Super {
-            desktop::show_panel(search_title(), width, height);
+            self.panel.direction = desktop::show_panel(search_title(), width, height);
         } else {
             desktop::show(search_title(), width, height);
         }

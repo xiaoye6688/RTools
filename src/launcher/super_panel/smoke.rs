@@ -1,6 +1,9 @@
 //! 隔离自检只用固定样本。不会读取选区、系统凭据或访问翻译服务。
 use super::preferences::models::Action;
-use super::{Event, Launcher, Msg, Page, Section, Selection, Service, Task, preferences::Change};
+use super::{
+    Event, Launcher, Msg, Page, Section, Selection, Service, Task, TranslationMode,
+    preferences::Change,
+};
 use crate::launcher::smoke::Step;
 use crate::pictures::Msg as Picture;
 use iced::keyboard::{Key, Modifiers, key::Named};
@@ -19,22 +22,8 @@ impl Launcher {
                 );
                 task
             }
-            "super-result" => {
-                #[cfg(windows)]
-                assert!(
-                    self.offscreen
-                        || rtools_desktop::launcher_is_tool_window(crate::launcher::search_title())
-                );
-                self.state.settings.theme = "dark".into();
-                self.state.settings.super_panel.translator.service = Service::Memory.id().into();
-                self.panel.session.translating = true;
-                self.panel.finish(
-                    self.panel.revision,
-                    Ok("做一些小巧的工具，让它们默契配合。".into()),
-                );
-                assert!(self.panel.session.output.is_some());
-                Task::none()
-            }
+            "super-auto" => self.sample_translation(),
+            "super-result" => self.sample_expanded_translation(),
             "super-reuse" => {
                 let task = self.panel_action(Event::UseTranslation);
                 assert_eq!(self.panel.input(), "做一些小巧的工具，让它们默契配合。");
@@ -86,6 +75,11 @@ impl Launcher {
             }
             "super-format" => self.sample_first_action("json-format"),
             "super-empty" => self.present_panel(Ok(Selection::Empty), false),
+            "super-empty-up" => {
+                assert!(self.offscreen && self.page == Page::Super);
+                self.panel.direction = rtools_desktop::PanelDirection::Up;
+                Task::none()
+            }
             "super-settings" => {
                 #[cfg(windows)]
                 self.check_panel_dismissal();
@@ -145,6 +139,31 @@ impl Launcher {
                 && self.page == Page::Home
                 && (self.offscreen || !launcher_is_tool_window(search_title()))
         );
+    }
+
+    fn sample_translation(&mut self) -> Task<Msg> {
+        self.state.settings.super_panel.translator.service = Service::Memory.id().into();
+        self.panel.begin_translation(TranslationMode::Automatic);
+        let loading = self.panel_size();
+        let task = self.panel_action(Event::Translated(
+            self.panel.revision,
+            Ok("做一些小巧的工具，让它们默契配合。".into()),
+        ));
+        assert_eq!(self.panel_size(), loading);
+        task
+    }
+
+    fn sample_expanded_translation(&mut self) -> Task<Msg> {
+        #[cfg(windows)]
+        assert!(
+            self.offscreen
+                || rtools_desktop::launcher_is_tool_window(crate::launcher::search_title())
+        );
+        self.state.settings.theme = "dark".into();
+        let before = self.panel_size();
+        let task = self.panel_action(Event::ToggleResult);
+        assert!(self.panel_size().1 > before.1);
+        task
     }
 
     fn sample_file_menu(&mut self) -> Task<Msg> {

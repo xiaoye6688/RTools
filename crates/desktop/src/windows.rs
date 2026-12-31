@@ -10,7 +10,7 @@ mod tray;
 
 pub use capture::{capture_display, capture_monitor, show_capture};
 pub use opacity::set_window_opacity;
-pub use placement::{hide, launcher_is_tool_window, resize, show, show_panel};
+pub use placement::{hide, launcher_is_tool_window, resize, resize_panel, show, show_panel};
 
 use super::{Event, Hotkeys, LaunchMode, PanelTrigger};
 use hotkey::{DoubleAlt, Shortcut, Target};

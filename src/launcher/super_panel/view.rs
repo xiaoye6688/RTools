@@ -2,7 +2,8 @@
 mod content;
 
 use super::{
-    Event, Item, Language, Launcher, MAX_TOOLS, Msg, Panel, Section, Task, menu::Choice, tool_item,
+    Event, Item, Language, Launcher, MAX_TOOLS, Msg, Panel, ResultView, Section, Task,
+    menu::Choice, tool_item,
 };
 use crate::{
     launcher::views::shorten,
@@ -15,10 +16,11 @@ use iced::{
         scrollable::AbsoluteOffset, text, text_editor,
     },
 };
+use rtools_desktop::{PANEL_HEADER_HEIGHT as HEADER, PanelDirection};
 use rtools_i18n::trf;
 
-const HEADER: u32 = 40;
 const PREVIEW: u32 = 58;
+const INSET: u32 = 8;
 const RESULT: u32 = 99;
 const ACTION: u32 = 35;
 const STRIP: u32 = 72;
@@ -54,10 +56,14 @@ impl Panel {
     pub(super) fn body_height(&self, actions: usize) -> u32 {
         let s = &self.session;
         let actions = actions.min(VISIBLE_ROWS) as u32;
-        let result = u32::from(s.secondary_text().is_some() || s.translating);
+        let result = match s.result_view {
+            ResultView::Summary => HEADER,
+            ResultView::Expanded => RESULT,
+            ResultView::Inline => u32::from(s.secondary_text().is_some() || s.translating) * RESULT,
+        };
         let notice = u32::from(s.notice.is_some());
         // 预览、菜单和页脚之间留白与窗口外边线一起计入。
-        HEADER + PREVIEW + 14 + actions * ACTION + result * RESULT + notice * NOTICE
+        HEADER + PREVIEW + INSET + 14 + actions * ACTION + result + notice * NOTICE
     }
 
     pub(super) fn scroll_to_action(&self, count: usize) -> Task<Msg> {
@@ -91,11 +97,11 @@ impl Launcher {
     }
 
     pub(in crate::launcher) fn panel_view(&self) -> Column<'_, Msg> {
-        let config = &self.state.settings.super_panel;
         let s = &self.panel.session;
         let input = s.input.text();
-        let mut body = column![self.panel_header(&input), self.selection_preview(&input)];
-        if s.secondary_text().is_some() || s.translating {
+        let header = self.panel_header(&input);
+        let mut body = column![self.selection_preview(&input)];
+        if s.result_view == ResultView::Inline && (s.secondary_text().is_some() || s.translating) {
             body = body.push(self.panel_result(&input));
         }
         if let Some(note) = &s.notice {
@@ -127,13 +133,45 @@ impl Launcher {
             container(menu)
         };
         body = body.push(container(menu).padding([6, 8]).width(Fill));
-        let mut pins = self.panel_pins().peekable();
-        if pins.peek().is_some() {
-            body = body.push(self.panel_shortcuts(
-                pins.map(|i| (self.library.saved_item(i), Msg::Launch(i.clone()))),
-            ));
+        // 手动输入时让常用工具始终靠近指针。打字时保持编辑器在控件树中的位置。
+        let tools_first =
+            self.panel.direction == PanelDirection::Down && s.files.is_empty() && !s.preview;
+        let body = body.padding(iced::Padding {
+            top: INSET as f32,
+            ..Default::default()
+        });
+        let shortcuts = self.panel_strips(tools_first);
+        let content = if tools_first {
+            column![shortcuts, body]
+        } else {
+            column![body, shortcuts]
+        };
+        // 自动翻译固定在面板底部。向上展开时，译文行也占用与标题栏等高的指针区域。
+        if s.result_view != ResultView::Inline {
+            let footer = match s.result_view {
+                ResultView::Summary => self.translation_summary(),
+                _ => self.panel_result(&input),
+            };
+            return column![header, scroll::list(content), footer];
         }
-        if !config.tools.is_empty() {
+        // 标题栏不参与滚动，空间不足或译文展开后仍可拖动和关闭。
+        match self.panel.direction {
+            PanelDirection::Down => column![header, scroll::list(content)],
+            PanelDirection::Up => column![scroll::list(content), header],
+        }
+    }
+
+    fn panel_strips(&self, tools_first: bool) -> Column<'_, Msg> {
+        let config = &self.state.settings.super_panel;
+        let mut strips = Column::new().width(Fill);
+        let mut pins = self.panel_pins().peekable();
+        let pins = pins.peek().is_some().then(|| {
+            self.panel_shortcuts(
+                pins.map(|i| (self.library.saved_item(i), Msg::Launch(i.clone()))),
+                tools_first,
+            )
+        });
+        let tools = (!config.tools.is_empty()).then(|| {
             let tools = config
                 .tools
                 .iter()
@@ -141,9 +179,17 @@ impl Launcher {
                 .filter(|tool| tool.id != "super-panel")
                 .take(MAX_TOOLS)
                 .map(|t| (tool_item(t.id), Msg::Super(Event::Tool(t.id))));
-            body = body.push(self.panel_shortcuts(tools));
+            self.panel_shortcuts(tools, tools_first)
+        });
+        let rows = if tools_first {
+            [tools, pins]
+        } else {
+            [pins, tools]
+        };
+        for strip in rows.into_iter().flatten() {
+            strips = strips.push(strip);
         }
-        column![scroll::list(body)]
+        strips
     }
 
     fn panel_header(&self, input: &str) -> Element<'_, Msg> {
@@ -230,7 +276,11 @@ impl Launcher {
         row.into()
     }
 
-    fn panel_shortcuts(&self, items: impl Iterator<Item = (Item, Msg)>) -> Element<'_, Msg> {
+    fn panel_shortcuts(
+        &self,
+        items: impl Iterator<Item = (Item, Msg)>,
+        line_below: bool,
+    ) -> Element<'_, Msg> {
         let mut strip = row![].spacing(3);
         let (width, units) = if wide_panel() { (92, 13) } else { (72, 10) };
         for (item, message) in items {
@@ -249,14 +299,15 @@ impl Launcher {
                     .on_press(message),
             );
         }
-        column![
-            line(),
-            container(strip)
-                .padding([5, 10])
-                .width(Fill)
-                .center_y(STRIP - 1)
-        ]
-        .into()
+        let strip = container(strip)
+            .padding([5, 10])
+            .width(Fill)
+            .center_y(STRIP - 1);
+        if line_below {
+            column![strip, line()].into()
+        } else {
+            column![line(), strip].into()
+        }
     }
 }
 

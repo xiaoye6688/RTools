@@ -107,10 +107,7 @@ fn read_from(source: Foreground) -> Result<Selection, String> {
         .ok()
         .map_err(|_| "无法初始化 Windows 选区服务")?;
     let _com = Apartment;
-    let selection = match text_selection(&request)? {
-        Some(result) => result,
-        None => explorer::selection(&request)?,
-    };
+    let selection = selection(&request)?;
     request.check()?;
     Ok(selection)
 }
@@ -146,22 +143,20 @@ fn belongs_to_window(
     }
 }
 
-/// 文件列表也可能暴露空文本选区。重命名框和地址栏即使没有选文，也不能读取文件。
-fn may_read_files(text: &Selection, control: Option<UIA_CONTROLTYPE_ID>) -> bool {
-    matches!(text, Selection::Empty)
-        && control.is_some_and(|kind| {
-            [
-                UIA_ListItemControlTypeId,
-                UIA_ListControlTypeId,
-                UIA_DataItemControlTypeId,
-                UIA_DataGridControlTypeId,
-            ]
-            .contains(&kind)
-        })
+/// 重命名框和地址栏即使没有选文，也不能读取文件。
+fn may_read_files(control: Option<UIA_CONTROLTYPE_ID>) -> bool {
+    control.is_some_and(|kind| {
+        [
+            UIA_ListItemControlTypeId,
+            UIA_ListControlTypeId,
+            UIA_DataItemControlTypeId,
+            UIA_DataGridControlTypeId,
+        ]
+        .contains(&kind)
+    })
 }
 
-/// 返回 None 时，调用方仍需验证活动 Shell 视图的身份和焦点。
-fn text_selection(request: &Request) -> Result<Option<Selection>, String> {
+fn selection(request: &Request) -> Result<Selection, String> {
     request.check()?;
     // SAFETY: 在已初始化的 COM 线程内访问 UIA。未验证焦点或密码保护状态时不读取文本。
     unsafe {
@@ -183,24 +178,37 @@ fn text_selection(request: &Request) -> Result<Option<Selection>, String> {
             Err(_) => return Err(READ_ERROR.into()),
         };
         if !has_public_focus(&focused) || !belongs_to_window(&automation, &focused, request) {
-            return Ok(Some(Selection::Empty));
+            return Ok(Selection::Empty);
         }
         let kind = focused.CurrentControlType().ok();
-        let mut result = read_focused(&automation, &focused, kind, request)?;
-        if result == Selection::Empty && kind.is_some_and(container::text_candidate) {
-            // 只为可提供文本的控件短暂等待一次，文件列表等无需等待。
-            wait_for_provider(request)?;
-            if !still_focused(&automation, &focused) {
-                return Ok(Some(Selection::Empty));
-            }
-            result = read_focused(&automation, &focused, kind, request)?;
-        }
+        let result = super::focused_selection(
+            may_read_files(kind),
+            || explorer::selection(request),
+            || read_text(&automation, &focused, kind, request),
+        )?;
         if !still_focused(&automation, &focused) {
-            return Ok(Some(Selection::Empty));
+            return Ok(Selection::Empty);
         }
-        let read_files = may_read_files(&result, kind);
-        Ok((!read_files).then_some(result))
+        Ok(result)
     }
+}
+
+fn read_text(
+    automation: &IUIAutomation2,
+    focused: &IUIAutomationElement,
+    kind: Option<UIA_CONTROLTYPE_ID>,
+    request: &Request,
+) -> Result<Selection, String> {
+    let result = read_focused(automation, focused, kind, request)?;
+    if result != Selection::Empty || !kind.is_some_and(container::text_candidate) {
+        return Ok(result);
+    }
+    // 只为可提供文本的控件短暂等待一次，文件列表等无需等待。
+    wait_for_provider(request)?;
+    if !still_focused(automation, focused) {
+        return Ok(Selection::Empty);
+    }
+    read_focused(automation, focused, kind, request)
 }
 
 fn wait_for_provider(request: &Request) -> Result<(), String> {
@@ -323,25 +331,21 @@ mod tests {
     use ::windows::Win32::UI::Accessibility::{UIA_DocumentControlTypeId, UIA_EditControlTypeId};
 
     #[test]
-    fn only_an_empty_file_list_text_selection_can_fall_back_to_shell() {
+    fn only_list_and_grid_controls_can_request_the_active_shell_view() {
         for control in [
             UIA_ListItemControlTypeId,
             UIA_ListControlTypeId,
             UIA_DataItemControlTypeId,
             UIA_DataGridControlTypeId,
         ] {
-            assert!(may_read_files(&Selection::Empty, Some(control)));
-            assert!(!may_read_files(
-                &Selection::Text("选文".into()),
-                Some(control)
-            ));
+            assert!(may_read_files(Some(control)));
         }
         for control in [
             None,
             Some(UIA_EditControlTypeId),
             Some(UIA_DocumentControlTypeId),
         ] {
-            assert!(!may_read_files(&Selection::Empty, control));
+            assert!(!may_read_files(control));
         }
     }
 

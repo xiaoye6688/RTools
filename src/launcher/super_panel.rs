@@ -52,6 +52,7 @@ pub(super) enum Event {
     Translate,
     QuickTranslate,
     Translated(u64, Result<String, String>),
+    ToggleResult,
     UseTranslation,
     RestoreOriginal,
     Copy(bool),
@@ -72,6 +73,14 @@ impl std::fmt::Debug for Event {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum ResultView {
+    #[default]
+    Inline,
+    Summary,
+    Expanded,
+}
+
 #[derive(Default)]
 struct Session {
     input: text_editor::Content,
@@ -82,6 +91,7 @@ struct Session {
     language: Language,
     reading: bool,
     translating: bool,
+    result_view: ResultView,
     output: Option<String>,
     previous: Option<reuse::Original>,
     notice: Option<String>,
@@ -89,6 +99,7 @@ struct Session {
 }
 
 pub(super) struct Panel {
+    pub(super) direction: desktop::PanelDirection,
     session: Session,
     revision: u64,
     // 编辑文字或切换译文会改变 revision，但不会重新显示浮窗。
@@ -100,6 +111,7 @@ pub(super) struct Panel {
 impl Panel {
     pub(super) fn new(settings: &Translator) -> Self {
         Self {
+            direction: desktop::PanelDirection::default(),
             session: Session::default(),
             revision: 0,
             #[cfg(windows)]
@@ -121,6 +133,7 @@ impl Panel {
         self.session.cancelled.store(true, Ordering::Release);
         self.session.reading = false;
         self.session.translating = false;
+        self.session.result_view = ResultView::Inline;
         self.session.output = None;
         self.session.previous = None;
         self.session.notice = None;
@@ -189,7 +202,7 @@ fn should_translate(
     external
         && settings.automatic
         && !Service::from(settings).web(settings)
-        && matches!(selected, Ok(Selection::Text(text)) if !text.trim().is_empty())
+        && matches!(selected, Ok(Selection::Text(text)) if text.len() <= MAX_TEXT && !text.trim().is_empty())
 }
 
 impl Launcher {
@@ -278,6 +291,8 @@ impl Launcher {
             Event::EditSource => {
                 self.panel.session.preview = false;
                 self.panel.session.highlighted = None;
+                // 进入编辑时先恢复常规布局，避免首个按键清空译文时重排控件并丢失焦点。
+                self.panel.session.result_view = ResultView::Inline;
                 return operation::focus(INPUT);
             }
             Event::Edit(action) => self.panel.edit(action),
@@ -300,6 +315,7 @@ impl Launcher {
             Event::Translate => return self.translate(TranslationMode::Configured),
             Event::QuickTranslate => return self.translate(TranslationMode::Quick),
             Event::Translated(rev, result) => self.panel.finish(rev, result),
+            Event::ToggleResult => self.panel.toggle_result(),
             Event::Language(language) => self.panel.change_language(language),
             Event::Copy(result) => self.copy_selection(result),
             Event::Tool(id) => return self.panel_tool(id),

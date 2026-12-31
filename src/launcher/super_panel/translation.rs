@@ -1,5 +1,7 @@
 //! 翻译在后台执行。协议与地址共同确定访问凭据，失败不转发到其他服务。
-use super::{Arc, AtomicBool, Event, Launcher, Msg, Ordering, Panel, Task, Translator, blocking};
+use super::{
+    Arc, AtomicBool, Event, Launcher, Msg, Ordering, Panel, ResultView, Task, Translator, blocking,
+};
 use rtools_i18n::tr;
 use rtools_store::AiProfile;
 use rtools_translate::{Provider, ai};
@@ -313,12 +315,9 @@ impl Launcher {
             }
             return Task::none();
         }
-        self.panel.invalidate();
+        self.panel.begin_translation(mode);
         let rev = self.panel.revision;
-        let s = &mut self.panel.session;
-        s.translating = true;
-        s.cancelled = Arc::new(AtomicBool::new(false));
-        let cancelled = s.cancelled.clone();
+        let cancelled = self.panel.session.cancelled.clone();
         blocking(
             move || request(&c, &input, "", &cancelled),
             move |result| Msg::Super(Event::Translated(rev, result)),
@@ -327,6 +326,25 @@ impl Launcher {
 }
 
 impl Panel {
+    pub(super) fn begin_translation(&mut self, mode: TranslationMode) {
+        self.invalidate();
+        self.session.translating = true;
+        self.session.cancelled = Arc::new(AtomicBool::new(false));
+        if mode == TranslationMode::Automatic {
+            self.session.result_view = ResultView::Summary;
+        }
+    }
+
+    pub(super) fn toggle_result(&mut self) {
+        if self.session.output.is_some() {
+            self.session.result_view = match self.session.result_view {
+                ResultView::Summary => ResultView::Expanded,
+                ResultView::Expanded => ResultView::Summary,
+                ResultView::Inline => return,
+            };
+        }
+    }
+
     pub(super) fn finish(&mut self, rev: u64, result: Result<String, String>) {
         if self.revision != rev || !self.session.translating {
             return;
@@ -334,7 +352,10 @@ impl Panel {
         self.session.translating = false;
         match result {
             Ok(value) => self.session.output = Some(value),
-            Err(err) => self.session.notice = Some(err),
+            Err(err) => {
+                self.session.result_view = ResultView::Inline;
+                self.session.notice = Some(err);
+            }
         }
     }
 }

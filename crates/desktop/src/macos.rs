@@ -8,8 +8,8 @@ use option_key::OptionMonitors;
 use panel_mouse::PanelMonitor;
 use shortcuts::Shortcuts;
 pub use window::{
-    capture_display, hide, resize, set_main_open, set_window_opacity, show, show_capture,
-    show_panel,
+    capture_display, hide, resize, resize_panel, set_main_open, set_window_opacity, show,
+    show_capture, show_panel,
 };
 
 use super::{Event, Hotkeys, LaunchMode, PanelTrigger};

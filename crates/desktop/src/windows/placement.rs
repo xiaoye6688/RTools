@@ -1,4 +1,8 @@
 use super::wide;
+use crate::{
+    PanelDirection,
+    panel_placement::{Anchor, Rect, place_panel},
+};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::{
     Foundation::{HWND, POINT, RECT},
@@ -71,27 +75,30 @@ fn geometry(
     )
 }
 
-/// 超级面板在光标旁展开，遇到工作区边缘时优先翻到另一侧。
+fn bounds(r: RECT) -> Rect {
+    Rect {
+        left: f64::from(r.left),
+        top: f64::from(r.top),
+        width: f64::from(r.right) - f64::from(r.left),
+        height: f64::from(r.bottom) - f64::from(r.top),
+    }
+}
+
 fn panel_geometry(
     work: RECT,
-    cursor: POINT,
+    anchor: Anchor,
     dpi: u32,
     width: u32,
     height: u32,
-) -> (i32, i32, i32, i32) {
-    let scale = |dip: u32| ((dip as f64 * dpi as f64 / 96.0).round() as i32).max(1);
-    let gap = scale(12);
-    let axis = |start: i32, end: i32, pos: i32, dip: u32| {
-        let size = scale(dip).min((end - start).max(1));
-        let limit = (end - size).max(start);
-        let after = pos.saturating_add(gap);
-        let before = pos.saturating_sub(gap).saturating_sub(size);
-        let origin = if after <= limit { after } else { before };
-        (origin.clamp(start, limit), size)
-    };
-    let (x, w) = axis(work.left, work.right, cursor.x, width);
-    let (y, h) = axis(work.top, work.bottom, cursor.y, height);
-    (x, y, w, h)
+) -> ((i32, i32, i32, i32), PanelDirection) {
+    let (rect, direction) = place_panel(bounds(work), anchor, f64::from(dpi) / 96., width, height);
+    let size = (
+        rect.left as i32,
+        rect.top as i32,
+        rect.width as i32,
+        rect.height as i32,
+    );
+    (size, direction)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -99,14 +106,16 @@ enum Placement {
     Launcher,
     Panel,
     Resize,
+    ResizePanel(PanelDirection),
 }
 
-fn place(hwnd: HWND, width: u32, height: u32, mode: Placement) {
+fn place(hwnd: HWND, width: u32, height: u32, mode: Placement) -> PanelDirection {
+    let mut direction = PanelDirection::default();
     // SAFETY: all buffers passed to Win32 outlive these synchronous calls.
     unsafe {
         let mut point = POINT::default();
         let current = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        let opening = mode != Placement::Resize;
+        let opening = matches!(mode, Placement::Launcher | Placement::Panel);
         let follow = opening && GetCursorPos(&mut point) != 0;
         let monitor = if follow {
             MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST)
@@ -118,7 +127,7 @@ fn place(hwnd: HWND, width: u32, height: u32, mode: Placement) {
             ..Default::default()
         };
         if monitor.is_null() || GetMonitorInfoW(monitor, &mut info) == 0 {
-            return;
+            return direction;
         }
         let mut rect = RECT::default();
         let previous = (!opening && GetWindowRect(hwnd, &mut rect) != 0).then_some(rect);
@@ -128,8 +137,21 @@ fn place(hwnd: HWND, width: u32, height: u32, mode: Placement) {
         for pass in 0..passes {
             let dpi = GetDpiForWindow(hwnd);
             let dpi = if dpi == 0 { 96 } else { dpi };
-            let (x, y, w, h) = if mode == Placement::Panel && follow {
-                panel_geometry(info.rcWork, point, dpi, width, height)
+            let anchor = match mode {
+                Placement::Panel if follow => Some(Anchor::Pointer {
+                    x: f64::from(point.x),
+                    y: f64::from(point.y),
+                }),
+                Placement::ResizePanel(dir) => {
+                    let Some(old) = previous else { return dir };
+                    Some(Anchor::Resize(bounds(old), dir))
+                }
+                _ => None,
+            };
+            let (x, y, w, h) = if let Some(anchor) = anchor {
+                let (rect, selected) = panel_geometry(info.rcWork, anchor, dpi, width, height);
+                direction = selected;
+                rect
             } else {
                 geometry(info.rcWork, previous, dpi, width, height)
             };
@@ -143,15 +165,23 @@ fn place(hwnd: HWND, width: u32, height: u32, mode: Placement) {
             SetWindowPos(hwnd, HWND_TOPMOST, x, y, w, h, flags);
         }
     }
+    direction
 }
 
 pub fn show(title: &str, width: u32, height: u32) {
     reveal(title, width, height, Placement::Launcher);
 }
 
-/// 在鼠标所在显示器的可用工作区内显示超级面板。仅在 UI 线程调用。
-pub fn show_panel(title: &str, width: u32, height: u32) {
-    reveal(title, width, height, Placement::Panel);
+/// UI 线程在指针所在工作区显示面板，返回内容展开方向。无法定位时默认向下。
+pub fn show_panel(title: &str, width: u32, height: u32) -> PanelDirection {
+    reveal(title, width, height, Placement::Panel)
+}
+
+/// UI 线程调整已显示面板的尺寸，保持标题栏所在边。窗口或原位置不可用时跳过。
+pub fn resize_panel(title: &str, width: u32, height: u32, direction: PanelDirection) {
+    if let Some(hwnd) = launcher_window(title) {
+        place(hwnd, width, height, Placement::ResizePanel(direction));
+    }
 }
 
 fn floating_style(style: WINDOW_EX_STYLE) -> WINDOW_EX_STYLE {
@@ -181,9 +211,9 @@ pub(super) fn prepare_floating_window(hwnd: HWND) {
     }
 }
 
-fn reveal(title: &str, width: u32, height: u32, mode: Placement) {
+fn reveal(title: &str, width: u32, height: u32, mode: Placement) -> PanelDirection {
     let Some(hwnd) = launcher_window(title) else {
-        return;
+        return PanelDirection::default();
     };
     prepare_floating_window(hwnd);
     // SAFETY: only called from the UI thread for its own launcher. Respect
@@ -192,12 +222,13 @@ fn reveal(title: &str, width: u32, height: u32, mode: Placement) {
         if IsIconic(hwnd) != 0 {
             ShowWindow(hwnd, SW_RESTORE);
         }
-        place(hwnd, width, height, mode);
+        let direction = place(hwnd, width, height, mode);
         ShowWindow(hwnd, SW_SHOW);
         SetForegroundWindow(hwnd);
         if GetForegroundWindow() == hwnd {
             SetFocus(hwnd);
         }
+        direction
     }
 }
 
@@ -227,24 +258,40 @@ mod tests {
     }
 
     #[test]
-    fn panel_follows_mouse_flips_near_edges_and_clamps_on_small_monitors() {
+    fn panel_aligns_the_header_at_scaled_dpi_and_stays_in_the_work_area() {
         let work = RECT {
             left: -1920,
             right: 0,
             top: 40,
             bottom: 1080,
         };
+        let at = |x, y| Anchor::Pointer { x, y };
         assert_eq!(
-            panel_geometry(work, POINT { x: -1860, y: 60 }, 144, 400, 300),
-            (-1842, 78, 600, 450)
+            panel_geometry(work, at(-900., 180.), 144, 400, 300),
+            ((-1200, 150, 600, 450), PanelDirection::Down)
         );
         assert_eq!(
-            panel_geometry(work, POINT { x: -5, y: 1050 }, 144, 400, 300),
-            (-623, 582, 600, 450)
+            panel_geometry(work, at(-1860., 60.), 144, 400, 300),
+            ((-1920, 40, 600, 450), PanelDirection::Down)
         );
         assert_eq!(
-            panel_geometry(work, POINT { x: 0, y: 10 }, 192, 1024, 650),
-            (-1920, 40, 1920, 1040)
+            panel_geometry(work, at(-5., 1000.), 144, 400, 300),
+            ((-600, 580, 600, 450), PanelDirection::Up)
+        );
+        let old = RECT {
+            left: -600,
+            right: 0,
+            top: 580,
+            bottom: 1030,
+        };
+        let resize = Anchor::Resize(bounds(old), PanelDirection::Up);
+        assert_eq!(
+            panel_geometry(work, resize, 144, 400, 600),
+            ((-600, 130, 600, 900), PanelDirection::Up)
+        );
+        assert_eq!(
+            panel_geometry(work, at(0., 10.), 192, 1024, 650),
+            ((-1920, 40, 1920, 1040), PanelDirection::Down)
         );
     }
 

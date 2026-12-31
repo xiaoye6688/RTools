@@ -1,5 +1,9 @@
 //! 窗口定位、激活策略与外观。坐标使用 AppKit 逻辑点。
 
+use crate::{
+    PanelDirection,
+    panel_placement::{Anchor, Rect, place_panel},
+};
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSColor, NSEvent, NSFloatingWindowLevel,
@@ -64,40 +68,45 @@ pub fn set_window_opacity(handle: usize, percent: u8) -> bool {
     false
 }
 
-enum Anchor {
-    Search,
-    Pointer(NSPoint),
-    Resize(NSRect),
+// AppKit 向上为正。统一取反后，所有显示器都可用同一套向下为正的坐标计算。
+fn bounds(r: NSRect) -> Rect {
+    Rect {
+        left: r.origin.x,
+        top: -(r.origin.y + r.size.height),
+        width: r.size.width,
+        height: r.size.height,
+    }
 }
 
-fn frame(work: NSRect, anchor: Anchor, width: u32, height: u32) -> NSRect {
+fn panel_pointer(point: NSPoint) -> Anchor {
+    Anchor::Pointer {
+        x: point.x,
+        y: -point.y,
+    }
+}
+
+fn panel_frame(work: NSRect, anchor: Anchor, width: u32, height: u32) -> (NSRect, PanelDirection) {
+    let (r, direction) = place_panel(bounds(work), anchor, 1., width, height);
+    let origin = NSPoint::new(r.left, -(r.top + r.height));
+    (
+        NSRect::new(origin, NSSize::new(r.width, r.height)),
+        direction,
+    )
+}
+
+fn frame(work: NSRect, previous: Option<NSRect>, width: u32, height: u32) -> NSRect {
     // visibleFrame 已扣除菜单栏和 Dock，多个屏幕的坐标可以为负。尺寸均为点，不重复乘缩放。
     let w = f64::from(width.max(1)).min(work.size.width);
     let h = f64::from(height.max(1)).min(work.size.height);
-    let (left, bottom) = match anchor {
-        Anchor::Resize(r) => (
+    let (left, bottom) = match previous {
+        Some(r) => (
             r.origin.x + r.size.width / 2.0 - w / 2.0,
             r.origin.y + r.size.height - h,
         ),
-        Anchor::Search => (
+        None => (
             work.origin.x + work.size.width / 2.0 - w / 2.0,
             work.origin.y + work.size.height * 0.75 - h,
         ),
-        Anchor::Pointer(p) => {
-            // AppKit 的 y 轴向上。优先右下，空间不足时沿对应轴翻转。
-            const GAP: f64 = 12.0;
-            let left = if p.x + GAP + w <= work.origin.x + work.size.width {
-                p.x + GAP
-            } else {
-                p.x - GAP - w
-            };
-            let bottom = if p.y - GAP - h >= work.origin.y {
-                p.y - GAP - h
-            } else {
-                p.y + GAP
-            };
-            (left, bottom)
-        }
     };
     let x = left
         .round()
@@ -137,12 +146,19 @@ fn activate(app: &NSApplication) {
 }
 
 pub fn show(title: &str, width: u32, height: u32) {
-    present(title, width, height, |_| Anchor::Search);
+    present(title, |work, _| frame(work, None, width, height));
 }
 
-/// 主线程在指针附近显示超级面板，复用快捷窗的激活、圆角和置顶行为。
-pub fn show_panel(title: &str, width: u32, height: u32) {
-    present(title, width, height, Anchor::Pointer);
+/// 主线程在指针所在屏幕显示面板，返回内容展开方向。无法定位时默认向下。
+pub fn show_panel(title: &str, width: u32, height: u32) -> PanelDirection {
+    let mut direction = PanelDirection::default();
+    present(title, |work, point| {
+        let anchor = panel_pointer(point);
+        let (rect, selected) = panel_frame(work, anchor, width, height);
+        direction = selected;
+        rect
+    });
+    direction
 }
 
 /// 主线程按指针选定屏幕，返回 screencapture -D 使用的从 1 开始的序号。
@@ -187,7 +203,7 @@ pub fn show_capture(title: &str, display: usize) -> Result<(), String> {
         .ok_or_else(|| tr("无法打开屏幕选择器").into())
 }
 
-fn present(title: &str, width: u32, height: u32, anchor: impl FnOnce(NSPoint) -> Anchor) {
+fn present(title: &str, position: impl FnOnce(NSRect, NSPoint) -> NSRect) {
     with_launcher(title, |mtm, app, window| {
         if window.isMiniaturized() {
             window.deminiaturize(None);
@@ -200,7 +216,7 @@ fn present(title: &str, width: u32, height: u32, anchor: impl FnOnce(NSPoint) ->
         );
         let pointer = NSEvent::mouseLocation();
         if let Some(screen) = screen_at(mtm, pointer) {
-            let rect = frame(screen.visibleFrame(), anchor(pointer), width, height);
+            let rect = position(screen.visibleFrame(), pointer);
             window.setFrame_display(rect, true);
         }
         // softbuffer 在 macOS 上会忽略像素的透明通道。让系统按内容图层的
@@ -221,13 +237,33 @@ fn present(title: &str, width: u32, height: u32, anchor: impl FnOnce(NSPoint) ->
 }
 
 pub fn resize(title: &str, width: u32, height: u32) {
+    resize_at(title, width, height, None);
+}
+
+/// 主线程调整已显示面板的尺寸，保持标题栏所在边。窗口或屏幕不可用时跳过。
+pub fn resize_panel(title: &str, width: u32, height: u32, direction: PanelDirection) {
+    resize_at(title, width, height, Some(direction));
+}
+
+fn resize_at(title: &str, width: u32, height: u32, direction: Option<PanelDirection>) {
     with_launcher(title, |mtm, _, window| {
-        if let Some(screen) = window
-            .screen()
-            .or_else(|| screen_at(mtm, NSEvent::mouseLocation()))
-        {
-            let old = window.frame();
-            let next = frame(screen.visibleFrame(), Anchor::Resize(old), width, height);
+        let old = window.frame();
+        if let Some(screen) = window.screen().or_else(|| {
+            screen_at(
+                mtm,
+                if direction.is_some() {
+                    old.origin
+                } else {
+                    NSEvent::mouseLocation()
+                },
+            )
+        }) {
+            let work = screen.visibleFrame();
+            let next = if let Some(direction) = direction {
+                panel_frame(work, Anchor::Resize(bounds(old), direction), width, height).0
+            } else {
+                frame(work, Some(old), width, height)
+            };
             if old != next {
                 window.setFrame_display(next, true);
                 window.invalidateShadow();
@@ -272,21 +308,36 @@ mod tests {
     #[test]
     fn anchored_to_screen_and_existing_top() {
         let work = NSRect::new(NSPoint::new(-1440., 40.), NSSize::new(1440., 880.));
-        let first = frame(work, Anchor::Search, 760, 350);
+        let first = frame(work, None, 760, 350);
         assert_eq!(first.origin, NSPoint::new(-1100., 350.));
-        let expanded = frame(work, Anchor::Resize(first), 760, 520);
+        let expanded = frame(work, Some(first), 760, 520);
         assert_eq!(expanded.origin, NSPoint::new(-1100., 180.));
-        assert_eq!(frame(work, Anchor::Resize(expanded), 1600, 1024), work);
+        assert_eq!(frame(work, Some(expanded), 1600, 1024), work);
     }
 
     #[test]
     fn panel_flips_at_edges_of_an_external_screen() {
         let work = NSRect::new(NSPoint::new(-1440., -900.), NSSize::new(1440., 860.));
-        for (x, left) in [(-1400., -1388.), (-10., -422.)] {
-            for (y, bottom) in [(-50., -362.), (-890., -878.)] {
-                let panel = frame(work, Anchor::Pointer(NSPoint::new(x, y)), 400, 300);
+        for (x, left) in [(-1400., -1440.), (-800., -1000.), (-10., -400.)] {
+            for (y, bottom, direction) in [
+                (-50., -340., PanelDirection::Down),
+                (-300., -580., PanelDirection::Down),
+                (-720., -740., PanelDirection::Up),
+                (-890., -900., PanelDirection::Up),
+            ] {
+                let anchor = panel_pointer(NSPoint::new(x, y));
+                let (panel, selected) = panel_frame(work, anchor, 400, 300);
+                assert_eq!(selected, direction);
                 assert_eq!(panel.origin, NSPoint::new(left, bottom));
                 assert_eq!(panel.size, NSSize::new(400., 300.));
+                let resize = Anchor::Resize(bounds(panel), selected);
+                let (smaller, _) = panel_frame(work, resize, 400, 220);
+                let offset = if direction == PanelDirection::Up {
+                    0.
+                } else {
+                    80.
+                };
+                assert_eq!(smaller.origin, NSPoint::new(left, bottom + offset));
             }
         }
     }
@@ -294,10 +345,12 @@ mod tests {
     #[test]
     fn panel_stays_in_visible_frame_on_small_displays() {
         let work = NSRect::new(NSPoint::new(35., 40.), NSSize::new(360., 240.));
-        let panel = frame(work, Anchor::Pointer(NSPoint::new(200., 140.)), 260, 170);
-        assert_eq!(panel.origin, NSPoint::new(35., 110.));
+        let anchor = panel_pointer(NSPoint::new(200., 140.));
+        let (panel, direction) = panel_frame(work, anchor, 260, 170);
+        assert_eq!(direction, PanelDirection::Up);
+        assert_eq!(panel.origin, NSPoint::new(70., 110.));
         assert_eq!(
-            frame(work, Anchor::Pointer(NSPoint::new(0., 0.)), 500, 500),
+            panel_frame(work, panel_pointer(NSPoint::new(0., 0.)), 500, 500).0,
             work
         );
     }

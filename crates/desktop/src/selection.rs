@@ -35,6 +35,22 @@ pub fn read_selection() -> Result<Selection, String> {
     read_with_timeout(read).map_err(crate::localize_error)
 }
 
+/// 文件视图可能也把项目名称作为选中文字暴露。优先使用系统确认的文件选区，
+/// 避免把文件名当成用户选中的正文送去翻译。编辑框和普通应用仍只读取文本。
+fn focused_selection(
+    file_view: bool,
+    files: impl FnOnce() -> Result<Selection, String>,
+    text: impl FnOnce() -> Result<Selection, String>,
+) -> Result<Selection, String> {
+    if file_view {
+        let selected = files()?;
+        if selected != Selection::Empty {
+            return Ok(selected);
+        }
+    }
+    text()
+}
+
 fn read_with_timeout(
     work: impl FnOnce() -> Result<Selection, String> + Send + 'static,
 ) -> Result<Selection, String> {
@@ -75,4 +91,34 @@ fn read() -> Result<Selection, String> {
     return macos::read();
     #[cfg(windows)]
     return windows::read();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_selection_and_errors_never_fall_through_to_item_labels() {
+        for expected in [
+            Ok(Selection::Files(vec!["照片.png".into(), "说明.txt".into()])),
+            Ok(Selection::WithFolder(vec!["目录.zip".into()])),
+            Err("选区包含不可用项目".into()),
+        ] {
+            let result = focused_selection(true, || expected.clone(), || panic!("不应读取标签"));
+            assert_eq!(result, expected);
+        }
+    }
+
+    #[test]
+    fn text_fields_ignore_stale_files_and_empty_file_views_allow_real_text() {
+        let text = || Ok(Selection::Text("选中文字".into()));
+        assert_eq!(
+            focused_selection(false, || panic!("不应读取其他视图"), text),
+            text()
+        );
+        assert_eq!(
+            focused_selection(true, || Ok(Selection::Empty), text),
+            text()
+        );
+    }
 }

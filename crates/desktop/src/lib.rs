@@ -45,6 +45,20 @@ pub enum PanelTrigger {
     RightHold,
 }
 
+/// 超级面板的标题栏高度。定位和 UI 使用相同的逻辑尺寸。
+pub const PANEL_HEADER_HEIGHT: u32 = 40;
+
+/// 内容从光标处的标题栏向哪一侧展开。在本次打开期间保持不变。
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum PanelDirection {
+    #[default]
+    Down,
+    Up,
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+mod panel_placement;
+
 mod hotkeys;
 pub use hotkeys::{Hotkeys, KeyChord};
 
