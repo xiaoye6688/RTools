@@ -120,17 +120,22 @@ impl Run {
 }
 
 impl Launcher {
-    pub(in crate::launcher) fn prepare_theme_sample(&mut self) -> bool {
-        if !self.smoke.as_ref().is_some_and(Run::is_theme_sample) {
-            return false;
-        }
-        // 只在隔离主题自检中覆盖语言，便于在任意系统上重建两份 README 的截图。
+    // 仅作用于当前隔离进程，复用各语言的主题和面板截图样例。
+    pub(in crate::launcher) fn select_sample_language(&mut self) {
+        assert!(self.smoke.is_some());
         if let Ok(code) = std::env::var("RTOOLS_SMOKE_LANGUAGE") {
             let language = rtools_i18n::preference_code(&code);
             self.state.settings.language = language.to_owned();
             rtools_i18n::select(language);
             self.library.reload_language();
         }
+    }
+
+    pub(in crate::launcher) fn prepare_theme_sample(&mut self) -> bool {
+        if !self.smoke.as_ref().is_some_and(Run::is_theme_sample) {
+            return false;
+        }
+        self.select_sample_language();
         self.apps_loading = false;
         self.state.recent = [
             "image",

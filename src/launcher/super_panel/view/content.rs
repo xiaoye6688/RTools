@@ -1,17 +1,16 @@
 //! 选中内容、译文和与输入匹配的插件。
-use super::{ACTION, HEADER, PREVIEW, RESULT, ResultView, editor_style, icon, option, wide_panel};
+use super::{ACTION, HEADER, PREVIEW, RESULT, ResultView, icon, option, wide_panel};
 use crate::{
     launcher::{
         Launcher, Msg,
-        super_panel::{Event, INPUT, Language},
+        super_panel::{Event, Language},
         views::shorten,
     },
     style::{self, BOLD, glyph, line, scroll, secondary},
 };
 use iced::{
     Center, Element, Fill,
-    keyboard::{Key, key::Named},
-    widget::{Space, button, column, container, mouse_area, pick_list, row, text, text_editor},
+    widget::{button, column, container, mouse_area, pick_list, row, text, tooltip},
 };
 use rtools_i18n::{tr, trf};
 use rtools_store::Item;
@@ -49,24 +48,22 @@ impl Launcher {
                     .into_owned()
             };
             let summary = column![
-                text(shorten(&name, 34)).size(14).font(BOLD),
-                text(shorten(&subtitle, 40)).size(12).style(secondary)
+                text(shorten(&name, 28))
+                    .size(13)
+                    .font(BOLD)
+                    .wrapping(text::Wrapping::None),
+                text(shorten(&subtitle, 32))
+                    .size(12)
+                    .style(secondary)
+                    .wrapping(text::Wrapping::None)
             ]
             .spacing(3)
             .width(Fill);
-            let row = row![
-                glyph("file", 22),
-                summary,
-                icon("close", Msg::Super(Event::Clear))
-            ]
-            .spacing(9)
-            .align_y(Center);
-            container(row)
-                .style(style::card)
-                .center_y(PREVIEW)
-                .padding([0, 10])
-                .into()
-        } else if s.preview {
+            let row = row![glyph("file", 22), container(summary).clip(true).width(Fill),]
+                .spacing(9)
+                .align_y(Center);
+            container(row).center_y(PREVIEW - 1).into()
+        } else {
             let source = mouse_area(scroll::list(
                 text(input.to_owned())
                     .size(14)
@@ -74,40 +71,11 @@ impl Launcher {
                     .width(Fill),
             ))
             .on_double_click(Msg::Super(Event::Copy(false)));
-            let row = row![
-                source,
-                option(tr("编辑"), "edit", Event::EditSource),
-                icon("close", Msg::Super(Event::Clear))
-            ]
-            .align_y(Center)
-            .spacing(3);
-            container(row)
-                .style(style::card)
-                .height(PREVIEW)
-                .padding([9, 8])
+            container(source)
+                .height(PREVIEW - 1)
+                .padding([6, 0])
                 .width(Fill)
                 .into()
-        } else {
-            let editor = text_editor(&s.input)
-                .placeholder(tr("输入或粘贴文字，也可以拖入文件"))
-                .id(INPUT)
-                .height(PREVIEW)
-                .size(14)
-                .padding(9)
-                .style(editor_style)
-                .on_action(|action| Msg::Super(Event::Edit(action)))
-                .key_binding(|k| {
-                    if k.modifiers.command() && matches!(k.key, Key::Named(Named::Enter)) {
-                        None
-                    } else {
-                        text_editor::Binding::from_key_press(k)
-                    }
-                });
-            let mut row = row![editor].align_y(Center).spacing(3);
-            if !input.is_empty() {
-                row = row.push(icon("close", Msg::Super(Event::Clear)));
-            }
-            row.into()
         };
         container(block).width(Fill).padding([0, 12]).into()
     }
@@ -116,29 +84,29 @@ impl Launcher {
         let output = self.panel.session.output.as_deref();
         let preview = output.map_or_else(
             || tr("正在翻译…").to_owned(),
-            |value| shorten(value.trim(), if wide_panel() { 52 } else { 40 }),
+            |value| shorten(value.trim(), if wide_panel() { 34 } else { 26 }),
         );
         let mut summary = row![
             glyph("translate", 17),
-            container(text(preview).size(14).wrapping(text::Wrapping::None))
+            container(text(preview).size(12).wrapping(text::Wrapping::None))
                 .width(Fill)
                 .clip(true)
         ]
-        .spacing(8)
+        .spacing(4)
         .align_y(Center);
         if output.is_some() {
             summary = summary.push(glyph("next", 15));
         }
         let expand = button(summary)
             .style(style::soft)
-            .padding([5, 6])
+            .padding([5, 3])
             .width(Fill)
             .on_press_maybe(output.map(|_| Msg::Super(Event::ToggleResult)));
         let mut bar = row![expand].align_y(Center).spacing(4);
         if output.is_some() {
             bar = bar.push(icon("copy", Msg::Super(Event::Copy(true))));
         }
-        column![line(), container(bar).padding([0, 9]).center_y(HEADER - 1)].into()
+        column![line(), container(bar).padding([0, 7]).center_y(HEADER - 1)].into()
     }
 
     pub(super) fn panel_result(&self, input: &str) -> Element<'_, Msg> {
@@ -150,11 +118,17 @@ impl Launcher {
             tr("正在翻译…").to_owned()
         } else {
             let name = Language::from_code(s.language.target(input));
-            trf!("译文  ·  {}", name)
+            name.to_string()
         };
         let mut header = row![
-            text(title).size(12).style(secondary),
-            Space::new().width(Fill)
+            container(
+                text(title)
+                    .size(12)
+                    .style(secondary)
+                    .wrapping(text::Wrapping::None)
+            )
+            .width(Fill)
+            .clip(true)
         ]
         .align_y(Center)
         .height(27);
@@ -164,9 +138,15 @@ impl Launcher {
             } else {
                 option(tr("用作原文"), "sort", Event::UseTranslation)
             };
-            header = header
-                .push(reuse)
-                .push(option(s.copy_label(true), "copy", Event::Copy(true)));
+            let copy = icon("copy", Msg::Super(Event::Copy(true)));
+            header = header.push(reuse).push(
+                tooltip(
+                    copy,
+                    text(s.copy_label(true)).size(12),
+                    tooltip::Position::Top,
+                )
+                .style(style::popup),
+            );
         }
         if s.result_view == ResultView::Expanded {
             header = header.push(icon("close", Msg::Super(Event::ToggleResult)));
@@ -205,7 +185,7 @@ impl Launcher {
             return button(
                 row![
                     glyph("grid", 18),
-                    text(trf!("发送到 {}", shorten(&item.name, 28))).size(14)
+                    text(trf!("发送到 {}", shorten(&item.name, 18))).size(14)
                 ]
                 .spacing(12)
                 .align_y(Center),

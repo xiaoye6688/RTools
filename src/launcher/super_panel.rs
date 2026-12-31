@@ -15,7 +15,6 @@ use crate::task::blocking;
 use iced::{
     Task,
     keyboard::{Key, Modifiers, key::Named},
-    widget::{operation, text_editor},
 };
 use rtools_desktop::{self as desktop, PanelTrigger, Selection};
 use rtools_i18n::tr;
@@ -29,9 +28,9 @@ use std::{
 };
 use translation::{Language, Service, TranslationMode};
 
-const INPUT: &str = "super-panel-text";
 const MAX_TEXT: usize = 64 * 1024;
 const MAX_TOOLS: usize = 5;
+const COLUMNS: usize = 3;
 
 pub(super) fn trigger(id: &str) -> PanelTrigger {
     match id {
@@ -45,8 +44,8 @@ pub(super) fn trigger(id: &str) -> PanelTrigger {
 #[derive(Clone)]
 pub(super) enum Event {
     Selected(u64, Result<Selection, String>),
-    EditSource,
-    Edit(text_editor::Action),
+    Pin(Item),
+    Customize,
     Paste,
     Clear,
     Translate,
@@ -83,8 +82,7 @@ enum ResultView {
 
 #[derive(Default)]
 struct Session {
-    input: text_editor::Content,
-    preview: bool,
+    input: String,
     highlighted: Option<usize>,
     files: Vec<PathBuf>,
     with_folder: bool,
@@ -102,7 +100,7 @@ pub(super) struct Panel {
     pub(super) direction: desktop::PanelDirection,
     session: Session,
     revision: u64,
-    // 编辑文字或切换译文会改变 revision，但不会重新显示浮窗。
+    // 更换选区或切换译文会改变 revision，但不会重新显示浮窗。
     #[cfg(windows)]
     pub(super) opening: u64,
     draft: preferences::Draft,
@@ -120,8 +118,8 @@ impl Panel {
         }
     }
 
-    pub(super) fn input(&self) -> String {
-        self.session.input.text()
+    pub(super) fn input(&self) -> &str {
+        &self.session.input
     }
 
     pub(super) fn reveal_error(&mut self, error: String) {
@@ -153,44 +151,21 @@ impl Panel {
             Ok(Selection::Text(t)) if t.len() > MAX_TEXT => {
                 s.notice = Some(tr("原文超过 64 KiB，请缩短选区").into())
             }
-            Ok(Selection::Text(t)) => {
-                s.preview = !t.trim().is_empty();
-                s.input = text_editor::Content::with_text(&t);
-                s.input
-                    .perform(text_editor::Action::Move(text_editor::Motion::DocumentEnd));
-            }
+            Ok(Selection::Text(t)) if !t.trim().is_empty() => s.input = t,
             Ok(Selection::Files(files)) => s.files = files,
             Ok(Selection::WithFolder(files)) => {
                 s.files = files;
                 s.with_folder = true;
             }
-            Ok(Selection::Empty) => (),
+            Ok(Selection::Text(_) | Selection::Empty) => (),
             Err(error) => s.notice = Some(error),
         }
     }
+}
 
-    fn edit(&mut self, action: text_editor::Action) {
-        if let text_editor::Action::Edit(edit) = &action {
-            let current = &self.session.input;
-            let insert = match edit {
-                text_editor::Edit::Paste(text) => text.len(),
-                text_editor::Edit::Insert(c) => c.len_utf8(),
-                text_editor::Edit::Enter => 1,
-                _ => 0,
-            };
-            if insert
-                + current
-                    .text()
-                    .len()
-                    .saturating_sub(current.selection().map_or(0, |x| x.len()))
-                > MAX_TEXT
-            {
-                self.session.notice = Some(tr("面板最多输入 64 KiB").into());
-                return;
-            }
-            self.invalidate();
-        }
-        self.session.input.perform(action);
+impl Session {
+    fn is_empty(&self) -> bool {
+        self.input.is_empty() && self.files.is_empty()
     }
 }
 
@@ -226,7 +201,7 @@ impl Launcher {
         if self.smoke.is_some() || self.panel.session.reading {
             return self.request_panel();
         }
-        // 触发时前台是外部应用。遗留的置顶窗口不能把这次请求变成手动输入。
+        // 触发时前台是外部应用。遗留的置顶窗口不能把这次请求变成空选区。
         if self.visible {
             self.hide();
         }
@@ -261,18 +236,13 @@ impl Launcher {
         let auto = self.smoke.is_none() && should_translate(config, external, &selected);
         self.panel
             .replace(selected, Language::from_code(&config.target));
-        let focus = if self.panel.session.files.is_empty() && !self.panel.session.preview {
-            operation::focus(INPUT)
-        } else {
-            Task::none()
-        };
         let request = if auto {
             self.translate(TranslationMode::Automatic)
         } else {
             Task::none()
         };
         let show = self.show();
-        Task::batch([show, focus, request, self.load_icons()])
+        Task::batch([show, request, self.load_icons()])
     }
 
     pub(super) fn panel_action(&mut self, event: Event) -> Task<Msg> {
@@ -288,29 +258,21 @@ impl Launcher {
             }
             Event::Configure(change) => return self.configure_panel(change),
             _ if !self.visible || self.page != Page::Super => (),
-            Event::EditSource => {
-                self.panel.session.preview = false;
-                self.panel.session.highlighted = None;
-                // 进入编辑时先恢复常规布局，避免首个按键清空译文时重排控件并丢失焦点。
-                self.panel.session.result_view = ResultView::Inline;
-                return operation::focus(INPUT);
-            }
-            Event::Edit(action) => self.panel.edit(action),
+            Event::Pin(item) => return self.launch(item),
+            Event::Customize => return self.open_section(Section::Super, None),
             Event::Clear => {
                 let language = self.panel.session.language;
                 self.panel.replace(Ok(Selection::Empty), language);
-                return Task::batch([operation::focus(INPUT), self.load_icons()]);
+                return self.load_icons();
             }
             Event::Paste => {
-                if self.panel.paste(rtools_clipboard::read_text()) {
-                    return operation::focus(INPUT);
+                if self.panel.session.files.is_empty() {
+                    self.panel.paste(rtools_clipboard::read_text());
                 }
             }
             Event::UseTranslation => self.panel.use_translation(),
             Event::RestoreOriginal => {
-                if self.panel.restore_original() && !self.panel.session.preview {
-                    return operation::focus(INPUT);
-                }
+                self.panel.restore_original();
             }
             Event::Translate => return self.translate(TranslationMode::Configured),
             Event::QuickTranslate => return self.translate(TranslationMode::Quick),
@@ -335,7 +297,7 @@ impl Launcher {
             Key::Named(Named::Enter) if mods.command() => {
                 return self.panel_action(Event::Translate);
             }
-            Key::Character("v") if mods.command() && self.panel.session.preview => {
+            Key::Character("v") if mods.command() => {
                 return self.panel_action(Event::Paste);
             }
             Key::Character(",") if mods.command() => {

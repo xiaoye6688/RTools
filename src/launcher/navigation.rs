@@ -240,7 +240,7 @@ impl Launcher {
                     | "file-compare"
                     | "timestamp"
             ) {
-            self.panel.input()
+            self.panel.input().to_owned()
         } else if id == "calculator" && rtools_tools::calculate(&self.query).is_some() {
             self.query.clone()
         } else {

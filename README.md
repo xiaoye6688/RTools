@@ -100,9 +100,15 @@ RTools 使用 Rust、Iced 和系统原生接口。日常搜索、内置工具和
 
 在「超级面板 → 唤起方式」可以选择单击中键、长按中键（按下滚轮）、长按右键或关闭鼠标触发。两种长按都约为 450 毫秒，提前松开、拖动或滚动会取消。原应用也会收到鼠标操作。使用 Mac 触控板或遇到右键菜单干扰时，可用面板快捷键。
 
-选中文字或文件后，按 **Option + Shift + 空格**（Mac）或 **Alt + Shift + 空格**（Windows），也可以单击鼠标中键。面板以指针为中心向下展开，靠近屏幕底部时向上展开。用 ↑ ↓ 选择操作，按 Enter 执行。选中短句可翻译，选中两份文本可直接对比，选中 PNG 或 JPEG 可单张或批量转换。没有选区时，常用工具靠近指针，也可以打开首页固定项或粘贴文字。Mac 读取选区需要辅助功能权限。没有权限时可以粘贴文字或拖入文件。
+按 **Option + Shift + 空格**（Mac）或 **Alt + Shift + 空格**（Windows）打开超级面板。面板在指针附近向下展开，靠近屏幕底部时向上展开。点击图标，或用方向键选择后按 Enter。
 
-默认设置下，短句可点标有 MyMemory 的翻译项在面板内查看译文，也可打开 Google 网页翻译。自动翻译默认关闭。开启并保存后，选中文字再唤起面板，底部会显示一行译文。点击可展开全文，右侧复制按钮可复制完整译文。主窗口的「超级面板」还可配置 Google Cloud Translation Basic、LibreTranslate、自定义 JSON、OpenAI 兼容、Responses、Claude、Gemini 和本机 Ollama。详见[接口配置和划词翻译指南](docs/super-panel.md)。
+没有选区时，三列网格显示常用工具和首页固定项。点「＋ 自定义」调整工具，点放大镜进入快捷搜索。
+
+![超级面板的默认工具网格](docs/panel.png)
+
+选中文字或文件后再唤起面板，可在只读预览下方选择翻译、文本对比或图片转换等操作。点左上角的返回箭头清除选区。在 Mac 上，读取选区需要辅助功能权限。也可以在面板内按 Ctrl / ⌘ + V 粘贴文字，或直接拖入文件。
+
+默认设置下，短句可点标有 MyMemory 的翻译项在面板内查看译文，也可点「网页翻译」在浏览器中打开 Google 翻译。自动翻译默认关闭。开启并保存后，选中文字再唤起面板，底部会显示一行译文。点击可展开全文，右侧复制按钮可复制完整译文。主窗口的「超级面板」还可配置 Google Cloud Translation Basic、LibreTranslate、自定义 JSON、OpenAI 兼容、Responses、Claude、Gemini 和本机 Ollama。详见[接口配置和划词翻译指南](docs/super-panel.md)。
 
 配置 AI 翻译时，先填接口地址和密钥，点击「获取模型」即可搜索和选择模型。支持手填模型 ID。建议先点「测试翻译」，确认有译文后再保存。
 
@@ -250,7 +256,7 @@ cargo clippy --locked -p rtools --all-targets --no-default-features -- -D warnin
 - `--smoke-market` 在标准版加载随附目录、安装「标签去重」并打开卸载确认页。全程离线，不执行该插件。
 - `--smoke-utools` 在标准版模拟拖入并确认导入随附的「文本小助手」，通过快捷搜索打开并运行，检查结果和明暗主题。
 - `--smoke-ocr` 将 192 × 60 的「专注计时」合成样例传给截图回调，用本机中文模型验证结果，再切换到图片转换。生成 `ocr-result.png` 和 `image-reuse.png`。
-- `--smoke-panel` 单独检查原文、底部单行译文、展开和复用、图片转换、双文件对比、JSON 格式化、空选区、长按中键和翻译设置。离屏模式还会生成向上展开的面板预览。Windows 检查模拟的外部点击通知，显式使用 `--smoke-visible` 时额外验证浮窗任务栏样式。使用固定样例，不读取真实选区、密钥或调用翻译服务。
+- `--smoke-panel` 单独检查原文、底部单行译文、展开和复用、图片转换、双文件对比、JSON 格式化、空选区、长按中键和翻译设置。离屏模式还会生成向上展开、默认工具、键盘选择和未配置工具的预览。可用 `RTOOLS_SMOKE_LANGUAGE` 指定界面语言。Windows 检查模拟的外部点击通知，显式使用 `--smoke-visible` 时额外验证浮窗任务栏样式。使用固定样例，不读取真实选区、密钥或调用翻译服务。
 - Windows 可另外运行 `cargo test --locked -p rtools-desktop native_edit_selection -- --ignored`。它短暂显示自己的原生输入框，由另一进程核对选中文字、空光标和密码框。运行期间请保持测试窗口在前台。
 - Windows 鼠标交互测试使用 `cargo test --locked -p rtools-desktop native_panel_outside_click -- --ignored`。请在未设置 `RTOOLS_NO_HOTKEYS` 的终端运行，依次点击测试窗内的方框和右侧空白处。测试检查只有第二次点击发出关闭通知，且原窗口仍能收到点击。
 

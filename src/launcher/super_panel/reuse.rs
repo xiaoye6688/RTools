@@ -5,7 +5,6 @@ use rtools_i18n::tr;
 pub(super) struct Original {
     text: String,
     language: Language,
-    preview: bool,
 }
 
 impl Session {
@@ -30,9 +29,8 @@ impl Panel {
             return;
         }
         let original = Original {
-            text: s.input.text(),
+            text: std::mem::take(&mut s.input),
             language: s.language,
-            preview: s.preview,
         };
         // 拉丁字母不足以区分英、法、德、西等语言，不据此覆盖已指定的目标。
         let target = match rtools_translate::source_hint(&original.text) {
@@ -47,9 +45,8 @@ impl Panel {
         let Some(previous) = self.session.previous.take() else {
             return false;
         };
-        let translated = self.input();
+        let translated = std::mem::take(&mut self.session.input);
         self.replace(Ok(Selection::Text(previous.text)), previous.language);
-        self.session.preview = previous.preview;
         self.session.output = Some(translated);
         true
     }
@@ -73,7 +70,6 @@ impl Panel {
         match value {
             Ok(text) => {
                 self.replace(Ok(Selection::Text(text)), self.session.language);
-                self.session.preview = false;
                 true
             }
             Err(err) => {

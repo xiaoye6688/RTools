@@ -1,5 +1,4 @@
 use super::{dispatch, preferences::Change, translation, *};
-use iced::widget::text_editor::{Action, Edit};
 
 #[test]
 fn older_settings_are_private_by_default() {
@@ -73,7 +72,7 @@ fn input_changes_discard_delayed_translations_and_pending_selections() {
     let revision = panel.revision;
     let cancel = panel.session.cancelled.clone();
     panel.session.translating = true;
-    panel.edit(Action::Edit(Edit::Insert('!')));
+    assert!(panel.paste(Ok("text!".into())));
     assert!(cancel.load(Ordering::Acquire));
     assert_eq!(panel.input(), "text!");
     panel.session.translating = true;
@@ -95,7 +94,7 @@ fn large_selections_and_pastes_are_bounded() {
     panel.replace(Ok(Selection::Text(large.clone())), Language::Smart);
     assert!(panel.input().is_empty() && panel.session.notice.is_some());
     panel.replace(Ok(Selection::Text("initial".into())), Language::Smart);
-    panel.edit(Action::Edit(Edit::Paste(Arc::new(large))));
+    assert!(!panel.paste(Ok(large)));
     assert_eq!(panel.input(), "initial");
     assert!(panel.session.notice.is_some());
 }
@@ -177,7 +176,6 @@ fn reuse_is_local_uses_the_original_language_and_can_be_undone() {
     let original = "  你好 🌿\n第二行\n";
     let translation = "  Hello 🌿\r\nLine two\n";
     let mut panel = with_translation(original, "en", translation);
-    panel.session.preview = false;
     let height =
         |panel: &Panel| panel.body_height(panel.choices(&Translator::default(), vec![]).len());
     let before = height(&panel);
@@ -201,7 +199,7 @@ fn reuse_is_local_uses_the_original_language_and_can_be_undone() {
     panel.change_language(Language::from_code("fr"));
     assert!(panel.restore_original());
     assert_eq!(panel.input(), original);
-    assert!(!panel.session.preview);
+    assert!(!panel.session.is_empty());
     assert_eq!(panel.session.language.code(), "en");
     assert_eq!(panel.session.output.as_deref(), Some(translation));
     assert!(!panel.restore_original());
@@ -220,7 +218,7 @@ fn language_hints_are_local_and_weak_guesses_do_not_override_explicit_choices() 
         panel.use_translation();
         assert_eq!(panel.session.language.code(), expected);
         assert!(!panel.session.translating);
-        panel.edit(Action::Edit(Edit::Insert('!')));
+        assert!(panel.paste(Ok("示例!".into())));
         assert!(!panel.restore_original());
         assert_eq!(panel.input(), "示例!");
         assert!(panel.session.secondary_text().is_none());

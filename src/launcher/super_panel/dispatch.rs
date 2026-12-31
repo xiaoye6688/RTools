@@ -109,7 +109,7 @@ impl Session {
         if lower_card {
             self.secondary_text().unwrap_or_default().to_owned()
         } else if self.files.is_empty() {
-            self.input.text()
+            self.input.clone()
         } else {
             self.files
                 .iter()
@@ -150,7 +150,7 @@ impl Launcher {
     }
 
     pub(super) fn search_selection(&mut self) -> Task<Msg> {
-        let input = self.panel.session.input.text();
+        let input = self.panel.input();
         if input.trim().is_empty() {
             return Task::none();
         }
@@ -240,10 +240,11 @@ impl Launcher {
             }
             return show;
         }
-        let input = self.panel.session.input.text();
-        if !self.panel_text_plugins(&input).contains(&item) {
+        let input = self.panel.input();
+        if !self.panel_text_plugins(input).contains(&item) {
             return Task::none();
         }
+        let input = input.to_owned();
         let show = self.launch(item.clone());
         if self
             .plugin
@@ -270,8 +271,7 @@ impl Launcher {
         if session.files.len() >= 64 || session.files.contains(&path) {
             return Task::none();
         }
-        session.input = Default::default();
-        session.preview = false;
+        session.input.clear();
         session.files.push(path);
         self.panel.invalidate();
         Task::none()

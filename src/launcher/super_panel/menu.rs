@@ -1,9 +1,9 @@
 //! 鼠标、键盘共用同一组操作。生成菜单时只使用当前会话，不读取文件和剪贴板。
 use super::{
-    Event, Item, Language, Launcher, MAX_TOOLS, Msg, Named, Panel, Service, Session, Task,
-    Translator, dispatch, translation,
+    COLUMNS, Event, Item, Language, Launcher, MAX_TOOLS, Msg, Named, Panel, Service, Session, Task,
+    Translator, dispatch, tool_item, translation,
 };
-use crate::launcher::views::shorten;
+use crate::launcher::{library, views::shorten};
 use rtools_i18n::{tr, trf};
 
 pub(super) struct Choice {
@@ -67,18 +67,12 @@ impl Panel {
 
 impl Session {
     fn text_choices(&self, config: &Translator) -> Vec<Choice> {
-        let input = self.input.text();
-        if input.trim().is_empty() {
-            return vec![Choice::new(tr("粘贴文字"), "copy", Event::Paste).hint(
-                if cfg!(target_os = "macos") {
-                    "⌘ V"
-                } else {
-                    "Ctrl V"
-                },
-            )];
+        let input = self.input.as_str();
+        if input.is_empty() {
+            return Vec::new();
         }
-        let mut actions = self.translation_choices(config, &input);
-        let tool = dispatch::suggested(&input);
+        let mut actions = self.translation_choices(config, input);
+        let tool = dispatch::suggested(input);
         let link = dispatch::web_action(input.trim());
         let is_url = link.as_ref().is_some_and(|i| i.name.starts_with("http"));
         let local = match tool {
@@ -131,17 +125,23 @@ impl Session {
         choices
     }
 
-    pub(super) fn can_navigate(&self) -> bool {
-        self.preview || !self.files.is_empty()
-    }
-
-    fn move_highlight(&mut self, len: usize, down: bool) {
-        self.highlighted = match (len, self.highlighted, down) {
+    fn move_highlight(&mut self, len: usize, key: Named, upwards: bool) {
+        use Named::{ArrowLeft, ArrowRight, ArrowUp};
+        self.highlighted = match (len, self.highlighted, key) {
             (0, _, _) => None,
-            (_, None, true) => Some(0),
-            (_, None, false) => Some(len - 1),
-            (_, Some(i), true) => Some((i + 1) % len),
-            (_, Some(i), false) => Some((i + len - 1) % len),
+            (_, None, ArrowLeft) => Some(len - 1),
+            (_, None, ArrowUp) if !upwards => Some(len - 1),
+            (_, None, _) => Some(0),
+            (_, Some(i), ArrowLeft) => Some((i + len - 1) % len),
+            (_, Some(i), ArrowRight) => Some((i + 1) % len),
+            (_, Some(i), _) => {
+                let direction = if (key == ArrowUp) != upwards { -1 } else { 1 };
+                let lengths = (0..len)
+                    .step_by(COLUMNS)
+                    .map(|i| (len - i).min(COLUMNS))
+                    .collect::<Vec<_>>();
+                Some(library::step(&lengths, i, direction))
+            }
         };
     }
 }
@@ -152,24 +152,53 @@ impl Launcher {
         let plugins = self.panel_file_plugins();
         #[cfg(not(feature = "legacy-js"))]
         let plugins = Vec::new();
-        self.panel
-            .choices(&self.state.settings.super_panel.translator, plugins)
+        let config = &self.state.settings.super_panel;
+        let mut actions = self.panel.choices(&config.translator, plugins);
+        // 选区操作优先，常用工具和首页固定项不再重复占格。
+        for tool in config
+            .tools
+            .iter()
+            .take(MAX_TOOLS)
+            .filter_map(|id| rtools_builtin::get(id))
+        {
+            if tool.id != "super-panel"
+                && !actions
+                    .iter()
+                    .any(|a| matches!(a.event, Event::Tool(id) if id == tool.id))
+            {
+                actions.push(Choice::new(
+                    tool_item(tool.id).name,
+                    "grid",
+                    Event::Tool(tool.id),
+                ));
+            }
+        }
+        for pin in self.panel_pins() {
+            let item = self.library.saved_item(pin);
+            actions.push(Choice::new(item.name, "pin", Event::Pin(pin.clone())));
+        }
+        if self.panel.session.is_empty() {
+            actions.push(Choice::new(tr("自定义"), "add", Event::Customize));
+        }
+        actions
     }
 
     pub(super) fn panel_menu_key(&mut self, key: Named) -> Task<Msg> {
-        if !self.panel.session.can_navigate()
-            || !matches!(key, Named::ArrowUp | Named::ArrowDown | Named::Enter)
-        {
+        if !matches!(
+            key,
+            Named::ArrowUp | Named::ArrowDown | Named::ArrowLeft | Named::ArrowRight | Named::Enter
+        ) {
             return Task::none();
         }
         let actions = self.panel_choices();
+        let upwards = self.panel.reverse_rows();
         let session = &mut self.panel.session;
         if key == Named::Enter {
             if let Some(choice) = session.highlighted.and_then(|i| actions.into_iter().nth(i)) {
                 return self.panel_action(choice.event);
             }
         } else {
-            session.move_highlight(actions.len(), key == Named::ArrowDown);
+            session.move_highlight(actions.len(), key, upwards);
             return self.panel.scroll_to_action(actions.len());
         }
         Task::none()
@@ -177,7 +206,7 @@ impl Launcher {
 
     pub(in crate::launcher) fn panel_pins(&self) -> impl Iterator<Item = &Item> {
         let session = &self.panel.session;
-        let empty = session.files.is_empty() && session.input.is_empty();
+        let empty = session.is_empty();
         let tools = &self.state.settings.super_panel.tools;
         let pins = if empty {
             self.state.pins.as_slice()
@@ -228,10 +257,10 @@ mod tests {
                 .any(|a| matches!(a.event, Event::Translate | Event::QuickTranslate))
         );
         panel.clear();
-        assert!(matches!(
-            panel.choices(&config, vec![])[0].event,
-            Event::Paste
-        ));
+        assert!(panel.choices(&config, vec![]).is_empty());
+        panel.replace(Ok(Selection::Text(" \n\t".into())), Language::Smart);
+        assert!(panel.session.is_empty());
+        assert!(panel.choices(&config, vec![]).is_empty());
     }
 
     #[test]
@@ -257,15 +286,23 @@ mod tests {
     }
 
     #[test]
-    fn navigation_wraps_and_never_activates_an_editor_selection() {
-        let mut session = Session::default();
-        assert!(!session.can_navigate());
-        session.move_highlight(3, false);
-        assert_eq!(session.highlighted, Some(2));
-        session.move_highlight(3, true);
-        assert_eq!(session.highlighted, Some(0));
-        session.move_highlight(0, true);
-        assert!(session.highlighted.is_none());
+    fn grid_keys_wrap_and_follow_the_visual_rows() {
+        let mut s = Session::default();
+        for (key, expected) in [
+            (Named::ArrowRight, 0),
+            (Named::ArrowLeft, 4),
+            (Named::ArrowUp, 1),
+            (Named::ArrowRight, 2),
+            (Named::ArrowDown, 4),
+            (Named::ArrowRight, 0),
+        ] {
+            s.move_highlight(5, key, false);
+            assert_eq!(s.highlighted, Some(expected));
+        }
+        s.move_highlight(9, Named::ArrowUp, true);
+        assert_eq!(s.highlighted, Some(3));
+        s.move_highlight(0, Named::ArrowDown, false);
+        assert!(s.highlighted.is_none());
     }
 
     #[test]
@@ -289,9 +326,11 @@ mod tests {
         };
         assert_eq!(item, &plugin);
         assert_eq!(*revision, panel.revision);
-        assert!(panel.session.can_navigate());
+        assert!(!panel.session.is_empty());
         for _ in 0..=index {
-            panel.session.move_highlight(choices.len(), true);
+            panel
+                .session
+                .move_highlight(choices.len(), Named::ArrowRight, false);
         }
         assert_eq!(panel.session.highlighted, Some(index));
         for selected in [
@@ -330,15 +369,21 @@ mod tests {
                 .count(),
             60
         );
-        assert_eq!(panel.body_height(8), panel.body_height(choices.len()));
+        assert_eq!(panel.body_height(12), panel.body_height(choices.len()));
         for index in 0..choices.len() {
-            panel.session.move_highlight(choices.len(), true);
+            panel
+                .session
+                .move_highlight(choices.len(), Named::ArrowRight, false);
             assert_eq!(panel.session.highlighted, Some(index));
         }
-        panel.session.move_highlight(choices.len(), true);
+        panel
+            .session
+            .move_highlight(choices.len(), Named::ArrowRight, false);
         assert_eq!(panel.session.highlighted, Some(0));
         for _ in 0..3 {
-            panel.session.move_highlight(choices.len(), false);
+            panel
+                .session
+                .move_highlight(choices.len(), Named::ArrowLeft, false);
         }
         let last = panel.session.highlighted.unwrap();
         assert!(

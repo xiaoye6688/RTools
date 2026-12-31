@@ -14,6 +14,7 @@ impl Launcher {
         assert!(self.smoke.is_some());
         let action = match page {
             "super-text" => {
+                self.select_sample_language();
                 self.query = "翻译 Build small tools that work beautifully together.".into();
                 let task = self.manual_panel();
                 assert_eq!(
@@ -75,15 +76,12 @@ impl Launcher {
             }
             "super-format" => self.sample_first_action("json-format"),
             "super-empty" => self.present_panel(Ok(Selection::Empty), false),
-            "super-empty-up" => {
-                assert!(self.offscreen && self.page == Page::Super);
-                self.panel.direction = rtools_desktop::PanelDirection::Up;
-                Task::none()
-            }
+            "super-empty-up" | "super-compact" | "super-compact-dark" | "super-grid-key"
+            | "super-unconfigured" => self.sample_shortcuts(page),
             "super-settings" => {
                 #[cfg(windows)]
                 self.check_panel_dismissal();
-                self.state.settings.super_panel.translator = Default::default();
+                self.state.settings.super_panel = Default::default();
                 let _ = self.panel_action(Event::Configure(Change::Gesture("middle-hold")));
                 assert_eq!(self.state.settings.super_panel.gesture, "middle-hold");
                 self.open_section(Section::Super, None)
@@ -120,6 +118,58 @@ impl Launcher {
             self.smoke_after(650, Step::Capture)
         };
         Task::batch([action, capture])
+    }
+
+    fn sample_shortcuts(&mut self, page: &str) -> Task<Msg> {
+        assert!(self.offscreen && self.page == Page::Super && self.panel.session.is_empty());
+        match page {
+            "super-empty-up" => {
+                self.panel.direction = rtools_desktop::PanelDirection::Up;
+                let entries = self.panel_choices();
+                assert_eq!(
+                    entries
+                        .iter()
+                        .filter(|e| matches!(e.event, Event::Pin(_)))
+                        .count(),
+                    5
+                );
+            }
+            "super-compact" => {
+                let full = self.panel_size();
+                self.panel.direction = rtools_desktop::PanelDirection::Down;
+                self.state.pins.clear();
+                let entries = self.panel_choices();
+                assert_eq!(entries.len(), 6);
+                assert!(
+                    entries[..5]
+                        .iter()
+                        .all(|e| matches!(e.event, Event::Tool(_)))
+                );
+                assert!(matches!(entries[5].event, Event::Customize));
+                assert!(self.panel_size().1 < full.1);
+            }
+            "super-compact-dark" => self.state.settings.theme = "dark".into(),
+            "super-grid-key" => {
+                for key in [Named::ArrowDown, Named::ArrowRight, Named::ArrowDown] {
+                    let _ = self.panel_key(Key::Named(key), Modifiers::empty());
+                }
+                assert_eq!(self.panel.session.highlighted, Some(4));
+            }
+            "super-unconfigured" => {
+                self.state.settings.theme = "light".into();
+                self.state.settings.super_panel.tools.clear();
+                assert!(self.panel.paste(Ok("   Hello   ".into())));
+                assert_eq!(self.panel.input(), "   Hello   ");
+                assert!(!self.panel.session.translating);
+                let task = self.panel_action(Event::Clear);
+                assert!(self.panel.session.highlighted.is_none());
+                assert_eq!(self.panel_choices().len(), 1);
+                assert!(matches!(self.panel_choices()[0].event, Event::Customize));
+                return task;
+            }
+            _ => unreachable!(),
+        }
+        Task::none()
     }
 
     #[cfg(windows)]

@@ -100,9 +100,15 @@ In Settings, click **Customize** next to **Search shortcut** or **Panel shortcut
 
 Under **Super Panel → Activation**, choose **Middle click**, **Hold middle button** (press the scroll wheel), **Hold right button**, or **Mouse off**. Both hold gestures take about 450 milliseconds. Releasing early, dragging, or scrolling cancels the gesture. The active app also receives the mouse input. Use the panel shortcut if you’re on a Mac trackpad or a context menu gets in the way.
 
-Select text or files, then press **Option + Shift + Space** on Mac or **Alt + Shift + Space** on Windows. You can also click the middle mouse button. The panel opens horizontally centered on the pointer. It opens upward near the bottom of the screen. Use ↑ and ↓ to choose an action and Enter to run it. Translate a short passage, compare two selected text files, or convert one or more PNG or JPEG images. With nothing selected, your favorite tools are closest to the pointer. You can also open pinned items or paste text. On Mac, reading the selection requires Accessibility permission. Without it, you can still paste text or drop files onto the panel.
+Press **Option + Shift + Space** on Mac or **Alt + Shift + Space** on Windows to open the Super Panel. It opens near the pointer and expands upward near the bottom of the screen. Click an icon or use the arrow keys and Enter.
 
-By default, choose the translation action marked **MyMemory** to translate a short passage inside the panel, or open **Google Translate (web)**. Auto-translate is off by default. Once you enable it and save, select text and open the panel to see a one-line translation at the bottom. Click the line to expand it or use the copy button to copy the full translation. In the main window’s Super Panel settings, you can also configure Google Cloud Translation Basic, LibreTranslate, Custom JSON, OpenAI-compatible APIs, Responses, Claude, Gemini, or a local Ollama instance. See the [guide to API setup and translating selected text](docs/super-panel.md).
+With nothing selected, the three-column grid shows favorite tools and items pinned to Home. Choose **+ Customize** to change the tools or click the magnifying glass to open Quick search.
+
+![Default Super Panel grid](docs/panel-en.png)
+
+Select text or files before opening the panel to see a read-only preview and relevant actions such as translation, file comparison, or image conversion. The back arrow clears the selection. On Mac, reading the selection requires Accessibility permission. You can also press Ctrl / ⌘ + V to paste text or drop files onto the panel.
+
+By default, choose the translation action marked **MyMemory** to translate a short passage inside the panel, or choose **Web translation** to open Google Translate in your browser. Auto-translate is off by default. Once you enable it and save, select text and open the panel to see a one-line translation at the bottom. Click the line to expand it or use the copy button to copy the full translation. In the main window’s Super Panel settings, you can also configure Google Cloud Translation Basic, LibreTranslate, Custom JSON, OpenAI-compatible APIs, Responses, Claude, Gemini, or a local Ollama instance. See the [guide to API setup and translating selected text](docs/super-panel.md).
 
 To set up AI translation, enter the API URL and API key, then click **Get models** to search for and select a model. You can also type the model ID. Try **Test translation** and check the result before saving.
 
@@ -144,7 +150,7 @@ Windows and Mac use the same icon grid. The upper **Search results** section sho
 
 | Input | What it does |
 | --- | --- |
-| `翻译 Good morning` or `translate 早上好` | Opens the Super Panel with the source text filled in. Translation waits for your confirmation. |
+| `翻译 Good morning` or `translate 早上好` | Opens the Super Panel with a read-only preview of the source text. Translation waits for your confirmation. |
 | `jsq` | Finds Calculator and other matches for those pinyin initials. |
 | `微信`, `wx`, `weixin`, `WeChat` | Finds WeChat on a Mac set to Chinese. App names follow the system language. You can also search by the original filename. |
 | `(2+3)*6` | Shows the result. Press Enter to copy it. |
@@ -249,7 +255,7 @@ Append any of these options to `--smoke-test`.
 - `--smoke-market` loads the bundled catalog in the standard edition, installs 标签去重 (tag deduplication), and opens the uninstall confirmation. It runs entirely offline without executing the plugin.
 - `--smoke-utools` simulates dropping the bundled 文本小助手 (Text Helper) into the standard edition and confirming the import. It opens and runs the plugin through Quick search and checks the result in light and dark modes.
 - `--smoke-ocr` passes a synthetic 192 × 60 image of “专注计时” to the screenshot callback, checks the result with the local Chinese OCR model, then switches to Convert images. It produces `ocr-result.png` and `image-reuse.png`.
-- `--smoke-panel` checks source text, the one-line translation preview, expanding and reusing a translation, image conversion, two-file comparison, JSON formatting, an empty selection, holding the middle mouse button, and translation settings. Offscreen runs also capture the panel opening upward. On Windows, it checks a simulated outside-click notification. With `--smoke-visible`, it also verifies the floating window’s taskbar style. The test uses fixed samples. It doesn’t read your selection or API keys, and it never calls a translation service.
+- `--smoke-panel` checks source text, the one-line translation preview, expanding and reusing a translation, image conversion, two-file comparison, JSON formatting, an empty selection, holding the middle mouse button, and translation settings. Offscreen runs also capture upward expansion, default tools, keyboard selection, and a grid with no configured tools. Set `RTOOLS_SMOKE_LANGUAGE` to select the interface language. On Windows, it checks a simulated outside-click notification. With `--smoke-visible`, it also verifies the floating window’s taskbar style. The test uses fixed samples. It doesn’t read your selection or API keys, and it never calls a translation service.
 
 Windows also has two native interaction tests.
 

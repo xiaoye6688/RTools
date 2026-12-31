@@ -117,7 +117,16 @@ impl Run {
                     .iter()
                     .position(|&page| page == "super-empty")
                     .unwrap();
-                run.pages.insert(empty + 1, "super-empty-up");
+                run.pages.splice(
+                    empty + 1..empty + 1,
+                    [
+                        "super-empty-up",
+                        "super-compact",
+                        "super-compact-dark",
+                        "super-grid-key",
+                        "super-unconfigured",
+                    ],
+                );
             }
             return Some(run);
         }

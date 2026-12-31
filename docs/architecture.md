@@ -108,7 +108,7 @@ src/
 
 Windows 在触发时保存[前台窗口标识](../crates/desktop/src/selection/windows/source.rs)，由后台线程复核焦点后读取。快捷搜索和超级面板共用[工具窗口](../crates/desktop/src/windows/placement.rs)，独立主窗保留任务栏按钮。[托盘线程](../crates/desktop/src/windows/panel.rs)在面板显示期间检测外部按下，按本次显示的序号通知启动器收起面板，不依赖窗口一定获得过键盘焦点。
 
-[选区读取](../crates/desktop/src/selection.rs)在快捷窗激活前执行。文件视图优先采用系统确认的选中项，编辑框仍读取文本。结果进入[面板会话](../src/launcher/super_panel.rs)。[面板定位](../crates/desktop/src/panel_placement.rs)在当前显示器工作区内对齐指针，按上方或下方空间确定方向，内容变化时保留靠近指针的一边。自动翻译在底部显示一行可展开的预览。鼠标和键盘共用[选区菜单](../src/launcher/super_panel/menu.rs)。[操作分发](../src/launcher/super_panel/dispatch.rs)根据选区数量和扩展名推荐工具，选定操作后再由图片、文本或归档工具处理文件。翻译在后台按协议和地址查找[系统凭据](../crates/utilities/src/credentials.rs)，再交给翻译库。原文修改、窗口隐藏和配置切换时丢弃旧请求的回复。
+[选区读取](../crates/desktop/src/selection.rs)在快捷窗激活前执行。文件视图优先采用系统确认的选中项，编辑框仍读取文本。结果进入[面板会话](../src/launcher/super_panel.rs)。[面板定位](../crates/desktop/src/panel_placement.rs)在当前显示器工作区内对齐指针，按上方或下方空间确定方向，内容变化时保留靠近指针的一边。自动翻译在底部显示一行可展开的预览。[选区菜单](../src/launcher/super_panel/menu.rs)合并匹配操作、常用工具和固定项，[三列网格](../src/launcher/super_panel/view/grid.rs)与方向键共用同一份索引。文字只读，空选区直接显示工具。[操作分发](../src/launcher/super_panel/dispatch.rs)根据选区数量和扩展名推荐工具，选定操作后再由图片、文本或归档工具处理文件。翻译在后台按协议和地址查找[系统凭据](../crates/utilities/src/credentials.rs)，再交给翻译库。更换选区、隐藏窗口和切换配置时丢弃旧请求的回复。
 
 [批量图片转换](../src/pictures/batch.rs)先生成输出清单，用户确认后复用[图片读写](../src/pictures/files.rs)逐张处理。只有当前任务的完成消息可以启动下一张，退出该页时丢弃剩余队列。
 

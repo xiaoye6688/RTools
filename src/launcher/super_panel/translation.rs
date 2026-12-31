@@ -287,7 +287,7 @@ pub(super) fn can_quick_translate(input: &str, language: Language) -> bool {
 impl Launcher {
     pub(super) fn translate(&mut self, mode: TranslationMode) -> Task<Msg> {
         let s = &mut self.panel.session;
-        let input = s.input.text();
+        let input = s.input.clone();
         if s.translating || input.trim().is_empty() || !s.files.is_empty() {
             return Task::none();
         }
