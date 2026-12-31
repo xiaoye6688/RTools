@@ -77,7 +77,7 @@ RTools 使用 Rust、Iced 和系统原生接口。日常搜索、内置工具和
 
 | 构建 | 插件支持 | 启动命令 |
 | --- | --- | --- |
-| 标准版（默认） | 内置工具、独立市场、WASM 和 JS 插件、部分 uTools 文本插件、[本地扩展](docs/local-plugins.md) | `cargo run --locked --release -p rtools` |
+| 标准版（默认） | 内置工具、独立市场、WASM 和 JS 插件、部分 uTools 文本和网页插件、[本地扩展](docs/local-plugins.md) | `cargo run --locked --release -p rtools` |
 | 纯原生精简版 | 内置 Rust 工具和 WASM 文本插件，无 JS 引擎和在线市场 | `cargo run --locked --release -p rtools --no-default-features` |
 
 两个构建共用同一套设置、用户目录和单实例锁。切换时先从托盘退出当前版本。Windows 免安装 ZIP 解压后运行 `rtools.exe`，安装向导默认使用当前用户的独立目录。如果正在使用改名前的 ZTools Rust 预览版，请先退出旧版再启动 RTools。
@@ -124,11 +124,11 @@ RTools 使用 Rust、Iced 和系统原生接口。日常搜索、内置工具和
 
 标准版支持 HTML/CSS/JS 自定义窗口、指定 HTTPS 来源、选中文件和框选截图。网页窗口按需使用 Windows WebView2 或 macOS WKWebView。**Node.js、TypeScript、Rust 插件拥有当前用户的系统权限**，每次运行前请核对代码和依赖。FFmpeg 等工具由各插件独立管理，不随主程序分发。详见[开发指南和六个示例](docs/local-plugins.md)。
 
-### 导入 uTools 文本插件
+### 导入 uTools 插件
 
-在「我的插件」点击「导入 uTools 插件」，选择解压后的 `plugin.json`，或把清单、插件文件夹拖入该页。核对文本指令后确认导入。用[文本小助手](crates/plugins/examples/utools-text/)试试，在快捷搜索输入 `convert Hello 世界`，打开插件并点击「运行」，第一项会显示 `HELLO 世界`。
+在「我的插件」点击「导入 uTools 插件」，选择 `plugin.json`、未加密的 `.upx` 或 `.zip`。也可以把文件或插件文件夹拖入该页。核对功能与运行方式后确认导入。用[文本小助手](crates/plugins/examples/utools-text/)试试，在快捷搜索输入 `convert Hello 世界`，打开插件并点击「运行」，第一项会显示 `HELLO 世界`。
 
-目前支持独立纯 JS 脚本的部分文本事件、列表和无界面模板。暂不支持直接导入 `.upx`、加载网页或使用 Node.js 和 Electron。详见[支持的接口与示例](crates/plugins/README.md)。开发者也可以参考[投稿指南](marketplace/README.md)提交 RTools 插件，经[人工审核](docs/marketplace-review.md)后上架。
+独立 JS 脚本可使用部分文本、划词和正则指令，以及列表和无界面模板。已构建的本地网页可在 Windows 和 macOS 的系统 WebView 中离线打开。预览不会运行插件。加密包、依赖 Node.js 或 Electron 的插件仍需作者提供兼容版本。详见[支持的接口与示例](crates/plugins/README.md)。开发者也可以参考[投稿指南](marketplace/README.md)提交 RTools 插件，经[人工审核](docs/marketplace-review.md)后上架。
 
 ### 快捷搜索
 
@@ -195,7 +195,7 @@ OCR 使用本机语言模型。图片输入上限为 32 MiB 和 3200 万像素�
 
 - **两种版本**均可在「我的插件」管理本地 WASM 插件。纯原生精简版还可直接添加本地大写转换示例。WASM 模块采用[文本 ABI](crates/wasm/README.md)，无宿主导入，限制内存、指令预算和输入输出大小。
 - **标准版**通过 Boa 在独立子进程中运行 JavaScript。RTools 声明式插件支持列表、详情、表单、动作、复制建议与隔离存储。仅运行可信插件。已停止接入 ZTools 市场，原市场插件目录和数据保留在本机，原市场插件不再加载。详见[市场安装规则](crates/market/README.md)。
-- 原项目九个内置插件均有原生实现。市场插件和 uTools 导入不开放上述本地扩展权限。uTools 的 Electron API 和网页入口仍需改写，市场预检通过不保证可运行。
+- 原项目九个内置插件均有原生实现。市场插件和 uTools 导入不开放上述本地扩展权限。依赖系统接口或联网的 uTools 插件可能无法正常使用，市场预检通过不保证可运行。
 - 当前版本覆盖日常启动器和上述本地工具。原项目的账户与云同步、桌面应用本身的自动更新、浏览器资料读取、语音输入、录屏、完整 Office/PDF 管线、Docker、SSH、系统配置管理和部分高级插件权限尚未移植。请保留原安装和数据以便回退。
 
 ## 数据与隐私

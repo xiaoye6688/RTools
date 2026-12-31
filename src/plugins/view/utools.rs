@@ -1,16 +1,17 @@
 //! 本地导入只展示已预检的清单快照，用户确认后才写入插件目录。
 
 use super::{Msg, Panel, Plugin, mark};
+use crate::plugins::importing::Import;
 use crate::style::{self, BOLD, card, line, pill, scroll, secondary};
 use iced::{
     Center, Element, Fill,
     widget::{button, column, container, row, space, text, tooltip},
 };
 use rtools_i18n::{tr, trf};
-use rtools_plugins::utools::Import;
 use std::time::Duration;
 
-pub(super) const LIMITS: &str = "仅支持独立的纯 JS preload 文本命令和部分模板。不渲染网页，不提供 Node.js 或 Electron 接口。复制结果需手动确认。";
+pub(super) const LIMITS: &str =
+    "此插件以独立 JS 脚本运行，不提供 Node.js 或 Electron 接口。复制结果需手动确认。";
 
 impl Panel {
     pub(super) fn import_button(&self) -> Element<'_, Msg> {
@@ -20,10 +21,10 @@ impl Panel {
             .on_press_maybe((!self.local_busy()).then_some(Msg::ImportUtools));
         let help = column![
             text(tr(
-                "选择解压后的 plugin.json，或将插件文件夹、清单拖入主窗口。不支持 .upx 安装包。"
+                "选择 plugin.json、.upx、.zip，或拖入插件文件夹。支持独立文本脚本和本地网页，不支持加密包。"
             ))
             .size(13),
-            text(tr(LIMITS)).size(12).style(secondary),
+            text(tr("不提供 Node.js 和 Electron 接口。")).size(12).style(secondary),
         ]
         .spacing(6)
         .max_width(300);
@@ -44,13 +45,13 @@ impl Panel {
         ]
         .align_y(Center);
         let identity = row![
-            mark(&preview.name),
+            mark(preview.name()),
             column![
-                text(&preview.name)
+                text(preview.name())
                     .font(BOLD)
                     .size(16)
                     .wrapping(text::Wrapping::WordOrGlyph),
-                text(&preview.id).size(12).style(secondary),
+                text(preview.id()).size(12).style(secondary),
             ]
             .spacing(3)
             .width(Fill),
@@ -59,13 +60,13 @@ impl Panel {
         .align_y(Center);
         let mut commands = column![
             identity,
-            text(trf!("清单中的文本功能（{}）", preview.features.len()))
+            text(trf!("可用功能（{}）", preview.features().len()))
                 .size(13)
                 .font(BOLD)
         ]
         .spacing(12)
         .padding(4);
-        for feature in &preview.features {
+        for feature in preview.features() {
             let summary = if feature.explain.is_empty() {
                 &feature.code
             } else {
@@ -93,11 +94,17 @@ impl Panel {
         ]
         .align_y(Center)
         .spacing(8);
+        let limits = match preview {
+            Import::Text(_) => LIMITS,
+            Import::Web(_) => {
+                "将以本地网页打开。运行前需确认，不提供 Node.js、Electron 或外部网络访问。"
+            }
+        };
         let body = column![
             header,
             line(),
             scroll::list(commands),
-            container(text(tr(LIMITS)).size(13))
+            container(text(tr(limits)).size(13))
                 .style(card)
                 .padding(12)
                 .width(Fill),

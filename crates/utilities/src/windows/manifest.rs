@@ -37,8 +37,11 @@ fn owner() -> HWND {
 
 pub(crate) fn choose_plugin_manifest() -> Result<Option<PathBuf>, String> {
     choose(
-        tr("选择 uTools 插件的 plugin.json 文件"),
-        &format!("{} (plugin.json)\0plugin.json\0", tr("插件清单")),
+        tr("导入 uTools 插件"),
+        &format!(
+            "{} (plugin.json, *.upx, *.zip)\0plugin.json;*.upx;*.zip\0",
+            tr("导入 uTools 插件")
+        ),
         false,
     )
     .map(|paths| paths.into_iter().next())

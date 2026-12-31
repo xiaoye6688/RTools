@@ -56,6 +56,23 @@ const dbStorage = {
 };
 
 const noop = () => {};
+// 精简 Boa 未附带 Intl 数据。仅补齐常用语言的安全整数分组，其余保留引擎行为。
+if (typeof Intl === "undefined" && (12345).toLocaleString() === "12345") {
+    const fallback = Number.prototype.toLocaleString;
+    Number.prototype.toLocaleString = function toLocaleString() {
+        const [locale = __rtoolsLanguage, options] = arguments;
+        const value = Number.prototype.valueOf.call(this);
+        if (options === undefined && typeof locale === "string" && Number.isSafeInteger(value)) {
+            const lang = locale.toLowerCase().split("-")[0];
+            const group = { zh: ",", en: ",", ja: ",", ko: ",", fr: "\u202f", de: ".", es: "." };
+            if (Object.hasOwn(group, lang) && !(lang === "es" && Math.abs(value) < 10000)) {
+                const digits = Object.is(value, -0) ? "-0" : String(value);
+                return digits.replace(/\B(?=(\d{3})+(?!\d))/g, group[lang]);
+            }
+        }
+        return fallback.apply(this, arguments);
+    };
+}
 globalThis.window = globalThis;
 globalThis.exports = {};
 globalThis.console = { debug: noop, log: noop, info: noop, warn: noop, error: noop };
@@ -86,10 +103,13 @@ function matchCommand(features, query) {
     for (const feature of features) {
         for (const name of feature.cmds) {
             const command = name.trim();
-            if (!command || (match && command.length <= match.command.length)) continue;
+            if (!command || (match && command.length < match.command.length)) continue;
             if (input.slice(0, command.length).toLowerCase() !== command.toLowerCase()) continue;
+            // 同名入口优先保留旧版文本命令，避免被新增的规则标签截走。
+            const alias = feature.rules.some(r => r.alias && r.label === name);
+            if (match && command.length === match.command.length && (!match.alias || alias)) continue;
             const tail = input.slice(command.length);
-            if (!tail || /^\s/.test(tail)) match = { feature, command, word: tail.trimStart() };
+            if (!tail || /^\s/.test(tail)) match = { feature, command, alias, word: tail.trimStart() };
         }
     }
     return match;
@@ -111,11 +131,25 @@ async function invoke(fn, receiver, ...args) {
     }
 }
 
-async function enter(feature, word, command = feature.cmds[0]) {
+// 只在限时工作进程内、用户运行插件之后解释第三方规则。
+function accepts(rule, input) {
+    if (!input || input.length < rule.min || input.length > rule.max) return false;
+    const test = literal => {
+        const end = literal.lastIndexOf("/");
+        return new RegExp(literal.slice(1, end), literal.slice(end + 1)).test(input);
+    };
+    try {
+        return (!rule.pattern || test(rule.pattern)) && (!rule.exclude || !test(rule.exclude));
+    } catch {
+        return false;
+    }
+}
+
+async function enter(feature, word, command = feature.cmds[0], type = "text") {
     title = feature.cmds[0] || feature.code;
     items = [];
     select = null;
-    const action = { code: feature.code, type: "text", payload: word || command, from: "main" };
+    const action = { code: feature.code, type, payload: word || command, from: "main" };
     for (const callback of handlers) await invoke(callback, window, action);
     const templates = window.exports;
     if (!templates || !Object.prototype.hasOwnProperty.call(templates, feature.code)) {
@@ -149,13 +183,29 @@ async function enter(feature, word, command = feature.cmds[0]) {
 async function start(features, query) {
     if (!features.length) throw new Error(ui.noCommands);
     const match = matchCommand(features, query);
-    if (match) return enter(match.feature, match.word, match.command);
-    if (features.length === 1) return enter(features[0], query);
+    if (match) {
+        const { feature, word, command } = match;
+        const aliases = feature.rules.filter(r => r.alias && r.label === command);
+        if (!aliases.length) return enter(feature, word, command);
+        const rule = aliases.find(r => accepts(r, word));
+        if (!rule) throw new Error(ui.noMatch);
+        return enter(feature, word, command, rule.kind);
+    }
+    const eligible = [];
+    for (const feature of features) {
+        const rule = feature.rules.find(r => accepts(r, query));
+        if (rule || !feature.rules.some(r => r.alias)) eligible.push({ feature, rule });
+    }
+    if (!eligible.length) throw new Error(ui.noMatch);
+    const matched = eligible.filter(choice => choice.rule);
+    const options = matched.length ? matched : eligible;
+    const launch = ({feature, rule}) => enter(feature, query, rule?.label, rule?.kind);
+    if (options.length === 1) return launch(options[0]);
     title = ui.chooseFeature;
-    items = features.map(feature => ({
-        title: feature.cmds[0] || feature.code, description: feature.explain, feature
+    items = options.map(({feature, rule}) => ({
+        title: rule?.label || feature.cmds[0], description: feature.explain, feature, rule
     }));
-    select = item => enter(item.feature, query);
+    select = launch;
 }
 
 function clip(value, limit) {
@@ -219,7 +269,8 @@ export async function renderUtools(features, query, history, allowed, initial, r
         frame = project();
     }
     const copy = history.length && allowed && !pendingCopy ? proposed : null;
-    if (copy !== null) notice = ui.copyReady;
+    // 插件可能在提出复制建议时就通知“已复制”，实际仍须由用户确认。
+    if (copy !== null || pendingCopy) notice = ui.copyReady;
     if (proposed !== null && !allowed) notice = ui.copyDenied;
     if (!text && copy === null && !frame.rows.length) {
         text = notice || ui.noResult;

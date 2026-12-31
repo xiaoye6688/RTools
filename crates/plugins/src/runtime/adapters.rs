@@ -44,6 +44,7 @@ pub(super) fn utools(cx: &mut Context) -> Result<Module, String> {
         "missingListHandler": tr("列表模板缺少 enter 或 search 回调"),
         "search": tr("搜索列表"),
         "noCommands": tr("插件没有可用的文本指令"),
+        "noMatch": tr("输入与插件的匹配规则不符，请检查文字内容和长度。"),
         "chooseFeature": tr("选择插件功能"),
         "saved": tr("已保存插件数据"),
         "untitled": tr("未命名项目"),

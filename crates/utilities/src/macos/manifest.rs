@@ -15,7 +15,7 @@ use objc2_app_kit::{
     NSApplication, NSModalResponse, NSModalResponseCancel, NSModalResponseOK, NSOpenPanel,
     NSOpenSavePanelDelegate,
 };
-use objc2_foundation::{NSObject, NSObjectProtocol, NSString, NSURL, ns_string};
+use objc2_foundation::{NSObject, NSObjectProtocol, NSString, NSURL};
 use rtools_i18n::{tr, trf};
 use std::{path::PathBuf, sync::mpsc};
 
@@ -34,7 +34,9 @@ impl Filter {
             return true;
         }
         match self {
-            Self::Manifest => url.lastPathComponent().as_deref() == Some(ns_string!("plugin.json")),
+            Self::Manifest => url
+                .to_file_path()
+                .is_some_and(|path| crate::is_plugin_source(&path)),
             Self::Image => url
                 .to_file_path()
                 .is_some_and(|path| is_background_image(&path)),
@@ -124,7 +126,7 @@ fn choose(filter: Filter) -> Result<Vec<PathBuf>, String> {
         let message = match &filter {
             Filter::Image => tr("请选择 PNG 或 JPEG 图片"),
             Filter::Files(_) => tr("选择要交给插件的本地文件"),
-            Filter::Manifest => tr("请选择 uTools 插件目录中的 plugin.json 文件"),
+            Filter::Manifest => tr("请选择 uTools 插件目录、plugin.json、.upx 或 .zip 文件。"),
         };
         panel.setMessage(Some(&NSString::from_str(message)));
         panel.setPrompt(Some(&NSString::from_str(tr("选择"))));
@@ -161,7 +163,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn native_filter_allows_navigation_and_only_the_manifest_name() {
+    fn native_filter_allows_navigation_manifest_and_archives() {
         objc2::rc::autoreleasepool(|_| {
             let dir = std::env::temp_dir().join("本地插件");
             let folder = NSURL::from_directory_path(&dir).unwrap();
@@ -170,6 +172,9 @@ mod tests {
             let filter = Filter::Manifest;
             assert!(filter.enabled_url(&folder));
             assert!(filter.enabled_url(&manifest));
+            for file in ["sample.upx", "sample.ZIP"] {
+                assert!(filter.enabled_url(&NSURL::from_file_path(dir.join(file)).unwrap()));
+            }
             assert!(!filter.enabled_url(&script));
         });
     }

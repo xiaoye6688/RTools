@@ -40,6 +40,45 @@ pub(super) fn verify() {
     fs::write(&manifest, text.replace("convert", "change")).unwrap();
     assert!(render_in(&storage, &dir, input, list.rows[1].action.as_deref()).is_err());
     verify_events(&storage, tmp.path());
+    verify_rules(&storage, tmp.path());
+}
+
+fn verify_rules(storage: &Path, root: &Path) {
+    let src = root.join("rules");
+    fs::create_dir(&src).unwrap();
+    fs::write(src.join("plugin.json"), r#"{
+        "preload":"main.js","features":[
+          {"code":"cash","cmds":[{"type":"regex","label":"money","match":"/^[0-9]+$/"}]},
+          {"code":"spaces","cmds":[{"type":"over","label":"space","minLength":3,"maxLength":9,"exclude":"/^skip/i"}]}
+        ]}"#).unwrap();
+    // 经典脚本遵循自己的严格模式声明，仍在无 Node.js API 的工作进程中。
+    fs::write(
+        src.join("main.js"),
+        r#"
+        utools.onPluginEnter(action => {
+            lastValue = action.payload.substr(1, 3);
+            utools.copyText([action.type,action.code,lastValue].join("/"));
+            utools.showNotification("copied");
+        });
+    "#,
+    )
+    .unwrap();
+    let dir = preview(&src).unwrap().install(&root.join("local")).unwrap();
+    for (query, expected) in [
+        ("12", "regex/cash/2"),
+        ("money 12", "regex/cash/2"),
+        ("space abcd", "over/spaces/bcd"),
+        ("abc", "over/spaces/bc"),
+    ] {
+        let view = render_in(storage, &dir, query, None).unwrap();
+        assert!(view.copy.is_none());
+        assert_ne!(view.notice, "copied");
+        let ready = render_in(storage, &dir, query, view.rows[0].action.as_deref()).unwrap();
+        assert_eq!(ready.copy.as_deref(), Some(expected));
+    }
+    for query in ["a", "SKIP!", "money invalid", "long string"] {
+        assert!(render_in(storage, &dir, query, None).is_err());
+    }
 }
 
 fn verify_events(storage: &Path, root: &Path) {
@@ -47,14 +86,18 @@ fn verify_events(storage: &Path, root: &Path) {
     fs::create_dir(&source).unwrap();
     fs::write(
         source.join("plugin.json"),
-        r#"{"preload":"main.js","features":[{"code":"test","cmds":["demo"]}]}"#,
+        r#"{"preload":"main.js","features":[
+            {"code":"alsoDemo","cmds":[{"type":"regex","label":"demo","match":"/^x$/"}]},
+            {"code":"test","cmds":["demo"]}
+        ]}"#,
     )
     .unwrap();
     fs::write(source.join("main.js"),r#"
         const before=utools.dbStorage.getItem('word') || 'empty';
         utools.onPluginEnter(({code,type,payload})=>{
-            if ([typeof require,typeof process,typeof fetch,typeof document].some(v=>v!=='undefined')) throw Error('unexpected API');
+            if ([typeof require,typeof module,typeof process,typeof fetch,typeof document].some(v=>v!=='undefined')) throw Error('unexpected API');
             if (payload==='read') return before;
+            if (payload==='formats') return [(12345).toLocaleString('zh-CN'), (-1234567).toLocaleString('de')].join('/');
             utools.copyText(code+':'+type+':'+payload);
             utools.dbStorage.setItem('word',payload);
         });"#).unwrap();
@@ -63,6 +106,15 @@ fn verify_events(storage: &Path, root: &Path) {
         .install(&root.join("local"))
         .unwrap();
     let run = |input: &str, action| render_in(storage, &dir, input, action).unwrap();
+    assert_eq!(
+        discover(&root.join("local"))
+            .iter()
+            .find(|p| p.dir == dir)
+            .unwrap()
+            .commands,
+        ["demo"]
+    );
+    assert_eq!(run("demo formats", None).text, "12,345/-1.234.567");
     let input = "demo 输入😸";
     let home = run(input, None);
     assert!(home.copy.is_none());

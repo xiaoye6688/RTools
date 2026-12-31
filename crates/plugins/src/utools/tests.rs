@@ -59,6 +59,28 @@ fn falls_back_to_plugin_name_or_first_text_command_without_a_main_page() {
 }
 
 #[test]
+fn adding_rules_keeps_legacy_ids_and_ignores_non_text_triggers() {
+    let minimal = json!({"preload":"main.js","features":[{"code":"a","cmds":["title"]}]});
+    let original = parse(Path::new("."), &minimal.to_string()).unwrap();
+    let mut extra = minimal.clone();
+    let entries = extra["features"].as_array_mut().unwrap();
+    entries.insert(
+        0,
+        json!({"code":"b","cmds":[{"type":"over","label":"selection"}]}),
+    );
+    entries.push(json!({"code":"unsupported","cmds":[
+        {"type":"files","label":"files"},{"type":"img","label":"img"},
+        {"type":"regex","label":"broken","match":"not a regex"},
+        {"type":"over","label":"wrong","minLength":4,"maxLength":3}
+    ]}));
+    let plugin = parse(Path::new("."), &extra.to_string()).unwrap();
+    assert_eq!(plugin.name, original.name);
+    assert_eq!(plugin.id, original.id);
+    assert_eq!(plugin.features.len(), 2);
+    assert_eq!(plugin.features[0].cmds, ["selection"]);
+}
+
+#[test]
 fn refuses_non_text_only_plugins_invalid_platform_or_ambiguous_codes() {
     let mut data = manifest();
     data["platform"] = json!(["unsupported"]);
@@ -145,6 +167,8 @@ fn checks_common_node_dependencies_without_rejecting_comments_or_examples() {
         "process.env.HOME",
         "__dirname",
         "module.exports = {}",
+        "if(typeof module !== 'undefined' && module.exports){module.exports = require('fs')}",
+        "if(typeof module !== 'undefined' && module.exports){module.exports = {}}; process.exit()",
         "import x from 'file.js'",
         "import('file.js')",
     ] {
@@ -155,6 +179,7 @@ fn checks_common_node_dependencies_without_rejecting_comments_or_examples() {
         "/* process.env */ const title = \"require('os')\";",
         "window.exports = { process: { mode: 'none' } };",
         "const required = true; const myrequire = () => 1; myrequire();",
+        "if(typeof module !== 'undefined' && module.exports){module.exports = { calc }}",
     ] {
         check_script(source).unwrap();
     }

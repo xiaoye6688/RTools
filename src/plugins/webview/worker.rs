@@ -186,6 +186,47 @@ fn smoke() -> Result<(), String> {
         profile: PathBuf::new(),
         smoke: true,
     })?;
+    if !pin {
+        return Err("网页未通过资源或权限验证".into());
+    }
+    smoke_imported_page()
+}
+
+// 使用合成插件验证真实 HTML 导入与事件传递；不读取已装插件或显示窗口。
+fn smoke_imported_page() -> Result<(), String> {
+    let temp = tempfile::tempdir().map_err(|_| "无法创建自检目录")?;
+    let src = temp.path().join("sample");
+    let write_error = |_| "无法写入自检页面";
+    std::fs::create_dir(&src).map_err(write_error)?;
+    let manifest = serde_json::json!({
+        "main": "index.html",
+        "preload": "preload.js",
+        "features": [{"code":"count", "cmds":[{"type":"over", "label":"统计"}]}]
+    });
+    let html = r#"<!doctype html><meta charset="utf-8"><body><script>
+        window.onload = () => {
+            const action = window.received;
+            if (action?.code === "count" && action.type === "over" &&
+                action.payload === "Hello 世界" && utools.getLanguage() === "zh-CN" &&
+                !utools.copyText("preview only")) window.rtools.requestPin();
+            window.rtools.close();
+        };
+    </script>"#;
+    let js = "utools.onPluginEnter(action => { window.received = action; });";
+    std::fs::write(src.join("plugin.json"), manifest.to_string()).map_err(write_error)?;
+    std::fs::write(src.join("index.html"), html).map_err(write_error)?;
+    std::fs::write(src.join("preload.js"), js).map_err(write_error)?;
+    let preview = crate::plugins::importing::web::preview(&src)?;
+    let pin = launch(Request {
+        dir: preview.install(&temp.path().join("plugins"))?,
+        entry: "index.html".into(),
+        title: "uTools 网页自检".into(),
+        input: serde_json::json!({"query": "统计 Hello 世界", "language": "zh-CN"}),
+        origins: vec![],
+        size: (520, 360),
+        profile: PathBuf::new(),
+        smoke: true,
+    })?;
     pin.then_some(())
         .ok_or_else(|| "网页未通过资源或权限验证".into())
 }

@@ -3,7 +3,7 @@
 use rtools_i18n::tr;
 
 /// 识别常见 Node.js 调用和模块导入，不会加载或执行脚本。
-pub(crate) fn check_script(source: &str) -> Result<(), String> {
+pub fn check_script(source: &str) -> Result<(), String> {
     let source = source.trim_start_matches('\u{feff}');
     if source.trim().is_empty() || source.contains('\0') {
         return Err(tr("preload 脚本为空或不是有效文本").into());
@@ -11,6 +11,10 @@ pub(crate) fn check_script(source: &str) -> Result<(), String> {
     let mut tokens = Tokens(source.as_bytes()).peekable();
     let mut previous = None;
     while let Some(word) = tokens.next() {
+        if word == b"if" && test_export(&mut tokens) {
+            previous = None;
+            continue;
+        }
         let next = tokens.peek().copied();
         let unsupported = match word {
             b"require" => matches!(next, Some(b"(" | b".")),
@@ -30,7 +34,31 @@ pub(crate) fn check_script(source: &str) -> Result<(), String> {
     Ok(())
 }
 
+// 部分独立脚本额外为单元测试导出函数。只跳过带环境判断的赋值前缀，
+// 继续检查赋值内容和后续代码。运行时仍然不提供 module 或 require。
+fn test_export(tokens: &mut std::iter::Peekable<Tokens<'_>>) -> bool {
+    let mut lookahead = tokens.clone();
+    for word in ["(", "typeof", "module", "!", "=", "="] {
+        if lookahead.next() != Some(word.as_bytes()) {
+            return false;
+        }
+    }
+    if !matches!(lookahead.next(), Some(b"'undefined'" | b"\"undefined\"")) {
+        return false;
+    }
+    for word in [
+        "&", "&", "module", ".", "exports", ")", "{", "module", ".", "exports", "=",
+    ] {
+        if lookahead.next() != Some(word.as_bytes()) {
+            return false;
+        }
+    }
+    *tokens = lookahead;
+    true
+}
+
 /// 跳过字面量和注释，避免示例文本或注释里的 require 被误认为调用。
+#[derive(Clone)]
 struct Tokens<'a>(&'a [u8]);
 
 impl<'a> Iterator for Tokens<'a> {
@@ -63,7 +91,7 @@ impl<'a> Iterator for Tokens<'a> {
                             self.0 = &tail[1..];
                         }
                     }
-                    return Some(&token[..1]);
+                    return Some(&token[..token.len() - self.0.len()]);
                 }
                 _ if c.is_ascii_whitespace() => continue,
                 _ if ident(c) => {

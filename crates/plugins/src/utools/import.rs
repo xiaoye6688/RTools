@@ -1,5 +1,12 @@
+mod archive;
+mod asar;
+#[cfg(test)]
+mod tests;
+mod web;
+
 use super::{Feature, check_script, parse};
 use crate::package::{MAX_MANIFEST, MAX_SCRIPT_BYTES, check_entry, check_file, read_file};
+use archive::Archive;
 use rtools_i18n::{tr, trf};
 use std::{
     fmt,
@@ -32,8 +39,13 @@ impl fmt::Debug for Import {
     }
 }
 
-/// 读取插件目录或其中的 plugin.json。只允许一个自包含的脚本，预检不会执行代码。
+/// 读取目录、plugin.json 或未加密的 UPX / ZIP。仅保留清单和独立脚本，不执行代码。
 pub fn preview(path: &Path) -> Result<Import, String> {
+    if !path.is_dir() && archive::packaged(path) {
+        let mut archive = Archive::open(path)?;
+        let manifest = archive.manifest()?;
+        return prepare(path, manifest, |name| archive.script(name));
+    }
     let dir = if path.file_name().is_some_and(|n| n == "plugin.json") && !path.is_dir() {
         path.parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -43,9 +55,18 @@ pub fn preview(path: &Path) -> Result<Import, String> {
     };
     check_file(dir, true)?;
     let manifest = read_file(&dir.join("plugin.json"), MAX_MANIFEST)?;
+    prepare(dir, manifest, |name| {
+        read_file(&check_entry(dir, name)?, MAX_SCRIPT_BYTES)
+    })
+}
+
+fn prepare(
+    dir: &Path,
+    manifest: String,
+    read_script: impl FnOnce(&str) -> Result<String, String>,
+) -> Result<Import, String> {
     let meta = parse(dir, &manifest)?;
-    let entry = check_entry(dir, &meta.entry)?;
-    let script = read_file(&entry, MAX_SCRIPT_BYTES)?;
+    let script = read_script(&meta.entry)?;
     check_script(&script)?;
     Ok(Import {
         id: meta.id,
@@ -53,6 +74,30 @@ pub fn preview(path: &Path) -> Result<Import, String> {
         features: meta.features,
         files: Arc::new(Snapshot { manifest, script }),
     })
+}
+
+/// 从同一个包快照分派到文本导入或网页兼容层，均不运行代码。
+pub enum PackagePreview {
+    Text(Import),
+    /// 只包含清单和静态文件的临时目录。调用方仍须复核网页入口和能力。
+    Web(tempfile::TempDir),
+}
+
+/// 读取未加密的 UPX 或 ZIP，遇到链接、歧义路径、无效清单或超出限制时返回错误。
+/// 有 main 入口时写入新的隔离目录，该目录随 Web 结果的释放而删除。
+pub fn preview_package(path: &Path) -> Result<PackagePreview, String> {
+    let mut archive = Archive::open(path)?;
+    let manifest = archive.manifest()?;
+    let data = super::checked_manifest(&manifest)?;
+    if let Some(main) = data.get("main").filter(|v| !v.is_null()) {
+        let entry = main
+            .as_str()
+            .ok_or_else(|| tr("网页插件入口必须是插件目录内的 HTML 文件"))?;
+        if !entry.trim().is_empty() {
+            return web::unpack(archive, &manifest).map(PackagePreview::Web);
+        }
+    }
+    prepare(path, manifest, |name| archive.script(name)).map(PackagePreview::Text)
 }
 
 fn write(path: &Path, content: &str) -> Result<(), String> {

@@ -1,6 +1,6 @@
 //! 每次显式打开才创建一个系统 WebView。窗口和浏览器上下文随工作进程退出。
 #[cfg(any(windows, target_os = "macos"))]
-mod assets;
+pub(super) mod assets;
 #[cfg(any(windows, target_os = "macos"))]
 mod page;
 #[cfg(any(windows, target_os = "macos"))]

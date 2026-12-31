@@ -77,7 +77,7 @@ RTools uses Rust, Iced, and native system APIs. Everyday searches, built-in tool
 
 | Edition | Tool and plugin support | Run command |
 | --- | --- | --- |
-| Standard (default) | Built-in tools, the independent Plugin Store, WASM and JS plugins, some uTools text plugins, and [local extensions](docs/local-plugins.md) | `cargo run --locked --release -p rtools` |
+| Standard (default) | Built-in tools, the independent Plugin Store, WASM and JS plugins, some uTools text and web plugins, and [local extensions](docs/local-plugins.md) | `cargo run --locked --release -p rtools` |
 | Lightweight (native only) | Built-in Rust tools and WASM text plugins, without a JS engine or online store | `cargo run --locked --release -p rtools --no-default-features` |
 
 Both editions share settings, a user data directory, and a single-instance lock. Quit the running edition from the system tray or menu bar before switching. On Windows, extract the portable ZIP and run `rtools.exe`. The installer defaults to a dedicated folder for the current user. If you’re running the earlier ZTools Rust preview, quit it before starting RTools.
@@ -124,11 +124,11 @@ In **My plugins**, open **Plugin folder**. Give each plugin its own `plugins/<pl
 
 The standard edition supports custom HTML/CSS/JS windows, specific HTTPS origins, selected files, and screen captures of a selected area. Web windows use Windows WebView2 or macOS WKWebView on demand. **Node.js, TypeScript, and Rust plugins run with your account’s system permissions.** Check their code and dependencies before each run. Plugins manage tools such as FFmpeg themselves. RTools doesn’t bundle them. See the [developer guide and six examples](docs/local-plugins.md).
 
-### Import uTools text plugins
+### Import uTools plugins
 
-In **My plugins**, click **Import uTools plugin** and choose the extracted `plugin.json`. You can also drop the manifest or plugin folder onto the page. Review the text commands and confirm the import. Try [文本小助手 (Text Helper)](crates/plugins/examples/utools-text/). Type `convert Hello 世界` in Quick search, open the plugin, and click **Run**. The first result should be `HELLO 世界`.
+In **My plugins**, click **Import uTools plugin** and choose `plugin.json`, an unencrypted `.upx`, or a `.zip`. You can also drop the file or plugin folder onto the page. Check the commands and runtime before confirming. Try [文本小助手 (Text Helper)](crates/plugins/examples/utools-text/). Type `convert Hello 世界` in Quick search, open the plugin, and click **Run**. The first result should be `HELLO 世界`.
 
-RTools supports a subset of text events, list templates, and templates without a user interface in standalone, plain JS scripts. The importer can’t open `.upx` files directly, load web pages, or use Node.js or Electron. See [Supported APIs and examples](crates/plugins/README.md). Developers can follow the [submission guide](marketplace/README.md) to submit an RTools plugin for [manual review](docs/marketplace-review.md) before publication.
+Standalone JS plugins can use a subset of text, selected-text and regex commands, list templates, and templates without a UI. On Windows and macOS, bundled HTML pages open offline in the system WebView. Previewing a plugin runs no code from it. Encrypted packages and plugins that require Node.js or Electron need a compatible build from the author. See [Supported APIs and examples](crates/plugins/README.md). Developers can follow the [submission guide](marketplace/README.md) to submit an RTools plugin for [manual review](docs/marketplace-review.md) before publication.
 
 ### Quick search
 
@@ -195,7 +195,7 @@ OCR uses language models installed on your computer. Image inputs are limited to
 
 - **Both editions** let you manage local WASM plugins in **My plugins**. The lightweight edition also lets you add the local uppercase sample directly. WASM modules use the [text ABI](crates/wasm/README.md) with no host imports. RTools limits memory, instruction count, and input and output sizes.
 - **The standard edition** runs JavaScript in a separate child process using Boa. Declarative RTools plugins support lists, detail views, forms, actions, copy suggestions, and isolated storage. Run only plugins you trust. RTools has disconnected from the ZTools marketplace. It keeps the old marketplace plugin directories and data on your computer but no longer loads those plugins. See [Plugin Store installation rules](crates/market/README.md).
-- All nine built-in plugins from the original project have native implementations. Store plugins and uTools imports don’t get the local extension permissions described above. You still need to rewrite uTools plugins that use Electron APIs or web entry points. Passing the store’s preliminary checks doesn’t guarantee a plugin will run.
+- All nine built-in plugins from the original project have native implementations. Store plugins and uTools imports don’t get the local extension permissions described above. uTools plugins that rely on system APIs or network access may not work. Passing the store’s preliminary checks doesn’t guarantee a plugin will run.
 - This version covers everyday launcher tasks and the local tools described above. Features still to be ported from the original project include accounts and cloud sync, automatic installation of desktop app updates, browser profile access, voice input, screen recording, full Office/PDF workflows, Docker, SSH, system configuration management, and some advanced plugin permissions. Keep your original installation and data in case you need to roll back.
 
 ## Data and privacy

@@ -1,7 +1,7 @@
 use super::{Plugin, extension::Extension, utools};
 use rtools_i18n::{tr, trf};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -158,8 +158,17 @@ pub(crate) fn discover(root: &Path) -> Vec<Plugin> {
         .filter_map(|item| {
             let dir = item.path();
             let (manifest, _) = inspect(&dir).ok()?;
+            // 划词标签可能与已有命令重名。搜索只显示一个入口，执行时仍保留完整规则。
+            let mut seen = BTreeSet::new();
+            let commands = manifest
+                .features
+                .iter()
+                .flat_map(|f| &f.cmds)
+                .filter(|cmd| seen.insert(cmd.as_str()))
+                .cloned()
+                .collect();
             Some(Plugin {
-                commands: manifest.features.into_iter().flat_map(|f| f.cmds).collect(),
+                commands,
                 extension: manifest.extension,
                 id: manifest.id,
                 name: manifest.name,

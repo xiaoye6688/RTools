@@ -89,7 +89,7 @@ src/
 | [clipboard](../crates/clipboard/src/lib.rs) | 剪贴板数据、格式转换与历史管理 |
 | [ocr](../crates/ocr/src/lib.rs) | 图片解码限制与平台文字识别 |
 | [market](../crates/market/src/lib.rs) | 独立目录、随附示例、安装校验、升级与中断恢复 |
-| [plugins](../crates/plugins/src/lib.rs) | RTools 声明式 JS 与 uTools 文本插件的发现、预检、执行及存储 |
+| [plugins](../crates/plugins/src/lib.rs) | RTools 声明式 JS 与 uTools 文本插件的发现、预检、执行及存储，ZIP 和 UPX 解析 |
 | [wasm](../crates/wasm/src/lib.rs) | WASM 插件的校验、资源限制与执行 |
 
 根包组合这些能力。`rtools-plugins` 依赖 `rtools-store`，后者引用 `rtools-catalog` 和 `rtools-builtin`。固定项与最近使用按稳定 ID 更新旧默认名称，保留自定义名称。标准版启用 `legacy-js`，精简版关闭此特性并使用 `native_plugins`。平台分支放在功能库内部，面板通过共同入口调用。
@@ -118,7 +118,7 @@ Windows 在触发时保存[前台窗口标识](../crates/desktop/src/selection/w
 
 - **本地扩展**　[清单](../crates/plugins/src/extension.rs)只描述入口、关联和权限。[超级面板](../src/launcher/super_panel/menu.rs)按当前选区匹配已加入的插件。[授权与输入](../src/plugins/capabilities.rs)和[执行分发](../src/plugins/execution.rs)分离。用户确认后按需启动[网页工作进程](../src/plugins/webview.rs)或[本机程序](../crates/plugins/src/program.rs)。[依赖工具](../crates/plugins/src/tools.rs)只在确认后下载，独立保存在插件的 `.rtools` 子目录。示例与边界见[开发本地插件](local-plugins.md)。
 
-- **本地导入**　[importing.rs](../src/plugins/importing.rs) 接收文件选择或拖放。插件库的 [utools](../crates/plugins/src/utools.rs) 解析清单，预览后仅安装用户确认的脚本快照。快捷搜索在 [library.rs](../src/launcher/library.rs) 匹配文本命令。用户确认运行后，子进程执行 [uTools 适配器](../crates/plugins/src/utools.mjs)。
+- **本地导入**　[importing.rs](../src/plugins/importing.rs) 接收文件选择或拖放。[utools/import](../crates/plugins/src/utools/import.rs) 校验并读取包内资源。脚本由 [uTools 适配器](../crates/plugins/src/utools.mjs) 在工作进程中执行。带 HTML 入口的插件由 [web.rs](../src/plugins/importing/web.rs) 转换成离线 WebView 插件，清单不继承外部权限。两种路径都只安装用户确认的预览快照。[快捷搜索](../src/launcher/library.rs) 只匹配指令，第三方代码和正则不会在预览和搜索时运行。
 - **市场安装和更新**　[插件面板](../src/plugins/)中的 `catalog.rs` 发现本地插件，`management.rs` 处理安装、启停和卸载，`upgrades.rs` 调度手动及自动更新。[市场库](../crates/market/src/)的 `registry.rs` 校验目录，`distribution.rs` 区分在线来源与随附快照，`archive.rs` 校验包，`managed/` 负责落盘和恢复。
 - **投稿与审核**　[投稿源码](../marketplace/plugins/)交给[打包工具](../packaging/marketplace/)做静态预检，审核工作流按具体提交发布到独立的 `marketplace` 分支。修改投稿不会自动更新桌面端的 [seed](../crates/market/seed/) 或线上目录。发布权限与初次启用见[审核指南](marketplace-review.md)。
 

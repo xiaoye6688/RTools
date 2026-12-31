@@ -69,7 +69,7 @@ pub fn set_auto_start(enabled: bool) -> Result<AutoStartStatus, String> {
     Ok(status)
 }
 
-/// 从工作线程调用原生文件选择器。只返回 plugin.json 路径，不导入或执行插件。
+/// 从工作线程调用原生文件选择器。只返回清单或本地安装包路径，不导入或执行插件。
 /// 取消返回 Ok(None)。对话框已打开、系统调用失败或选择无效时返回错误。
 pub fn choose_plugin_manifest() -> Result<Option<PathBuf>, String> {
     let _dialog = FILE_DIALOG
@@ -78,18 +78,25 @@ pub fn choose_plugin_manifest() -> Result<Option<PathBuf>, String> {
     selected_manifest(platform::choose_plugin_manifest()?)
 }
 
+fn is_plugin_source(path: &std::path::Path) -> bool {
+    path.file_name().is_some_and(|name| name == "plugin.json")
+        || path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("upx") || ext.eq_ignore_ascii_case("zip"))
+}
+
 fn selected_manifest(path: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
     let Some(path) = path else {
         return Ok(None);
     };
-    if !path.is_absolute() || path.file_name().is_none_or(|name| name != "plugin.json") {
-        return Err(tr("请选择 uTools 插件目录中的 plugin.json 文件").into());
+    if !path.is_absolute() || !is_plugin_source(&path) {
+        return Err(tr("请选择 uTools 插件目录、plugin.json、.upx 或 .zip 文件。").into());
     }
     let meta = path
         .symlink_metadata()
         .map_err(|e| trf!("无法访问插件清单，{}", e))?;
     if !meta.is_file() {
-        return Err(tr("请选择普通的 plugin.json 文件，不能是目录或链接").into());
+        return Err(tr("请选择普通文件，不能是目录或链接。").into());
     }
     Ok(Some(path))
 }
@@ -169,6 +176,11 @@ mod tests {
             Ok(Some(path.clone()))
         );
         assert_eq!(std::fs::read(&path).unwrap(), b"not parsed by the dialog");
+        for name in ["示例.UPX", "示例.zip"] {
+            let package = folder.join(name);
+            std::fs::write(&package, b"preview later").unwrap();
+            assert_eq!(selected_manifest(Some(package.clone())), Ok(Some(package)));
+        }
         #[cfg(unix)]
         {
             let link = dir.path().join("plugin.json");

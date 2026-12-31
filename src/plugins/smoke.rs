@@ -104,7 +104,7 @@ impl Panel {
             "utools-preview" => self
                 .importing
                 .as_ref()
-                .is_some_and(|p| p.name == "文本小助手"),
+                .is_some_and(|p| p.name() == "文本小助手"),
             "utools-installed" => self
                 .local
                 .iter()

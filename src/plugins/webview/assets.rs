@@ -21,22 +21,49 @@ struct Asset {
     bytes: Vec<u8>,
 }
 
-pub(super) struct Assets {
+pub(in crate::plugins) struct Assets {
     entry: String,
     files: HashMap<String, Asset>,
 }
 
 impl Assets {
-    pub(super) fn load(root: &Path, entry: &str) -> Result<Self, String> {
+    pub(in crate::plugins) fn load(root: &Path, entry: &str) -> Result<Self, String> {
+        Self::snapshot(root, entry, |_| true)
+    }
+
+    // 导入只复制网页资源。排除依赖、构建缓存和备用清单，避免将其装入运行目录。
+    pub(in crate::plugins) fn for_import(
+        root: &Path,
+        entry: &str,
+    ) -> Result<HashMap<String, Vec<u8>>, String> {
+        let snapshot = Self::snapshot(root, entry, |name| {
+            !matches!(
+                name.to_ascii_lowercase().as_str(),
+                "node_modules"
+                    | "__macosx"
+                    | "target"
+                    | "coverage"
+                    | "plugin.json"
+                    | "package.json"
+                    | "package-lock.json"
+                    | "tsconfig.json"
+                    | "composer.json"
+            )
+        })?;
+        Ok(snapshot
+            .files
+            .into_iter()
+            .map(|(key, asset)| (key, asset.bytes))
+            .collect())
+    }
+
+    fn snapshot(root: &Path, entry: &str, include: impl Fn(&str) -> bool) -> Result<Self, String> {
         let entry = entry.strip_prefix("./").unwrap_or(entry);
         if entry.len() > MAX_PATH || !entry.split('/').all(valid_name) || mime(entry) != Some(HTML)
         {
             return Err("网页插件入口必须是插件目录内的 HTML 文件".into());
         }
-        if !metadata(root)?.is_dir() {
-            return Err(INVALID.into());
-        }
-        let root = root.canonicalize().map_err(|_| UNREADABLE)?;
+        let root = directory(root)?;
         let mut files = HashMap::new();
         let mut remaining = MAX_TOTAL;
         let mut count = 0;
@@ -54,7 +81,7 @@ impl Assets {
                 let path = item.path();
                 let name = path.file_name().and_then(|n| n.to_str()).ok_or(INVALID)?;
                 let meta = metadata(&path)?;
-                if name.starts_with('.') {
+                if name.starts_with('.') || !include(name) {
                     continue;
                 }
                 let key = format!("{prefix}{name}");
@@ -88,6 +115,35 @@ impl Assets {
         let asset = self.files.get(&key)?;
         Some((asset.mime, &asset.bytes))
     }
+}
+
+pub(in crate::plugins) fn directory(path: &Path) -> Result<std::path::PathBuf, String> {
+    if !metadata(path)?.is_dir() {
+        return Err(INVALID.into());
+    }
+    path.canonicalize().map_err(|_| UNREADABLE.into())
+}
+
+pub(in crate::plugins) fn manifest(root: &Path) -> Result<String, String> {
+    let path = root.join("plugin.json");
+    if !metadata(&path)?.is_file() {
+        return Err(INVALID.into());
+    }
+    let bytes = read_bounded(root, &path, 128 * 1024)?;
+    String::from_utf8(bytes).map_err(|_| UNREADABLE.into())
+}
+
+// 按入口 URL 解析 HTML 中引用的脚本，最终仍只按快照键查找，绝不访问磁盘或网络。
+pub(in crate::plugins) fn script_key(entry: &str, src: &str) -> Option<String> {
+    if src.is_empty() || src.contains([':', '\\']) || src.starts_with("//") {
+        return None;
+    }
+    let base = url::Url::parse(&format!("https://rtools.localhost{}", encode(entry))).ok()?;
+    let url = base.join(src).ok()?;
+    if url.origin() != base.origin() {
+        return None;
+    }
+    decode(url.path().strip_prefix('/')?)
 }
 
 fn verify(meta: &Metadata) -> Result<(), String> {

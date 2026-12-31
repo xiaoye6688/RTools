@@ -242,7 +242,7 @@ mod tests {
             "throw new Error('do not execute');",
         )
         .unwrap();
-        let preview = Arc::new(rtools_plugins::utools::preview(folder).unwrap());
+        let preview = Arc::new(crate::plugins::importing::Import::preview(folder).unwrap());
         let mut panel = Panel::with_plugins(vec![]);
         panel.importing = Some(preview.clone());
         let _ = panel.view();

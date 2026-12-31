@@ -63,7 +63,9 @@ impl Panel {
         } else if !market && self.local.is_empty() {
             (
                 tr("还没有安装插件"),
-                tr("可以浏览市场，或将解压后的 uTools 插件文件夹或 plugin.json 拖入主窗口。"),
+                tr(
+                    "选择 plugin.json、.upx、.zip，或拖入插件文件夹。支持独立文本脚本和本地网页，不支持加密包。",
+                ),
                 Some((tr("浏览插件市场"), Msg::Market)),
             )
         } else if !self.filter.trim().is_empty() {

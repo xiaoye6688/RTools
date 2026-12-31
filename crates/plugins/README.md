@@ -1,20 +1,20 @@
 # RTools JavaScript 插件指南
 
-RTools 标准版支持两种本地 JavaScript 插件。开发新插件可用 RTools 的声明式组件。已有 uTools 插件如果只依赖一个独立脚本和文本指令，可以尝试导入。两种方式都由 Boa 在独立子进程中运行，无需另外安装 Node.js。精简版只支持 [WASM 文本插件](../wasm/README.md)。
+RTools 标准版使用 Boa 在独立子进程中运行声明式 JS 插件和兼容的 uTools 文本脚本。Windows 和 macOS 还可以使用系统 WebView 打开 uTools 的离线网页。精简版只支持 [WASM 文本插件](../wasm/README.md)。
 
 | 你手上的文件 | 从哪里开始 |
 | --- | --- |
-| `plugin.json` 有 `preload` 和 `features` | 在「我的插件」选择「导入 uTools 插件」 |
+| `plugin.json` 有 `features` 和 `preload` 或本地 `main` | 在「我的插件」选择「导入 uTools 插件」 |
 | `plugin.json` 有 `id`、`name` 和 `entry` | 在「我的插件」打开「插件目录」，放入整个 RTools 插件文件夹后刷新 |
-| 只有 `.upx`、网页或安装程序 | 向作者索取解压后的源码，核对插件依赖后再决定能否导入 |
+| 未加密的 `.upx` 或 `.zip` | 直接选择文件。包中只能包含一个插件，允许外面套一层目录 |
 
 **只运行来源可信、用途明确的插件。** 建议先用本仓库的示例，或核对作者提供的清单和脚本。预检可发现部分不支持的依赖，无法保证脚本安全或所有功能都能运行。独立进程有资源限制，未提供完整的系统沙箱或作者签名验证。
 
-## 导入 uTools 文本插件
+## 导入 uTools 插件
 
 1. 准备好插件文件夹。可以直接使用仓库里的[文本小助手](examples/utools-text/)，其中有 [plugin.json](examples/utools-text/plugin.json) 和 [preload.js](examples/utools-text/preload.js)。
-2. 在「我的插件」或「插件市场」点击「导入 uTools 插件」，选择文件夹里的 `plugin.json`。也可以将整个文件夹或清单拖到这两个页面。导入本地文件无需联网。
-3. 在「清单预览」核对名称、标识和文本功能，点击「确认导入」。RTools 只复制预览时读取的清单和入口脚本。原目录里的网页、依赖和其他资源不会一起安装，后续修改原目录也不会同步到安装副本。
+2. 在「我的插件」或「插件市场」点击「导入 uTools 插件」，选择 `plugin.json`、`.upx` 或 `.zip`。也可将文件或整个插件文件夹拖到这两个页面。导入本地文件无需联网。
+3. 在「清单预览」核对名称、标识、功能和运行方式，点击「确认导入」。文本插件只安装清单和独立入口脚本，网页插件安装转换后的清单与静态资源。两者都使用预览时的快照，后续修改源目录不会影响安装副本。
 4. 在「我的插件」打开「文本小助手」。输入下表中的内容，点击「运行」或按回车。也可以在快捷搜索中输入命令、空格和文本，选择插件后到运行页确认输入，再执行。
 
 | 运行页输入 | 可以看到或操作的内容 |
@@ -28,7 +28,9 @@ RTools 标准版支持两种本地 JavaScript 插件。开发新插件可用 RTo
 
 ### 指令如何传给脚本
 
-清单中的 `preload` 必须是插件目录内的相对 `.js` 路径，不能同时写 `entry`。每个可用的 `features` 项需有唯一的 `code`，`cmds` 可以是字符串或字符串数组。RTools 根据清单和功能各自的 `platform` 过滤，忽略文件、图片、窗口、正则等对象形式的指令。至少保留一条本机可用的文本指令才能导入。
+独立脚本的 `preload` 必须是目录内的相对 `.js` 路径，不能同时写 `entry`。每项 `features` 需有唯一的 `code`。按清单和功能的 `platform` 过滤后，至少保留一项可用功能。`cmds` 可包含文本命令、划词 `over` 或正则 `regex`，不识别文件、图片或窗口指令。
+
+纯规则功能以 `label` 作为手动入口。例如，输入「自动加空格 中文ABC」，选中插件后运行，也可在运行页直接输入「中文ABC」。独立脚本的规则在用户确认运行后才在限时工作进程里匹配，不会全局读取选区或在快捷搜索时执行第三方正则。
 
 运行页从输入开头匹配完整指令，忽略大小写，优先匹配最长的指令。指令和正文之间要有空白。未命中时，单功能插件直接收到输入，多功能插件先显示功能列表。空输入或只输入命令时，`action.payload` 使用命令名。列表的 `searchWord` 则可以为空。
 
@@ -58,7 +60,13 @@ const action = { code: "transform", type: "text", payload: "Hello 世界", from:
 | `utools.dbStorage` | 提供同步的 `getItem`、`setItem`、`removeItem` 和 `clear`。不存在的键返回 `null`，值按 JSON 复制 |
 | `utools.hideMainWindow()`、`utools.outPlugin()` | 返回 `false`，保留当前窗口供用户核对结果 |
 
-RTools 只加载独立的纯 JavaScript 脚本。即使清单提供了 `main`，也不会加载 HTML。依赖 DOM、`require`、模块导入、Node.js、Electron、原生扩展或其他 uTools 系统接口的插件需要作者改写。可对照 uTools 的[清单说明](https://www.u-tools.cn/docs/development/plugin-json.html)、[事件文档](https://www.u-tools.cn/docs/api-reference/events.html)和[模板文档](https://www.u-tools.cn/docs/developer/information/window-exports.html)检查源码。上表列出了 RTools 实际实现的范围。
+依赖 `require`、模块导入、Node.js、Electron、原生扩展或其他未实现系统接口的脚本需要作者改写。可对照 uTools 的[清单说明](https://www.u-tools.cn/docs/development/plugin-json.html)、[事件文档](https://www.u-tools.cn/docs/api-reference/events.html)和[模板文档](https://www.u-tools.cn/docs/developer/information/window-exports.html)检查源码。上表列出了 RTools 实际实现的范围。
+
+### 安装包和网页入口
+
+- 导入器接受未加密 ZIP、标准 ASAR 和 gzip 压缩的 ASAR，限制为 32 MiB、1024 个条目。遇到校验不一致、路径冲突、链接、加密包或多个清单会拒绝安装。可改用可信作者提供的原始目录。
+- 有 `main` 的插件请选已构建的 HTML 目录，连同本地脚本、样式和图片一起导入。独立的可选 `preload` 在页面内运行。导入时不会执行这些脚本，也不会继承清单申请的系统和网络权限。
+- 网页兼容层支持 `onPluginReady`、`onPluginEnter`、`onPluginOut`、语言和平台查询。通过命令或标签传入文本，无自动取词、Node.js、数据库、网络或直接复制权限。网页的 `copyText` 返回 `false`。依赖外部服务、缺少构建产物或需要更多接口的页面可能无法使用。
 
 ## 开发本地扩展
 
@@ -129,4 +137,8 @@ export default function Counter({ query }) {
 ```sh
 # 执行清单、导入和独立工作进程的测试
 cargo test --locked -p rtools-plugins
+
+# 可选。在 RTOOLS_UTOOLS_SAMPLES 中指定仅含样本的绝对目录，逐个检查导入和拒绝原因
+# 每项分别使用临时目录，检查取消、重复安装、重新发现和搜索入口，不执行第三方代码
+cargo test --locked -p rtools check_external_utools_imports -- --ignored --nocapture
 ```

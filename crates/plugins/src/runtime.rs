@@ -56,7 +56,6 @@ fn parse(name: &str, source: &str, cx: &mut Context) -> Result<Module, String> {
 fn utools_driver(
     bundle: &Bundle,
     replay: &Replay,
-    entry: &str,
     loader: &MapModuleLoader,
     cx: &mut Context,
 ) -> Result<String, String> {
@@ -66,7 +65,16 @@ fn utools_driver(
         serde_json::to_string(&(&replay.initial, &replay.random)).map_err(|e| e.to_string())?;
     let setup =
         format!("import {{initializeUtools}} from 'rtools-utools'; initializeUtools(...{state});");
-    loader.insert("rtools-setup", parse("setup.js", &setup, cx)?);
+    evaluate(&parse("setup.js", &setup, cx)?, cx)?;
+
+    // uTools 的 preload 是经典脚本。仅在这个隔离上下文运行，保留脚本自己的
+    // "use strict" 选择，且绝不把用户代码或查询拼到宿主模块中。
+    let source = bundle
+        .modules
+        .get(&bundle.entry)
+        .ok_or_else(|| tr("找不到插件入口脚本或脚本为空"))?;
+    cx.eval(Source::from_bytes(source).with_path(Path::new(&bundle.entry)))
+        .map_err(|e| trf!("插件执行失败：{}", e))?;
     let args = serde_json::to_string(&(
         &bundle.features,
         &replay.query,
@@ -75,8 +83,25 @@ fn utools_driver(
     ))
     .map_err(|e| e.to_string())?;
     Ok(format!(
-        "import 'rtools-setup'; import {entry}; import {{renderUtools}} from 'rtools-utools'; export default JSON.stringify(await renderUtools(...{args}));"
+        "import {{renderUtools}} from 'rtools-utools'; export default JSON.stringify(await renderUtools(...{args}));"
     ))
+}
+
+fn evaluate(main: &Module, cx: &mut Context) -> Result<(), String> {
+    let evaluated = main.load_link_evaluate(cx);
+    cx.run_jobs().map_err(|e| e.to_string())?;
+    match evaluated.state() {
+        PromiseState::Pending => return Err(tr("插件仍在等待不受支持的异步操作").into()),
+        PromiseState::Rejected(error) => {
+            let reason = error
+                .to_string(cx)
+                .map(|s| s.to_std_string_escaped())
+                .unwrap_or_else(|_| error.display().to_string());
+            return Err(trf!("插件执行失败：{}", reason));
+        }
+        PromiseState::Fulfilled(_) => {}
+    }
+    Ok(())
 }
 
 fn snapshot(bundle: &Bundle, replay: &Replay, grant: Option<&Grant>) -> Result<Snapshot, String> {
@@ -106,18 +131,18 @@ fn snapshot(bundle: &Bundle, replay: &Replay, grant: Option<&Grant>) -> Result<S
         for name in ["@rtools/declarative-ui", "react"] {
             loader.insert(name, sdk.clone());
         }
-    }
-    for (name, source) in &bundle.modules {
-        let path = format!("bundle/{name}");
-        let module = parse(&path, source, &mut cx)?;
-        loader.insert(path, module);
+        for (name, source) in &bundle.modules {
+            let path = format!("bundle/{name}");
+            let module = parse(&path, source, &mut cx)?;
+            loader.insert(path, module);
+        }
     }
     // Only trusted glue is generated. Data is encoded as JSON, including any
     // control characters, quotes and backslashes in the search text.
     let entry =
         serde_json::to_string(&format!("bundle/{}", bundle.entry)).map_err(|e| e.to_string())?;
     let driver = if !bundle.features.is_empty() {
-        utools_driver(bundle, replay, &entry, &loader, &mut cx)?
+        utools_driver(bundle, replay, &loader, &mut cx)?
     } else {
         let parameters = serde_json::to_string(&(
             &replay.query,
@@ -134,19 +159,7 @@ fn snapshot(bundle: &Bundle, replay: &Replay, grant: Option<&Grant>) -> Result<S
         )
     };
     let main = parse("driver.js", &driver, &mut cx)?;
-    let evaluated = main.load_link_evaluate(&mut cx);
-    cx.run_jobs().map_err(|e| e.to_string())?;
-    match evaluated.state() {
-        PromiseState::Pending => return Err(tr("插件仍在等待不受支持的异步操作").into()),
-        PromiseState::Rejected(error) => {
-            let reason = error
-                .to_string(&mut cx)
-                .map(|s| s.to_std_string_escaped())
-                .unwrap_or_else(|_| error.display().to_string());
-            return Err(trf!("插件执行失败：{}", reason));
-        }
-        PromiseState::Fulfilled(_) => {}
-    }
+    evaluate(&main, &mut cx)?;
     let result = main
         .get_value(js_string!("default"), &mut cx)
         .map_err(|e| e.to_string())?
