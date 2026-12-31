@@ -40,6 +40,7 @@ Var SectionFont
 Var SetupHighContrast
 Var PathEdit
 Var PreviousInstall
+Var StagedApp
 
 !include "${ROOT}\packaging\windows\folder_picker.nsh"
 !include "${ROOT}\packaging\windows\location.nsh"
@@ -77,6 +78,7 @@ Page custom SetupPage ConfirmSetup
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !include "${ROOT}\packaging\windows\languages.nsh"
+!include "${ROOT}\packaging\windows\upgrade.nsh"
 
 ; 仅允许交互安装。重装时预填已登记的目录。
 Function .onInit
@@ -215,13 +217,6 @@ FunctionEnd
 
 Function ConfirmSetup
     Call ReadInstallDirectory
-    ; 与桌面端的单实例窗口一致。只提示退出，不结束进程或丢弃未保存的数据。
-    retry:
-    FindWindow $0 "ZTools.Rust.Desktop.Broker"
-    ${If} $0 P<> 0
-        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(AppRunning)" IDRETRY retry
-        Abort
-    ${EndIf}
     ${If} $PreviousInstall != ""
     ${AndIf} $PreviousInstall != $INSTDIR
         MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(ConfirmMove)" IDYES +2
@@ -229,6 +224,12 @@ Function ConfirmSetup
     ${EndIf}
     ${NSD_GetState} $DesktopOption $AddShortcut
     ${NSD_GetState} $LaunchOption $LaunchAfter
+FunctionEnd
+
+Function .onInstFailed
+    ${If} $StagedApp != ""
+        Delete "$StagedApp"
+    ${EndIf}
 FunctionEnd
 
 Function .onInstSuccess
@@ -250,7 +251,25 @@ Section "${PRODUCT}"
         SetErrorLevel 1
         Abort
     ${EndIf}
-    File "${BINARY}"
+    ; 先确认目录可写并解压主程序。用户取消向导或解压失败时，旧版仍然运行。
+    ClearErrors
+    GetTempFileName $StagedApp "$INSTDIR"
+    ${If} ${Errors}
+        MessageBox MB_ICONSTOP "$(CreateFolderFailed)"
+        SetErrorLevel 1
+        Abort
+    ${EndIf}
+    File /oname=$StagedApp "${BINARY}"
+    Call CloseRunningRTools
+    replace_app:
+    ; 同目录原子替换，不先删除旧程序。若文件被短暂占用，允许重试。
+    System::Call 'kernel32::MoveFileExW(w "$StagedApp", w "$INSTDIR\rtools.exe", i 0x9)i.r0'
+    ${If} $0 == 0
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(ReplaceFailed)" IDRETRY replace_app
+        SetErrorLevel 1
+        Abort
+    ${EndIf}
+    StrCpy $StagedApp ""
     File "${ROOT}\LICENSE"
     File "${ROOT}\assets\tools\PHOSPHOR-LICENSE.txt"
     File "${ROOT}\README.md"

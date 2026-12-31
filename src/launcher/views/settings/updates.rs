@@ -72,6 +72,9 @@ impl Launcher {
             Phase::Ready(_, None) if update.transfer.kind() == Some(Kind::Portable) => {
                 tr("便携 ZIP 已保存到「下载」并通过 SHA-256 校验").into()
             }
+            Phase::Ready(_, None) if cfg!(windows) => {
+                tr("安装包已校验，确认安装后将自动退出 RTools").into()
+            }
             Phase::Ready(_, None) => {
                 tr("已保存到「下载」并通过 SHA-256 校验，请退出 RTools 后安装").into()
             }

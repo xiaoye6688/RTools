@@ -49,7 +49,7 @@ class WindowsLanguageTests(unittest.TestCase):
         installer = (WINDOWS_PACKAGING / "installer.nsi").read_text(encoding="utf-8")
         sources = installer + "".join(
             (WINDOWS_PACKAGING / file).read_text(encoding="utf-8")
-            for file in ("folder_picker.nsh", "location.nsh")
+            for file in ("folder_picker.nsh", "location.nsh", "upgrade.nsh")
         )
         keys = set(re.findall(r"\$\((\w+)\)", sources))
         languages = (WINDOWS_PACKAGING / "languages.nsh").read_text(encoding="utf-8")

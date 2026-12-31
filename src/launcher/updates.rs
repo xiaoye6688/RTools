@@ -184,7 +184,11 @@ impl Updates {
         if let Some(release) = self.details(settings, now) {
             return match release.download.as_ref().or(release.portable.as_ref()) {
                 Some(pkg) => trf!(
-                    "{} MB  ·  下载后需手动安装",
+                    if cfg!(windows) && release.download.is_some() {
+                        "{} MB  ·  可直接打开安装包更新"
+                    } else {
+                        "{} MB  ·  下载后需手动安装"
+                    },
                     format_args!("{:.1}", pkg.size as f64 / 1e6)
                 ),
                 None => tr("没有可校验的安装包，请查看更新日志").into(),

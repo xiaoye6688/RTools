@@ -46,7 +46,11 @@ fn status_templates_keep_the_package_size_version_and_local_reminder_time() {
     release.download.as_mut().unwrap().size = 12_300_000;
     assert_eq!(
         checks.status(&settings, NOW),
-        "12.3 MB  ·  下载后需手动安装"
+        if cfg!(windows) {
+            "12.3 MB  ·  可直接打开安装包更新"
+        } else {
+            "12.3 MB  ·  下载后需手动安装"
+        }
     );
     assert!(checks.remind(&mut settings, Reminder::Skip, NOW));
     assert_eq!(checks.status(&settings, NOW), "已跳过 1.2.3，仍可手动检查");
@@ -84,7 +88,14 @@ fn failure_keeps_validated_links_but_a_new_success_replaces_them() {
     let mut checks = found(Trigger::Startup, &settings, "1.0.1");
     assert!(checks.start(Trigger::Scheduled, true));
     checks.finish(Err("offline".into()), true, NOW);
-    assert_eq!(checks.status(&settings, NOW), "0.0 MB  ·  下载后需手动安装");
+    assert_eq!(
+        checks.status(&settings, NOW),
+        if cfg!(windows) {
+            "0.0 MB  ·  可直接打开安装包更新"
+        } else {
+            "0.0 MB  ·  下载后需手动安装"
+        }
+    );
     assert!(!checks.check_error());
     let current = checks.details(&settings, NOW).unwrap();
     assert_eq!(Kind::Installer.package(current).unwrap().name, "installer");
