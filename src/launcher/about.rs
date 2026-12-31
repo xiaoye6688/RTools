@@ -218,18 +218,14 @@ impl Dialog {
         container(content)
             .padding(22)
             .width(458)
-            .style(|theme| container::Style {
-                background: Some(style::palette(theme).bg.into()),
-                shadow: iced::Shadow {
-                    color: Color::from_rgba(0., 0., 0., 0.14),
-                    offset: iced::Vector::new(0., 6.),
-                    blur_radius: 24.,
-                },
-                ..style::card(theme)
-            })
+            // 软件渲染局部刷新时，原生模糊阴影越过裁剪区反复叠加。统一使用实色弹层。
+            .style(style::popup)
             .into()
     }
 }
+
+#[cfg(test)]
+mod repaint;
 
 #[cfg(test)]
 mod tests {
