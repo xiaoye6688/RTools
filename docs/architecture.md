@@ -11,6 +11,9 @@ src/
 ├── launcher.rs               Launcher 状态、页面和跨窗口消息
 ├── launcher/
 │   ├── startup.rs            初始化、订阅、应用扫描和图标线程
+│   ├── auto_start.rs         登录启动状态刷新、用户开关与系统设置入口
+│   ├── hotkeys.rs + hotkeys/ 搜索及面板组合键编辑、查重、应用和保存
+│   ├── screenshot.rs + …     冻结画面、选区、裁切与跨窗口恢复
 │   ├── updates.rs + updates/ 应用更新检查调度、提醒偏好、下载与打开文件
 │   ├── hub.rs                主窗口与快捷窗的协调、工作台
 │   ├── navigation.rs         显示、隐藏、刷新和启动目标
@@ -23,7 +26,7 @@ src/
 │   ├── context_menu.rs       右键菜单与动作
 │   ├── pin_editor.rs         固定项草稿、重排、确认与取消
 │   ├── pointer.rs            指针事件与拖放
-│   └── smoke.rs + smoke/     隔离窗口自检
+│   └── smoke.rs + smoke/     离屏自检、截图索引与可选的真实窗口检查
 ├── plugins.rs + plugins/     标准版插件中心、市场和运行界面
 ├── native_plugins.rs + …     精简版离线 WASM 插件
 ├── toolkit.rs + toolkit/     通用输入输出、双向转换、识码、Wi-Fi 分享和保存
@@ -34,21 +37,41 @@ src/
 ├── monitor.rs + monitor/     按需采样、进程列表和结束确认
 ├── history.rs + history/     剪贴板历史、预览与删除确认
 ├── pictures.rs + pictures/   图片载入、文字识别与格式转换
-├── style.rs + style/         共用样式、滚动列表、表格对齐和右键交互
+├── style.rs + style/         共用样式、主题配色、滚动列表、表格对齐和右键交互
 └── task.rs                   阻塞任务适配
 ```
 
 上表中的 `…` 代表同名子目录。入口文件定义对外可见的状态、消息和操作。拆出去的视图、任务和测试仍归各自的功能模块管理。
 
+[主题](../src/style/themes.rs)按配色和明暗组合缓存 Iced 调色板。`settings.color_scheme` 保存四种配色之一，`settings.theme` 保留原来的明暗偏好。跟随系统时原生窗口不锁定明暗，组件和弹层通过根视图接收按系统偏好生成的调色板。[内置工具图标](../src/launcher/views/grid/icons.rs)复用内嵌 SVG 的前景，外部资源保留原样。
+
+[背景与透明度](../src/launcher/background.rs)按[界面类型](../crates/store/src/background.rs)保存本地图片路径和效果。启动时在工作线程串行解码、缩放，拖动模糊滑块后按请求版本应用结果。独立裁剪的背景层与内容层位置固定，切换图片不会重建输入框。主窗口与共享浮窗就绪后由[窗口适配](../src/launcher/background/opacity.rs)同步当前界面的不透明度，截图编辑器和离屏自检跳过系统调用。
+
+[开机启动](../src/launcher/auto_start.rs)在后台串行读写。应用启动、进入设置页和该页重新获得焦点时只读系统状态，`launch_at_login` 仅缓存结果。用户切换后回读启动项。[Windows](../crates/utilities/src/windows/startup.rs)核对当前用户的 Run 命令，只读 StartupApproved。[Mac](../crates/utilities/src/macos/startup.rs)保留[用户级 LaunchAgent](../crates/utilities/src/launch_agent.rs)，从 macOS 13 起通过 SMAppService 查询授权。两端都在检查单实例锁之前识别 `--background`，避免登录启动唤起已运行的窗口。
+
 纵向列表复用 [style/scroll.rs](../src/style/scroll.rs) 的 `list`。需要按 ID 复位时使用 `named`。固定表头使用 `TABLE_INSET` 和 `table`，使筛选前后的列宽一致。Iced 处理滚轮、触控、焦点和滚动位置，滑块绘制与拖动共用 [rail.rs](../src/style/scroll/rail.rs) 的尺寸计算。
 
 [右键事件](../src/style/pointer.rs)在滚动内容与窗口之间转换坐标。进程菜单在列表外绘制。[结束确认](../src/monitor/end.rs)冻结当前快照，确认时重新检查 PID、名称和启动时间，再由[平台层](../crates/desktop/src/process.rs)核对所属用户和进程状态。
+
+[启动器右键菜单](../src/launcher/context_menu.rs)的背景和投影分别绘制。当前软件渲染器的模糊阴影可能越过局部重绘范围，因此投影使用可裁剪的普通圆角图层。回归测试在相同像素缓冲区重复重绘单个图标，并检查未刷新的菜单区域。
+
+[组合键](../crates/desktop/src/hotkeys.rs)使用独立于界面语言的名称保存，空值兼容原有双击设置。[启动器](../src/launcher/hotkeys.rs)只在主窗口的编辑页读取组合键，先请求平台注册再保存。Windows 由托盘消息线程管理注册，macOS 由主线程处理。双击、搜索组合键、面板组合键与面板鼠标监听分别管理。
 
 [编解码](../src/toolkit/codec.rs)把原有算法编号按方向分组。反向转换使用完整结果，超出输入上限时保留原文。[Wi-Fi 表单](../src/toolkit/wifi.rs)区分自动填名、手动获取名称和主动读取密码。只有最后一种操作可由[平台层](../crates/desktop/src/wifi.rs)请求当前网络的密码。编辑、切换和关闭会使旧请求失效。
 
 [模式切换](../src/toolkit/modes.rs)维护操作方向和可复用结果的范围。[分项结果](../src/toolkit/view/summary.rs)与整段复制共用同一次计算。ZIP 在[两份草稿](../src/archives/draft.rs)中记录各自的输入和目标，复用路径与执行读写分开处理。
 
-[面板路由](../src/launcher/actions/panels.rs)将截图交给图片面板或[二维码识别页](../src/toolkit/reader.rs)。识别期间保留原截图，返回后复用原图。离开工具时清除内容并使未完成请求失效。[识别库](../crates/tools/src/qr/read.rs)用 `quircs` 处理内存中的图片，不负责文件访问或执行识别出的内容。
+[截图窗口](../src/launcher/screenshot.rs)在隐藏启动器后冻结 RGBA 画面。[选区](../src/launcher/screenshot/selection.rs)使用逻辑坐标，导出前映射到原图像素。点击复制与回车共用直接复制像素的路径，另存及识别才编码 PNG。取消保存或导出失败时保留原选区，离开截图时释放整屏原图。
+
+[面板路由](../src/launcher/actions/panels.rs)将裁切结果交给图片面板或[二维码识别页](../src/toolkit/reader.rs)。从截图工具进入识别可返回裁切图。二维码页的直接识码仍使用系统区域选择器。离开工具时清除内容并使未完成请求失效。[识别库](../crates/tools/src/qr/read.rs)用 `quircs` 处理内存中的图片，不负责文件访问或执行识别出的内容。
+
+### 后台渲染自检
+
+启动器在初始化桌面服务前分流 `--smoke-test`。[离屏运行器](../src/launcher/smoke/offscreen.rs)使用 Iced 的任务流和组件树，按窗口 ID 保留布局缓存，模拟窗口尺寸、重绘和控件操作。它通过与窗口相同的 Tiny Skia 截图接口输出 PNG。只执行受支持的动作，不能把系统剪贴板动作转交给桌面。只有显式加 `--smoke-visible` 才会创建真实窗口。
+
+离屏运行器收到下一步自检消息后，先处理本页任务及它们派生的全部消息，再推进自检。图标按页提交有限任务，不能把常驻订阅放进该队列。这样异步计算、滚动和识别能返回真实结果，也不用等待窗口动画。生成 PNG 时通过临时文件落盘，成功后才更新离线索引。
+
+[隔离配置](../src/launcher/smoke/run.rs)只接受新的空目录。每完成一帧，[截图索引](../src/launcher/smoke/gallery.rs)就会更新本次的 `index.html`。所有资源使用相对路径，可复制整份目录离线浏览。完成状态以 `smoke.txt` 和进程退出码为准。
 
 ## 功能库
 
@@ -72,6 +95,8 @@ src/
 根包组合这些能力。`rtools-plugins` 依赖 `rtools-store`，后者引用 `rtools-catalog` 和 `rtools-builtin`。固定项与最近使用按稳定 ID 更新旧默认名称，保留自定义名称。标准版启用 `legacy-js`，精简版关闭此特性并使用 `native_plugins`。平台分支放在功能库内部，面板通过共同入口调用。
 
 ### 应用更新
+
+检查成功后的正常间隔为 12 小时。刷新失败后可回用 7 天内仍比本机新的有效版本。对限流响应取有效的 `Retry-After` 和配额重置时间中的较晚值，连续受限时延长等待。限流截止时间写入缓存，手动检查也受此约束。自动检查不显示常驻错误，手动检查显示可重试时间。
 
 [更新检查](../src/launcher/updates.rs)独立于插件更新，在后台请求正式版元数据。[本地缓存](../src/app_update/cache.rs)使用数据目录的 `github-release.json`，重新读取时仍按当前应用版本和架构校验。[提醒逻辑](../src/launcher/updates/reminders.rs)将跳过的版本号与暂停提醒的截止时间保存在[用户设置](../crates/store/src/lib.rs)中。手动检查仅在[设置页](../src/launcher/views/settings/updates.rs)展示隐藏的版本，提醒到期不额外请求 GitHub。
 
@@ -112,7 +137,7 @@ Windows 在触发时保存[前台窗口标识](../crates/desktop/src/selection/w
 
 ZIP 任务以 [archives.rs](../src/archives.rs) 中的确认消息为入口。[job.rs](../src/archives/job.rs) 负责路径、资源预算和取消，[extract.rs](../src/archives/job/extract.rs) 先验证目录，再写文件。失败时仅回滚本次任务创建的路径。
 
-macOS 的窗口位置和激活策略见 [window.rs](../crates/desktop/src/macos/window.rs)，双击 Option 监听见 [option_key.rs](../crates/desktop/src/macos/option_key.rs)。Windows 的截图像素与叠层交互分别在 [screen.rs](../crates/utilities/src/windows/screen.rs) 和 [overlay.rs](../crates/utilities/src/windows/screen/overlay.rs)。原生资源的创建、使用和释放尽量放在同一模块。
+macOS 的窗口位置和激活策略见 [window.rs](../crates/desktop/src/macos/window.rs)，双击 Option 监听见 [option_key.rs](../crates/desktop/src/macos/option_key.rs)。Windows 的原图读取在 [screen.rs](../crates/utilities/src/windows/screen.rs)，截图工具的跨屏窗口定位在 [capture.rs](../crates/desktop/src/windows/capture.rs)。取色与直接取图通过 [overlay.rs](../crates/utilities/src/windows/screen/overlay.rs) 选区。原生资源的创建、使用和释放尽量放在同一模块。
 
 ## 设计依据
 
