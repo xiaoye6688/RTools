@@ -239,6 +239,8 @@ impl Launcher {
             section: Section::Home,
             visible: false,
             focused: false,
+            #[cfg(windows)]
+            pending_search: None,
             page: Page::Home,
             query: String::new(),
             items: vec![],

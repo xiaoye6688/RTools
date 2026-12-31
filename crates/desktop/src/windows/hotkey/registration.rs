@@ -51,7 +51,7 @@ impl Shortcut {
         }
     }
 
-    pub(super) fn observes_alt(self) -> bool {
+    pub(in crate::windows) fn observes_alt(self) -> bool {
         !self.alt.is_null()
     }
 

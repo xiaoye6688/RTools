@@ -60,16 +60,62 @@ impl Launcher {
         if self.offscreen {
             return self.focus();
         }
+        #[cfg(windows)]
+        {
+            self.pending_search = (self.is_launcher() && self.pin_editor.is_none())
+                .then(|| desktop::SearchActivation::begin(search_title()))
+                .flatten();
+        }
         let (width, height) = self.window_size();
         if self.page == Page::Super {
             self.panel.direction = desktop::show_panel(search_title(), width, height);
         } else {
             desktop::show(search_title(), width, height);
         }
+        #[cfg(windows)]
+        if let Some(request) = self.pending_search {
+            if !request.has_focus() {
+                return Task::batch([self.focus(), after(36, Msg::CheckSearchFocus(request))]);
+            }
+            self.pending_search = None;
+        }
         self.focus()
     }
 
+    #[cfg(windows)]
+    pub(super) fn check_search_focus(&mut self, request: desktop::SearchActivation) -> Task<Msg> {
+        if self.pending_search != Some(request) {
+            return Task::none();
+        }
+        self.pending_search = None;
+        if self.visible
+            && self.is_launcher()
+            && self.pin_editor.is_none()
+            && !self.capturing
+            && self.menu.is_none()
+            && request.finish(search_title())
+        {
+            return self.focus();
+        }
+        Task::none()
+    }
+
+    #[cfg(windows)]
+    pub(super) fn search_needs_activation(&self) -> bool {
+        self.visible
+            && self.is_launcher()
+            && !self.offscreen
+            && !self.capturing
+            && self.pin_editor.is_none()
+            && self.pending_search.is_none()
+            && !desktop::SearchActivation::is_foreground(search_title())
+    }
+
     pub(super) fn hide(&mut self) {
+        #[cfg(windows)]
+        {
+            self.pending_search = None;
+        }
         self.panel.clear();
         self.menu = None;
         self.pin_drag = None;

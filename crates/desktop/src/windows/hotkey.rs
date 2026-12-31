@@ -141,7 +141,15 @@ unsafe extern "system" fn alt_observer(code: i32, w: WPARAM, l: LPARAM) -> LRESU
                 let wake = taps.update(solo, event.flags & LLKHF_UP == 0, event.time);
                 d.taps.set(taps);
                 if wake {
-                    d.emit(Event::Toggle);
+                    // 低级钩子返回前系统尚未更新 Alt 状态。让托盘线程在回调
+                    // 返回后再通知界面，防止窗口显示与原窗口处理松键争抢焦点。
+                    let posted = super::HANDLE.get().is_some_and(|broker| {
+                        // SAFETY: 只向本进程的托盘窗口投递无指针消息。
+                        unsafe { PostMessageW(broker.hwnd as HWND, super::ALT_RELEASED, 0, 0) != 0 }
+                    });
+                    if !posted {
+                        d.emit(Event::Toggle);
+                    }
                 }
             }
         });

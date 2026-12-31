@@ -2,6 +2,7 @@
 //! its own message loop so the launch shortcut works while Iced is hidden.
 
 mod capture;
+mod focus;
 mod hotkey;
 mod opacity;
 mod panel;
@@ -9,6 +10,7 @@ mod placement;
 mod tray;
 
 pub use capture::{capture_display, capture_monitor, show_capture};
+pub use focus::SearchActivation;
 pub use opacity::set_window_opacity;
 pub use placement::{hide, launcher_is_tool_window, resize, resize_panel, show, show_panel};
 
@@ -41,6 +43,7 @@ const CLASS: *const u16 = w!("ZTools.Rust.Desktop.Broker");
 const ACTIVATE: u32 = WM_APP + 1;
 const NOTIFY_ICON: u32 = WM_APP + 2;
 const COMMAND: u32 = WM_APP + 3;
+const ALT_RELEASED: u32 = WM_APP + 4;
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
@@ -262,6 +265,11 @@ impl Desktop {
         match msg {
             ACTIVATE => self.emit(Event::Main),
             WM_CLOSE => self.emit(Event::Quit),
+            ALT_RELEASED => {
+                if self.shortcut.get().observes_alt() {
+                    self.emit(Event::Toggle);
+                }
+            }
             WM_HOTKEY => match self.shortcut.get().target(w, l) {
                 Some(Target::Search) => self.emit(Event::Toggle),
                 Some(Target::Panel) => self.trigger_panel(),

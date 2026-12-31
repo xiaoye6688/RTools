@@ -182,33 +182,41 @@ impl Launcher {
                 self.next_frame(next)
             }
             Step::Reopen => {
-                Task::batch([self.show(), self.smoke_after(420, Step::InspectReopened)])
+                let show = self.update(Msg::Native(rtools_desktop::Event::Toggle));
+                assert!(self.visible && self.is_launcher());
+                Task::batch([show, self.smoke_after(420, Step::InspectReopened)])
             }
             Step::InspectReopened => {
                 operation::is_focused(SEARCH).map(|yes| Msg::Smoke(Step::Finish(yes)))
             }
-            Step::Finish(yes) => {
-                run.focus.extend([self.focused, yes]);
-                let focus = if self.offscreen {
-                    format!("offscreen input_focus={:?}", [run.focus[1], run.focus[3]])
-                } else {
-                    format!("window_input_focus={:?}", run.focus)
-                };
-                let report = format!("frames={} {focus} icons={}", run.frame, self.icons.len());
-                let dir = run.dir.clone();
-                self.smoke = None;
-                // 窗口实际焦点已经记录。独立模拟一次完整的获得和失去焦点事件。
-                let _ = self.update(Msg::Focus(true));
-                let _ = self.update(Msg::Focus(false));
-                assert!(!self.visible);
-                fs::write(
-                    dir.join("smoke.txt"),
-                        format!("{report} handler_checks=context-menu,pin-rows,pin-limit,pin-reorder,pin-edit,cancel,save,reload,escape,blur,monitor-popup,monitor-scroll,main,settings,plugins,hidden-recent,close-main"),
-                )
-                .expect("write diagnostics");
-                iced::exit()
-            }
+            Step::Finish(yes) => self.finish_smoke(yes),
         }
+    }
+
+    fn finish_smoke(&mut self, yes: bool) -> Task<Msg> {
+        let mut run = self.smoke.take().expect("正在运行的自检");
+        run.focus.extend([self.focused, yes]);
+        assert!(
+            run.focus[1] && yes,
+            "首次显示或快捷键再次唤起后搜索框未聚焦"
+        );
+        let focus = if self.offscreen {
+            format!("offscreen input_focus={:?}", [run.focus[1], run.focus[3]])
+        } else {
+            format!("window_input_focus={:?}", run.focus)
+        };
+        let report = format!("frames={} {focus} icons={}", run.frame, self.icons.len());
+        let dir = run.dir;
+        // 窗口实际焦点已经记录。独立模拟一次完整的获得和失去焦点事件。
+        let _ = self.update(Msg::Focus(true));
+        let _ = self.update(Msg::Focus(false));
+        assert!(!self.visible);
+        fs::write(
+            dir.join("smoke.txt"),
+            format!("{report} handler_checks=context-menu,pin-rows,pin-limit,pin-reorder,pin-edit,cancel,save,reload,escape,blur,monitor-popup,monitor-scroll,main,settings,plugins,hidden-recent,close-main"),
+        )
+        .expect("write diagnostics");
+        iced::exit()
     }
 
     fn next_frame(&mut self, next: Option<&'static str>) -> Task<Msg> {

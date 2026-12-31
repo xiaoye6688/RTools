@@ -96,6 +96,8 @@ enum Msg {
     Section(Section),
     QuickTool(&'static str),
     QuickSearch,
+    #[cfg(windows)]
+    CheckSearchFocus(desktop::SearchActivation),
     Focus(bool),
     Hide,
     Back,
@@ -190,6 +192,8 @@ struct Launcher {
     section: Section,
     visible: bool,
     focused: bool,
+    #[cfg(windows)]
+    pending_search: Option<desktop::SearchActivation>,
     background: bool,
     capturing: bool,
     shot: screenshot::Session,

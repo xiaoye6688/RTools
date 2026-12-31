@@ -64,6 +64,8 @@ impl Launcher {
             Msg::Native(event) => self.native(event),
             Msg::Super(event) => self.panel_action(event),
             Msg::QuickSearch => self.native(desktop::Event::Show),
+            #[cfg(windows)]
+            Msg::CheckSearchFocus(request) => self.check_search_focus(request),
             Msg::Quit => self.native(desktop::Event::Quit),
             Msg::Focus(focused) => self.focus_changed(focused),
             Msg::Drag => window::drag(self.window),
@@ -216,6 +218,8 @@ impl Launcher {
                     iced::exit()
                 }
             }
+            #[cfg(windows)]
+            desktop::Event::Toggle if self.search_needs_activation() => self.show(),
             desktop::Event::Toggle if self.visible => {
                 self.hide();
                 Task::none()
@@ -228,6 +232,10 @@ impl Launcher {
     }
 
     fn focus_changed(&mut self, focused: bool) -> Task<Msg> {
+        #[cfg(windows)]
+        {
+            self.pending_search = None;
+        }
         // Windows 置顶显示并不保证先收到 Focused。超级面板必须响应首次 Unfocused。
         let lost = self.visible
             && (self.focused || (cfg!(windows) && self.page == Page::Super))
