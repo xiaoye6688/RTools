@@ -46,8 +46,11 @@ Windows 的超级面板和快捷搜索共用一个浮窗，不单独显示任务
 在「我的插件 → 可选媒体插件」或「超级面板」里分别管理 FFmpeg 和 yt-dlp。开关只控制面板入口。安装包不含这两个工具，打开设置时不会执行它们或联网。
 
 - 已安装时，点「检测版本」读取并记录版本。悬停版本可查看路径。支持系统 PATH、macOS 常用的 Homebrew 和 MacPorts 路径，以及应用旁边的 `tools/`、`bin/` 和 Mac 应用包中的 `Contents/Resources/tools/`。存在多个来源时可以切换。
-- 点「检查更新」查看独立版的发布版本和大小。点「下载独立版」或「更新独立版」后，RTools 会校验下载包的 SHA-256，运行版本检测，成功后切换到新副本。下载可取消，失败后保留旧配置。不会改动系统安装或随附工具。
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases) 使用官方发布包。FFmpeg 在 Windows x64 使用 [Gyan](https://github.com/GyanD/codexffmpeg/releases)，Windows ARM64 使用 [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases)，macOS 使用 [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static/releases)。不同来源的版本和编码器可能不同，更新只对独立副本生效。
+- 点「检查更新」查看独立版的发布版本和大小。点「下载独立版」或「更新独立版」后，RTools 会校验下载包的 SHA-256，运行版本检测，成功后切换到新副本。下载可取消，失败后保留旧配置。这两个独立版操作不会改动系统安装或随附工具。
+- 要保留原来的安装方式，切到对应的系统版或随附版，点「检查更新 → 更新原文件」。先核对程序、实际版本和路径，再点「确认更新」。取消确认不改文件。检查更新显示的是独立版发布信息，原安装渠道可用的版本可能不同。
+- **普通单文件**在原目录暂存，校验摘要并运行版本检测。仅实际版本升高才替换，保留同目录下带随机后缀的 `.bak` 备份。配置写入失败会尝试还原。需要手动回退时，先退出正在使用该工具的程序，再用备份恢复原文件名。更换 FFmpeg 构建可能改变可用的编码器。
+- **包管理器安装**通过原渠道定向升级。支持可识别的 Windows 当前用户 WinGet 便携包、已注册 Python 环境的 pip 版 yt-dlp，以及 macOS 标准 Homebrew 安装。包管理器决定安装版本和路径，开始后不能取消，不创建单文件备份。如无法识别安装来源或程序由其他启动器、符号链接或签名应用管理，请用原渠道更新或下载独立版。
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases) 使用官方发布包。FFmpeg 在 Windows x64 使用 [Gyan](https://github.com/GyanD/codexffmpeg/releases)，Windows ARM64 使用 [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases)，macOS 使用 [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static/releases)。这些来源用于下载独立版及更新普通单文件。
 
 ### 使用媒体工具
 

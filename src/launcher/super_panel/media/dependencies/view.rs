@@ -32,7 +32,10 @@ impl Entry {
     fn status(&self) -> String {
         match self.job {
             Some(Job::Check) => tr("正在检查更新…").into(),
-            Some(Job::Install) => {
+            Some(Job::UpdateOriginal) if !self.cancellable() => {
+                tr("正在通过原安装渠道更新…").into()
+            }
+            Some(Job::Install | Job::UpdateOriginal) => {
                 if self.progress.cancelled() {
                     return tr("正在取消…").into();
                 }
@@ -48,6 +51,9 @@ impl Entry {
             }
             Some(_) => tr("正在检测…").into(),
             None => {
+                if let Some(notice) = &self.notice {
+                    return notice.clone();
+                }
                 if let Some(release) = &self.release {
                     let current = self.info.as_ref().and_then(|v| v.tag.as_deref());
                     if current == Some(release.version.as_str()) {
@@ -69,10 +75,19 @@ impl Entry {
         let active = info.and_then(|i| i.active);
         let mut buttons = row![].align_y(Center).spacing(4);
         if self.job.is_some() {
-            if self.job == Some(Job::Install) && !self.progress.cancelled() {
+            if self.cancellable() && !self.progress.cancelled() {
                 buttons = buttons.push(pill(tr("取消"), message(tool, Command::Cancel)));
             }
             return buttons.into();
+        }
+        if self.plan.is_some() {
+            return row![
+                pill(tr("取消"), message(tool, Command::Dismiss(self.seq))),
+                action(tr("确认更新"), message(tool, Command::Confirm(self.seq)))
+            ]
+            .align_y(Center)
+            .spacing(6)
+            .into();
         }
         let start = |job| message(tool, Command::Start(job));
         if let Some(info) = info {
@@ -97,6 +112,15 @@ impl Entry {
         buttons = buttons
             .push(pill(tr("检测版本"), start(Job::Detect)))
             .push(pill(tr("检查更新"), start(Job::Check)));
+        if self.release.is_some()
+            && matches!(active, Some(Source::System | Source::Bundled))
+            && info.and_then(|i| i.path(active)).is_some()
+        {
+            buttons = buttons.push(pill(
+                tr("更新原文件"),
+                message(tool, Command::Review(self.seq)),
+            ));
+        }
         buttons
             .push(offer.map(|title| action(title, start(Job::Install))))
             .wrap()
@@ -151,8 +175,30 @@ impl Entry {
         .spacing(12)
         .align_y(Center);
         let status = self.status();
+        let confirm = self
+            .plan
+            .as_ref()
+            .filter(|_| self.job.is_none())
+            .map(|plan| {
+                let explanation = if let Some(channel) = plan.channel() {
+                    trf!(
+                        "由 {} 更新原安装，版本以该渠道为准。开始后无法取消。",
+                        channel
+                    )
+                } else {
+                    tr("替换此文件会影响其他应用。构建选项可能不同，旧文件会备份到同一目录。")
+                        .to_owned()
+                };
+                column![
+                    style::line(),
+                    text(format!("{} · {}", plan.version, plan.path.display())).size(12),
+                    text(explanation).size(12).style(secondary)
+                ]
+                .spacing(5)
+            });
         let controls = column![]
             .push((!status.is_empty()).then(|| text(status).size(12).style(style::accent)))
+            .push(confirm)
             .push(container(self.controls(tool)).align_right(Fill))
             .spacing(4);
         let error = self
@@ -174,7 +220,7 @@ impl Launcher {
         column![
             text(tr("可选媒体插件")).font(BOLD).size(15),
             text(tr(
-                "可直接使用系统工具。独立下载后自动切换，不会覆盖系统安装。悬停版本可查看路径。"
+                "独立下载不会覆盖原安装。检查更新后也可更新原文件，确认前可核对路径。"
             ))
             .size(12)
             .style(secondary),
@@ -187,7 +233,27 @@ impl Launcher {
 }
 
 impl Manager {
-    pub(super) fn samples(&mut self) {
+    pub(in crate::launcher::super_panel) fn sample_update(&mut self, confirm: bool) {
+        self.samples();
+        self.entries[0].release = Some(super::Release::sample(Tool::Ffmpeg, "9.1", 119_467_219));
+        if confirm {
+            self.entries[0].plan = Some(super::Original::sample(Tool::Ffmpeg));
+        }
+        self.entries[1].info = Some(Catalog {
+            active: Some(Source::System),
+            available: vec![(Source::System, "Tools/yt-dlp".into())],
+            version: Some("2025.06.30".into()),
+            tag: None,
+        });
+        self.entries[1].release = Some(super::Release::sample(
+            Tool::YtDlp,
+            "2026.12.12",
+            23_676_803,
+        ));
+    }
+
+    pub(in crate::launcher::super_panel) fn samples(&mut self) {
+        *self = Self::default();
         self.entries[0].info = Some(Catalog {
             active: Some(Source::System),
             available: vec![(Source::System, "Tools/ffmpeg".into())],

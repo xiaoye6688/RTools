@@ -241,6 +241,8 @@ fn suite_caption(page: &str) -> (&str, &str) {
         "super-grid-key" => ("超级面板", "键盘选择工具"),
         "super-unconfigured" => ("超级面板", "未配置常用工具"),
         "super-settings" => ("超级面板", "面板设置"),
+        "super-update" => ("超级面板", "原文件与独立版更新"),
+        "super-confirm" => ("超级面板", "更新前核对安装位置"),
         "super-models" => ("超级面板", "选择模型"),
         "super-ai" => ("超级面板", "AI 工具"),
         "super-plugin" => ("超级面板", "插件操作"),

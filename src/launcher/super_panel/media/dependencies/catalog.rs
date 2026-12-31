@@ -1,4 +1,9 @@
-//! 每个工具有自己的版本和来源。系统路径和应用随附目录只读，更新只发布到私有副本。
+//! 独立安装与原位置更新分开处理，后者必须来自已确认的来源快照。
+mod original;
+mod packages;
+pub(super) use original::Original;
+#[cfg(windows)]
+pub(super) use packages::refreshed;
 mod publish;
 #[cfg(test)]
 mod tests;
@@ -289,10 +294,21 @@ impl Repository {
         ensure_active(progress)?;
         let state = self.load()?;
         self.prepare()?;
+        let (stage, new) = self.download_to(&self.root, release, progress)?;
+        self.publish(state, stage, new, progress)
+    }
+
+    // 原位置更新在目标文件旁暂存，避免跨卷重命名。两种安装共用摘要和实际版本校验。
+    fn download_to(
+        &self,
+        directory: &Path,
+        release: &Release,
+        progress: &Progress,
+    ) -> Result<(tempfile::TempDir, Installation), String> {
         let stage = tempfile::Builder::new()
             .prefix(".install-")
-            .tempdir_in(&self.root)
-            .map_err(|_| tr(SAVE))?;
+            .tempdir_in(directory)
+            .map_err(|_| tr(release::SAVE))?;
         let path = stage.path().join(self.tool.filename());
         release::download(self.tool, release, &path, progress)?;
         ensure_active(progress)?;
@@ -312,7 +328,7 @@ impl Repository {
             version,
             sha256,
         };
-        self.publish(state, stage, new, progress)
+        Ok((stage, new))
     }
 }
 

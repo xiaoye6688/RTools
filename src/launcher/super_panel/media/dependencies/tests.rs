@@ -57,6 +57,25 @@ fn bounded_configuration_and_managed_integrity() {
 }
 
 #[test]
+fn original_update_requires_the_exact_confirmation_shown() {
+    let tool = Tool::YtDlp;
+    let mut entry = Entry {
+        seq: 10,
+        release: Some(Release::sample(tool, "2026.1", 12)),
+        ..Default::default()
+    };
+    let _ = entry.update(tool, Command::Confirm(10));
+    let _ = entry.update(tool, Command::Start(Job::UpdateOriginal));
+    assert!(entry.job.is_none());
+    entry.plan = Some(Original::sample(tool));
+    let _ = entry.update(tool, Command::Confirm(9));
+    assert!(entry.job.is_none());
+    let _ = entry.update(tool, Command::Dismiss(10));
+    let _ = entry.update(tool, Command::Confirm(10));
+    assert!(entry.job.is_none() && entry.plan.is_none());
+}
+
+#[test]
 fn stale_transfer_never_replaces_a_newer_scan() {
     let mut entry = Entry {
         seq: 7,

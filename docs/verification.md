@@ -64,6 +64,7 @@ cargo run --locked -p rtools -- --smoke-test --smoke-capture
 | `clipboard*.png` | 用合成记录检查主题、收藏筛选和图片预览，不读取真实剪贴板 |
 | `monitor*.png` | 模拟进程列表的滚动、筛选、右键菜单和确认框，不结束真实进程 |
 | `about.png` | 打开关于窗口，验证项目链接和构建信息的布局，不启动浏览器 |
+| `super-update.png`、`super-confirm.png` | 检查独立下载与原文件更新按钮和路径确认，使用模拟版本，不下载或执行外部程序 |
 | `settings-import.png` | 用合成配置检查文件名、变化项与确认按钮，不启动系统对话框 |
 | `webdav.png`、`webdav-preview.png` | 用虚构账号检查同步表单和覆盖前预览，不读取本机连接，也不访问云端 |
 | `startup-*.png`、`hotkey-*.png` | 模拟启动项与按键冲突，不改动系统配置 |

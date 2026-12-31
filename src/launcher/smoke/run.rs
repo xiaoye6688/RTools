@@ -110,6 +110,8 @@ impl Run {
                     "super-formats",
                     "super-empty",
                     "super-settings",
+                    "super-update",
+                    "super-confirm",
                     "super-models",
                     "super-ai",
                     #[cfg(feature = "legacy-js")]

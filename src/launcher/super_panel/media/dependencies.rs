@@ -5,7 +5,7 @@ mod view;
 
 use super::super::{Event, Launcher, Msg};
 use crate::task::blocking;
-use catalog::{Catalog, Source};
+use catalog::{Catalog, Original, Source};
 use iced::Task;
 use release::Release;
 use rtools_i18n::tr;
@@ -71,6 +71,8 @@ enum Job {
     Detect,
     Check,
     Install,
+    Review,
+    UpdateOriginal,
     Select(Source),
 }
 
@@ -80,6 +82,9 @@ pub(in crate::launcher) struct Action(Tool, Command);
 #[derive(Clone)]
 enum Command {
     Start(Job),
+    Review(u64),
+    Confirm(u64),
+    Dismiss(u64),
     Cancel,
     Done(u64, Result<Box<Outcome>, String>),
 }
@@ -88,6 +93,8 @@ enum Command {
 struct Outcome {
     catalog: Catalog,
     release: Option<Release>,
+    plan: Option<Original>,
+    notice: Option<String>,
 }
 
 #[derive(Default)]
@@ -102,17 +109,46 @@ struct Entry {
     progress: Arc<Progress>,
     info: Option<Catalog>,
     release: Option<Release>,
+    plan: Option<Original>,
+    notice: Option<String>,
     error: Option<String>,
+}
+
+struct Request {
+    known: Option<Release>,
+    displayed: Option<Catalog>,
+    confirmed: Option<Original>,
 }
 
 fn execute(
     tool: Tool,
     job: Job,
-    known: Option<Release>,
+    request: Request,
     progress: &Progress,
 ) -> Result<Box<Outcome>, String> {
-    let repo = catalog::Repository::new(tool);
+    let Request {
+        known,
+        displayed,
+        confirmed,
+    } = request;
+    let mut repo = catalog::Repository::new(tool);
+    let mut plan = None;
+    let mut notice = None;
     let release = match job {
+        Job::Review => {
+            let info = displayed
+                .filter(|_| known.is_some())
+                .ok_or_else(|| tr("请先检查更新"))?;
+            plan = Some(repo.review(&info, progress)?);
+            known
+        }
+        Job::UpdateOriginal => {
+            let (Some(plan), Some(release)) = (confirmed, known) else {
+                return Err(tr("请先检查更新").into());
+            };
+            notice = Some(repo.update_original(&plan, &release, progress)?);
+            None
+        }
         Job::Check => {
             repo.verify_managed()?;
             Some(release::check(tool)?)
@@ -141,7 +177,15 @@ fn execute(
     Ok(Box::new(Outcome {
         catalog: repo.scan()?,
         release,
+        plan,
+        notice,
     }))
+}
+
+#[cfg(windows)]
+pub(super) fn refreshed(name: &str, previous: &std::path::Path) -> Option<PathBuf> {
+    let tool = Tool::ALL.into_iter().find(|tool| tool.name() == name)?;
+    catalog::refreshed(tool, previous)
 }
 
 fn message(tool: Tool, cmd: Command) -> Msg {
@@ -149,31 +193,66 @@ fn message(tool: Tool, cmd: Command) -> Msg {
 }
 
 impl Entry {
+    fn cancellable(&self) -> bool {
+        self.job == Some(Job::Install)
+            || (self.job == Some(Job::UpdateOriginal)
+                && self.plan.as_ref().is_some_and(|p| p.channel().is_none()))
+    }
+
     fn update(&mut self, tool: Tool, command: Command) -> Task<Msg> {
+        let command = match command {
+            Command::Start(Job::Review | Job::UpdateOriginal) => return Task::none(),
+            Command::Review(seq)
+                if self.seq == seq && self.release.is_some() && self.plan.is_none() =>
+            {
+                Command::Start(Job::Review)
+            }
+            Command::Confirm(seq) if self.seq == seq && self.plan.is_some() => {
+                Command::Start(Job::UpdateOriginal)
+            }
+            Command::Dismiss(seq) if self.seq == seq && self.job.is_none() => {
+                self.plan = None;
+                return Task::none();
+            }
+            other => other,
+        };
         match command {
             Command::Start(job) if self.job.is_none() => {
                 self.seq = self.seq.wrapping_add(1);
                 let seq = self.seq;
                 self.job = Some(job);
                 self.error = None;
+                self.notice = None;
+                if job != Job::UpdateOriginal {
+                    self.plan = None;
+                }
                 self.progress = Arc::default();
                 let progress = self.progress.clone();
                 if matches!(job, Job::Scan | Job::Check) {
                     self.release = None;
                 }
-                let known = self.release.clone();
+                let request = Request {
+                    known: self.release.clone(),
+                    displayed: self.info.clone(),
+                    confirmed: self.plan.clone(),
+                };
                 return blocking(
-                    move || execute(tool, job, known, &progress),
+                    move || execute(tool, job, request, &progress),
                     move |result| message(tool, Command::Done(seq, result)),
                 );
             }
-            Command::Cancel => self.progress.cancel.store(true, Ordering::Release),
+            Command::Cancel if self.cancellable() => {
+                self.progress.cancel.store(true, Ordering::Release)
+            }
             Command::Done(seq, result) if self.seq == seq && self.job.is_some() => {
                 self.job = None;
+                self.plan = None;
                 match result {
                     Ok(out) => {
                         self.info = Some(out.catalog);
                         self.release = out.release;
+                        self.plan = out.plan;
+                        self.notice = out.notice;
                     }
                     Err(error) => {
                         self.release = None;
@@ -205,7 +284,7 @@ impl Launcher {
                 .dependencies
                 .entries
                 .iter()
-                .any(|entry| entry.job == Some(Job::Install))
+                .any(Entry::cancellable)
         {
             iced::time::every(std::time::Duration::from_millis(200))
                 .map(|_| Msg::Super(Event::DependencyProgress))

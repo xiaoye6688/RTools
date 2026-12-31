@@ -47,7 +47,21 @@ fn locate(tool: &str, dirs: impl Iterator<Item = PathBuf>, cwd: &Path) -> Option
     let name = format!("{tool}{}", env::consts::EXE_SUFFIX);
     for dir in dirs.filter(|dir| local(dir)) {
         let candidate = dir.join(&name);
-        if !candidate.is_file() || !dir.canonicalize().is_ok_and(|path| path != cwd) {
+        // WinGet 的便携包升级后目录名可能变化，当前进程的 PATH 仍是旧值。
+        #[cfg(windows)]
+        let candidate = if candidate.exists() {
+            candidate
+        } else if let Some(current) = super::dependencies::refreshed(tool, &candidate) {
+            current
+        } else {
+            continue;
+        };
+        if !candidate.is_file()
+            || candidate
+                .parent()
+                .and_then(|p| p.canonicalize().ok())
+                .is_none_or(|path| path == cwd)
+        {
             continue;
         }
         #[cfg(unix)]

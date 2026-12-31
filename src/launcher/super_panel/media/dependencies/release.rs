@@ -13,7 +13,7 @@ use std::{
 use tempfile::NamedTempFile;
 
 const INVALID: &str = "无法验证工具的发布信息，请稍后重试";
-const SAVE: &str = "无法保存工具，请检查目录权限和可用空间";
+pub(super) const SAVE: &str = "无法保存工具，请检查目录权限和可用空间";
 const BAD_ARCHIVE: &str = "工具压缩包缺少有效的独立程序";
 const WRONG_SIZE: &str = "更新包大小不符，请重新下载";
 const MAX_DOWNLOAD: u64 = 256 * 1024 * 1024;
@@ -27,6 +27,20 @@ pub(in crate::launcher::super_panel) struct Release {
     url: String,
     digest: String,
     entry: Option<String>,
+}
+
+impl Release {
+    // 仅用于离屏视图，缺少可执行的下载地址与有效摘要。
+    pub(super) fn sample(tool: Tool, version: &str, size: u64) -> Self {
+        Self {
+            tool,
+            version: version.into(),
+            size,
+            url: String::new(),
+            digest: String::new(),
+            entry: None,
+        }
+    }
 }
 
 /// 只查询当前平台可校验的稳定版，不下载或运行任何程序。

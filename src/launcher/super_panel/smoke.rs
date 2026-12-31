@@ -91,6 +91,22 @@ impl Launcher {
             "super-empty" => self.present_panel(Ok(Selection::Empty), false),
             "super-empty-up" | "super-compact" | "super-compact-dark" | "super-grid-key"
             | "super-unconfigured" => self.sample_shortcuts(page),
+            "super-settings" | "super-update" | "super-confirm" | "super-models" | "super-ai" => {
+                self.sample_settings(page)
+            }
+            _ => unreachable!(),
+        };
+        let capture = if matches!(page, "super-compare" | "super-format") {
+            self.capture_drawn()
+        } else {
+            // 设置页在单独的主窗口中，等窗口创建完成后再取得对应的窗口 ID。
+            self.smoke_after(650, Step::Capture)
+        };
+        Task::batch([action, capture])
+    }
+
+    fn sample_settings(&mut self, page: &str) -> Task<Msg> {
+        match page {
             "super-settings" => {
                 #[cfg(windows)]
                 self.check_panel_dismissal();
@@ -99,7 +115,14 @@ impl Launcher {
                 assert_eq!(self.state.settings.super_panel.gesture, "middle-hold");
                 self.open_section(Section::Super, None)
             }
+            "super-update" | "super-confirm" => {
+                self.panel
+                    .dependencies
+                    .sample_update(page == "super-confirm");
+                Task::none()
+            }
             "super-models" => {
+                self.panel.dependencies.samples();
                 for change in [
                     Change::Provider(Service::Chat),
                     Change::Prompt("保留代码、产品名和 Markdown 格式。".into()),
@@ -122,15 +145,8 @@ impl Launcher {
                 assert!(!self.panel.draft.models.open);
                 Task::none()
             }
-            _ => unreachable!(),
-        };
-        let capture = if matches!(page, "super-compare" | "super-format") {
-            self.capture_drawn()
-        } else {
-            // 设置页在单独的主窗口中，等窗口创建完成后再取得对应的窗口 ID。
-            self.smoke_after(650, Step::Capture)
-        };
-        Task::batch([action, capture])
+            _ => unreachable!("仅处理面板设置"),
+        }
     }
 
     fn sample_shortcuts(&mut self, page: &str) -> Task<Msg> {
