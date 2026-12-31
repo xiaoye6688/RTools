@@ -42,23 +42,24 @@ impl Panel {
         let s = &self.session;
         match &s.file_page {
             Page::Hashing => tr("正在计算文件 Hash…").into(),
-            Page::Hashes(_) => tr("文件 Hash").into(),
+            Page::Hashes(_) => self.file_heading(tr("文件 Hash")),
             Page::Inspecting => tr("正在解析视频…").into(),
             Page::Online(info) => shorten(&info.title, 30),
             Page::Formats(Action::Video) => tr("视频格式转换").into(),
             Page::Formats(_) => tr("音频格式转换").into(),
-            Page::List => {
-                let count = trf!("已选 {} 项", s.files.len());
-                let Some(path) = s.files.first() else {
-                    return count;
-                };
-                let first = path
-                    .file_name()
-                    .unwrap_or(path.as_os_str())
-                    .to_string_lossy();
-                format!("{count}   ·   {}", shorten(&first, 23))
-            }
+            Page::List => self.file_heading(&trf!("已选 {} 项", s.files.len())),
         }
+    }
+
+    fn file_heading(&self, title: &str) -> String {
+        let Some(path) = self.session.files.first() else {
+            return title.to_owned();
+        };
+        let first = path
+            .file_name()
+            .unwrap_or(path.as_os_str())
+            .to_string_lossy();
+        format!("{title}   ·   {}", shorten(&first, 23))
     }
 
     fn file_note(&self) -> Option<String> {
@@ -203,10 +204,9 @@ impl Launcher {
         }
         let mut content = column![title].spacing(3);
         if hash {
-            let value = choice.hint.lines().next().unwrap_or_default();
             content = content.push(
                 container(
-                    text(shorten(value, 75))
+                    text(choice.hint)
                         .size(11)
                         .font(iced::Font::MONOSPACE)
                         .wrapping(text::Wrapping::Glyph)
