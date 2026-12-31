@@ -8,6 +8,7 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 mod cache;
 pub(crate) mod download;
+mod github;
 #[cfg(test)]
 mod tests;
 pub(crate) use cache::{FALLBACK_AGE, RETRY, Report, check};
@@ -94,45 +95,34 @@ fn rate_limit(headers: &ureq::http::HeaderMap, now: u64) -> Failure {
     Failure::RetryAt(until.max(now.saturating_add(60)))
 }
 
-fn fetch() -> Result<Metadata, Failure> {
+fn agent() -> ureq::Agent {
     let tls = TlsConfig::builder()
         .provider(TlsProvider::NativeTls)
         .root_certs(RootCerts::PlatformVerifier)
         .build();
-    let agent = ureq::Agent::config_builder()
+    ureq::Agent::config_builder()
         .tls_config(tls)
         .https_only(true)
         .http_status_as_error(false)
         .max_redirects(0)
         .timeout_global(Some(Duration::from_secs(12)))
         .build()
-        .new_agent();
-    let mut response = agent
-        .get(LATEST)
-        .header("Accept", "application/vnd.github+json")
-        .header("User-Agent", "RTools")
-        .header("X-GitHub-Api-Version", "2026-03-10")
-        .call()
-        .map_err(|error| match error {
-            ureq::Error::Timeout(_) => "检查更新超时",
-            _ => "无法连接 GitHub，请稍后再试",
-        })?;
-    match response.status().as_u16() {
-        200 => {}
-        403 | 429 => return Err(rate_limit(response.headers(), now())),
-        503 if response.headers().contains_key("retry-after") => {
-            return Err(rate_limit(response.headers(), now()));
-        }
-        404 => return Err("GitHub 未找到正式版本".into()),
-        _ => return Err("GitHub 响应异常".into()),
+        .new_agent()
+}
+
+fn valid_sha256(hash: &str) -> bool {
+    hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn device(os: &str, arch: &str) -> Option<&'static str> {
+    // 与 packaging/release.py 的 DEVICES 一致。不支持的平台只能打开版本详情。
+    match (os, arch) {
+        ("windows", "x86_64") => Some("windows-x64"),
+        ("windows", "aarch64") => Some("windows-arm64"),
+        ("macos", "x86_64") => Some("macos-x64"),
+        ("macos", "aarch64") => Some("macos-arm64"),
+        _ => None,
     }
-    let bytes = response
-        .body_mut()
-        .with_config()
-        .limit(512 * 1024)
-        .read_to_vec()
-        .map_err(|_| "未能读取 GitHub 版本信息")?;
-    serde_json::from_slice(&bytes).map_err(|_| INVALID.into())
 }
 
 fn resolve(
@@ -157,14 +147,7 @@ fn resolve(
     if !remote.cmp_precedence(&installed).is_gt() {
         return Ok(None);
     }
-    // 与 packaging/release.py 的 DEVICES 一致。不支持的平台只能打开版本详情。
-    let target = match (os, arch) {
-        ("windows", "x86_64") => Some("windows-x64"),
-        ("windows", "aarch64") => Some("windows-arm64"),
-        ("macos", "x86_64") => Some("macos-x64"),
-        ("macos", "aarch64") => Some("macos-arm64"),
-        _ => None,
-    };
+    let target = device(os, arch);
     let asset = |suffix: &str| {
         let name = format!("RTools-{version}-{}{suffix}", target?);
         let url = format!("{RELEASES}/download/{tag}/{name}");
@@ -176,7 +159,7 @@ fn resolve(
                 && a.browser_download_url == url
         })?;
         let hash = asset.digest.as_deref()?.strip_prefix("sha256:")?;
-        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if !valid_sha256(hash) {
             return None;
         }
         Some(Package {

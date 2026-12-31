@@ -15,7 +15,7 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use url::Url;
 
 pub(super) const MAX_BYTES: u64 = 512 * 1024 * 1024;
-const MAX_REDIRECTS: usize = 4;
+pub(super) const MAX_REDIRECTS: usize = 4;
 const INVALID_URL: &str = "更新包下载地址无效";
 const WRONG_SIZE: &str = "更新包大小不符，请重新下载";
 const SAVE_ERROR: &str = "无法保存更新包，请检查下载目录权限和可用空间";
@@ -47,7 +47,7 @@ fn check_cancelled(cancelled: &AtomicBool) -> Result<(), String> {
     Ok(())
 }
 
-fn trusted(url: Url) -> Result<Url, String> {
+pub(super) fn trusted(url: Url) -> Result<Url, String> {
     if url.scheme() != "https"
         || !url.username().is_empty()
         || url.password().is_some()

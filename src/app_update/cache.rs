@@ -1,6 +1,10 @@
 //! 自动查询跨重启复用公开元数据。缓存命中时仍按当前应用版本、系统和架构重新校验。
 
-use super::{Failure, Metadata, Release, fetch, resolve};
+use super::{
+    Failure, Metadata, Release,
+    github::{self, Cooldowns},
+    resolve,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     env::consts,
@@ -32,6 +36,8 @@ struct Snapshot {
     metadata: Option<Metadata>,
     failed_at: Option<u64>,
     limited_until: u64,
+    #[serde(default)]
+    sources: Option<Cooldowns>,
 }
 
 impl Snapshot {
@@ -101,6 +107,10 @@ impl Snapshot {
     }
 
     fn cached(&self, now: u64, manual: bool, current: &str) -> Option<Report> {
+        // 旧版只访问 REST。上次失败时必须试用新通道，不能把更早的成功当成本次结果。
+        if self.sources.is_none() && (self.limited_until != 0 || self.failed_at.is_some()) {
+            return None;
+        }
         // 手动刷新可以绕过一般缓存，但仍须遵守 GitHub 的限流时间。
         if self.limited_until > now && self.limited_until <= super::MAX_DEADLINE {
             return Some(self.retry(now, current, Failure::RetryAt(self.limited_until)));
@@ -123,12 +133,13 @@ impl Snapshot {
 
 /// 在工作线程读取或刷新独立缓存。缓存目录只读时仍然返回本次查询的结果。
 pub(crate) fn check(manual: bool) -> Report {
+    let current = env!("CARGO_PKG_VERSION");
     query(
         &rtools_store::data_dir(),
         super::now(),
         manual,
-        env!("CARGO_PKG_VERSION"),
-        fetch,
+        current,
+        |limits| github::fetch(current, consts::OS, consts::ARCH, limits),
     )
 }
 
@@ -137,13 +148,17 @@ fn query(
     now: u64,
     manual: bool,
     current: &str,
-    request: impl FnOnce() -> Result<Metadata, Failure>,
+    request: impl FnOnce(&mut Cooldowns) -> Result<Metadata, Failure>,
 ) -> Report {
     let mut snapshot = Snapshot::load(dir).unwrap_or_default();
     if let Some(report) = snapshot.cached(now, manual, current) {
         return report;
     }
-    let outcome = request().and_then(|metadata| {
+    let limits = snapshot.sources.get_or_insert_with(|| Cooldowns {
+        api: std::mem::take(&mut snapshot.limited_until),
+        web: 0,
+    });
+    let outcome = request(limits).and_then(|metadata| {
         let release = resolve(&metadata, current, consts::OS, consts::ARCH)?;
         Ok((metadata, release))
     });
@@ -152,6 +167,7 @@ fn query(
             snapshot = Snapshot {
                 checked_at: now,
                 metadata: Some(metadata),
+                sources: snapshot.sources,
                 ..Default::default()
             };
             Report {

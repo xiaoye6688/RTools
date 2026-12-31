@@ -2,6 +2,16 @@ use super::*;
 use crate::app_update::{RELEASES, rate_limit, tests::release};
 use tempfile::tempdir;
 
+fn query(
+    dir: &Path,
+    time: u64,
+    manual: bool,
+    current: &str,
+    request: impl FnOnce() -> Result<Metadata, Failure>,
+) -> Report {
+    super::query(dir, time, manual, current, |_| request())
+}
+
 const NOW: u64 = 1_800_000_000;
 const VERSION: &str = "0.1.3";
 
@@ -113,13 +123,14 @@ fn accepts_delta_seconds_or_http_date_and_ignores_unrelated_quota_reset() {
 }
 
 #[test]
-fn previous_release_limit_without_a_failure_timestamp_still_blocks_requests() {
+fn shared_limit_without_a_failure_timestamp_still_blocks_requests() {
     let d = tempdir().unwrap();
     Snapshot {
         checked_at: NOW - 2 * 86400,
         metadata: Some(latest().unwrap()),
         failed_at: None,
         limited_until: NOW + 3600,
+        sources: Some(Cooldowns::default()),
     }
     .save(d.path())
     .unwrap();
@@ -130,6 +141,27 @@ fn previous_release_limit_without_a_failure_timestamp_still_blocks_requests() {
     }
     let fresh = query(d.path(), NOW + 3600, false, "0.10.2", latest);
     assert!(fresh.warning.is_none() && fresh.available.is_none());
+}
+
+#[test]
+fn upgrading_during_an_api_limit_immediately_tries_the_release_link() {
+    let d = tempdir().unwrap();
+    let snapshot = serde_json::json!({
+        "checked_at": NOW - 60, "metadata": release(), "failed_at": NOW - 10,
+        "limited_until": NOW + 600
+    });
+    fs::write(d.path().join(CACHE), snapshot.to_string()).unwrap();
+    let report = super::query(d.path(), NOW, false, VERSION, |limits| {
+        assert_eq!(limits.api, NOW + 600);
+        assert_eq!(limits.web, 0);
+        latest()
+    });
+    assert!(report.warning.is_none());
+    assert!(report.available.is_some());
+    assert_eq!(report.checked_at, NOW);
+    let saved = Snapshot::load(d.path()).unwrap();
+    assert_eq!(saved.sources.unwrap().api, NOW + 600);
+    assert_eq!(saved.limited_until, 0);
 }
 
 #[test]
