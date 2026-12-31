@@ -32,7 +32,17 @@ use std::{
 use translation::{Language, Service, TranslationMode};
 
 const MAX_TEXT: usize = 64 * 1024;
-const MAX_TOOLS: usize = 5;
+pub(super) const MAX_TOOLS: usize = 5;
+pub(super) const FAVORITES: [[&str; 5]; 2] = [
+    [
+        "screenshot",
+        "ocr",
+        "color-picker",
+        "clipboard",
+        "calculator",
+    ],
+    ["qr-code", "json-format", "file-compare", "image", "archive"],
+];
 const COLUMNS: usize = 3;
 
 pub(super) fn trigger(id: &str) -> PanelTrigger {
@@ -70,6 +80,7 @@ pub(super) enum Event {
     Language(Language),
     Configure(preferences::Change),
     Dependency(media::dependencies::Action),
+    DependencyProgress,
 }
 
 // 文本、译文和密钥都不能随 Iced 的消息调试输出。
@@ -282,6 +293,7 @@ impl Launcher {
             }
             Event::Configure(change) => return self.configure_panel(change),
             Event::Dependency(action) => return self.dependency_action(action),
+            Event::DependencyProgress => return Task::none(),
             Event::Converted(ticket, result) => self.panel.finish_conversion(ticket, result),
             Event::DismissTransfer(ticket) => self.panel.dismiss_transfer(ticket),
             _ if !self.visible || self.page != Page::Super => (),

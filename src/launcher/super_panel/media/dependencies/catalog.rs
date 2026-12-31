@@ -1,4 +1,8 @@
 //! 每个工具有自己的版本和来源。系统路径和应用随附目录只读，更新只发布到私有副本。
+mod publish;
+#[cfg(test)]
+mod tests;
+
 use super::super::installed;
 use super::{Progress, Release, Tool, release};
 use crate::launcher::super_panel::online;
@@ -31,6 +35,8 @@ struct Record {
     source: Option<Source>,
     installed: Option<Installation>,
     detected: Option<Detected>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    retired: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -76,6 +82,27 @@ fn file_ok(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0 && m.len() <= LIMIT)
 }
 
+fn executable(path: &Path) -> bool {
+    if !file_ok(path) {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        path.symlink_metadata()
+            .is_ok_and(|m| m.permissions().mode() & 0o100 != 0)
+    }
+    #[cfg(not(unix))]
+    true
+}
+
+fn ensure_active(progress: &Progress) -> Result<(), String> {
+    if progress.cancelled() {
+        return Err(tr("已取消").into());
+    }
+    Ok(())
+}
+
 fn digest(path: &Path) -> Result<String, String> {
     let file = File::open(path).map_err(|_| tr(DAMAGED))?;
     let mut hasher = Sha256::new();
@@ -92,13 +119,20 @@ fn fingerprint(path: &Path) -> Option<(u128, u64)> {
     Some((time.as_nanos(), meta.len()))
 }
 
+fn valid_hash(hash: &str) -> bool {
+    hash.len() == 64
+        && hash
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
 fn managed_path(root: &Path, tool: Tool, hash: &str) -> Option<PathBuf> {
-    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !valid_hash(hash) {
         return None;
     }
     let directory = root.join(hash);
     let path = directory.join(tool.filename());
-    (fs::symlink_metadata(directory).is_ok_and(|m| m.is_dir()) && file_ok(&path)).then_some(path)
+    (fs::symlink_metadata(directory).is_ok_and(|m| m.is_dir()) && executable(&path)).then_some(path)
 }
 
 impl Repository {
@@ -136,7 +170,9 @@ impl Repository {
         File::open(path)
             .and_then(|f| f.take(16385).read_to_end(&mut bytes))
             .map_err(|_| tr(SAVE))?;
-        serde_json::from_slice(&bytes).map_err(|_| tr(SAVE).to_owned())
+        let record: Record = serde_json::from_slice(&bytes).map_err(|_| tr(SAVE))?;
+        record.validate_retired()?;
+        Ok(record)
     }
 
     fn prepare(&self) -> Result<(), String> {
@@ -145,16 +181,20 @@ impl Repository {
         self.validate_directories()
     }
 
-    fn save(&self, record: Record) -> Result<(), String> {
+    fn save(&self, record: &Record, progress: Option<&Progress>) -> Result<(), String> {
+        record.validate_retired()?;
         self.prepare()?;
         let mut temp = tempfile::NamedTempFile::new_in(&self.root).map_err(|_| tr(SAVE))?;
-        let bytes = serde_json::to_vec(&record).map_err(|_| tr(SAVE))?;
+        let bytes = serde_json::to_vec(record).map_err(|_| tr(SAVE))?;
         if bytes.len() > 16384 {
             return Err(tr(SAVE).into());
         }
         temp.write_all(&bytes)
             .and_then(|_| temp.as_file().sync_all())
             .map_err(|_| tr(SAVE))?;
+        if let Some(progress) = progress {
+            ensure_active(progress)?;
+        }
         temp.persist(self.root.join("version.json"))
             .map_err(|_| tr(SAVE))?;
         Ok(())
@@ -194,7 +234,11 @@ impl Repository {
     }
 
     pub(super) fn scan(&self) -> Result<Catalog, String> {
-        Ok(self.describe(&self.load()?))
+        let mut state = self.load()?;
+        if self.first_access() {
+            self.clean_retired(&mut state);
+        }
+        Ok(self.describe(&state))
     }
 
     fn checked(&self, state: &Record, choice: Option<Source>) -> Result<PathBuf, String> {
@@ -239,10 +283,11 @@ impl Repository {
             stamp,
             size,
         });
-        self.save(state)
+        self.save(&state, Some(progress))
     }
 
     pub(super) fn install(&self, release: &Release, progress: &Progress) -> Result<(), String> {
+        ensure_active(progress)?;
         let state = self.load()?;
         self.prepare()?;
         let stage = tempfile::Builder::new()
@@ -251,13 +296,9 @@ impl Repository {
             .map_err(|_| tr(SAVE))?;
         let path = stage.path().join(self.tool.filename());
         release::download(self.tool, release, &path, progress)?;
-        if !file_ok(&path) || progress.cancelled() {
-            return Err(tr(if progress.cancelled() {
-                "已取消"
-            } else {
-                INVALID
-            })
-            .into());
+        ensure_active(progress)?;
+        if !file_ok(&path) {
+            return Err(tr(INVALID).into());
         }
         #[cfg(unix)]
         {
@@ -265,6 +306,7 @@ impl Repository {
             fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).map_err(|_| tr(SAVE))?;
         }
         let sha256 = digest(&path)?;
+        ensure_active(progress)?;
         let version = probe(self.tool, &path, progress)?;
         let new = Installation {
             tag: release.version.clone(),
@@ -272,79 +314,6 @@ impl Repository {
             sha256,
         };
         self.publish(state, stage, new, progress)
-    }
-
-    // 只修复清单指向的文件。保留用户修改过的程序和同目录其他内容。
-    pub(super) fn repair(&self, stage: &Path, dest: &Path) -> Result<(), String> {
-        let mut original = None;
-        if let Ok(meta) = fs::symlink_metadata(dest) {
-            if !meta.is_file() {
-                return Err(tr(DAMAGED).into());
-            }
-            let backup = tempfile::Builder::new()
-                .prefix(".damaged-")
-                .tempdir_in(&self.root)
-                .map_err(|_| tr(SAVE))?;
-            let saved = backup.keep().join(self.tool.filename());
-            fs::rename(dest, &saved).map_err(|_| tr(SAVE))?;
-            original = Some(saved);
-        }
-        let temp = tempfile::TempPath::try_from_path(stage.join(self.tool.filename()))
-            .map_err(|_| tr(SAVE))?;
-        if temp.persist_noclobber(dest).is_err() {
-            if let Some(saved) = original
-                && matches!(dest.try_exists(), Ok(false))
-            {
-                let _ = fs::rename(saved, dest);
-            }
-            return Err(tr(SAVE).into());
-        }
-        Ok(())
-    }
-
-    fn publish(
-        &self,
-        mut state: Record,
-        stage: tempfile::TempDir,
-        new: Installation,
-        progress: &Progress,
-    ) -> Result<(), String> {
-        if progress.cancelled() {
-            return Err(tr("已取消").into());
-        }
-        let root = self.root.join(&new.sha256);
-        if !root.try_exists().map_err(|_| tr(SAVE))? {
-            fs::rename(stage.path(), &root).map_err(|_| tr(SAVE))?;
-        } else {
-            if !fs::symlink_metadata(&root).is_ok_and(|m| m.is_dir()) {
-                return Err(tr(DAMAGED).into());
-            }
-            let file = root.join(self.tool.filename());
-            let valid = file_ok(&file) && digest(&file).is_ok_and(|hash| hash == new.sha256);
-            if !valid {
-                if state
-                    .installed
-                    .as_ref()
-                    .is_none_or(|old| old.sha256 != new.sha256)
-                {
-                    return Err(tr(DAMAGED).into());
-                }
-                self.repair(stage.path(), &file)?;
-            }
-        }
-        let old = state.installed.replace(new);
-        state.source = Some(Source::Managed);
-        self.save(state)?;
-        // 仅清理清单中的旧副本，校验失败、用户添加的文件或仍在运行的工具原样保留。
-        if let Some(old) = old
-            && self.root.join(&old.sha256) != root
-            && let Some(path) = managed_path(&self.root, self.tool, &old.sha256)
-            && digest(&path).is_ok_and(|hash| hash == old.sha256)
-            && fs::remove_file(path).is_ok()
-        {
-            let _ = fs::remove_dir(self.root.join(old.sha256));
-        }
-        Ok(())
     }
 }
 

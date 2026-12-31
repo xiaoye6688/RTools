@@ -42,24 +42,16 @@ fn bounded_configuration_and_managed_integrity() {
     let binary = repo.root.join(&hash).join(Tool::Ffmpeg.filename());
     std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
     std::fs::write(&binary, b"demo").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
     std::fs::write(&manifest, saved(&hash)).unwrap();
     assert_eq!(repo.resolve().unwrap(), binary);
     std::fs::write(&binary, b"changed").unwrap();
     assert!(repo.resolve().is_err());
     assert!(repo.verify_managed().is_err());
-    let stage = tempfile::tempdir_in(&repo.root).unwrap();
-    std::fs::write(stage.path().join(repo.tool.filename()), b"demo").unwrap();
-    repo.repair(stage.path(), &binary).unwrap();
-    repo.verify_managed().unwrap();
-    let backup = std::fs::read_dir(&repo.root)
-        .unwrap()
-        .flatten()
-        .find(|e| e.file_name().to_string_lossy().starts_with(".damaged-"))
-        .unwrap();
-    assert_eq!(
-        std::fs::read(backup.path().join(repo.tool.filename())).unwrap(),
-        b"changed"
-    );
     std::fs::write(&manifest, vec![b' '; 17000]).unwrap();
     assert!(repo.scan().is_err());
 }

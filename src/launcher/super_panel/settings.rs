@@ -141,16 +141,7 @@ impl Launcher {
             .spacing(10)
         ]
         .spacing(7);
-        for ids in [
-            [
-                "screenshot",
-                "ocr",
-                "color-picker",
-                "clipboard",
-                "calculator",
-            ],
-            ["qr-code", "json-format", "file-compare", "image", "archive"],
-        ] {
+        for ids in super::FAVORITES {
             let mut strip = row![].spacing(5);
             for id in ids {
                 let item = tool_item(id);

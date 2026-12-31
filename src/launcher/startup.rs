@@ -337,6 +337,7 @@ impl Launcher {
             events,
             iced::system::theme_changes().map(Msg::SystemTheme),
             self.update_subscription(),
+            self.dependency_subscription(),
             self.productivity.subscription().map(Msg::Productivity),
         ]);
         // 不依赖剪贴板或文件扫描的短周期定时器，关闭开关后取消订阅。
