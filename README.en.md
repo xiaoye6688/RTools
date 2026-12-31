@@ -68,7 +68,7 @@ cargo run --locked -p rtools -- --smoke-test
 
 Tests render offscreen by default and can run alongside your regular instance. Open the `index.html` path printed in the terminal to review the screenshots. [Test options and output directory](docs/verification.md#运行隔离测试)
 
-## Origins and license
+## License
 
-RTools is an independently maintained Rust rewrite of [ZToolsTeam/ZTools](https://github.com/ZToolsTeam/ZTools), licensed under the [GNU GPL v3.0](LICENSE).
+RTools is licensed under the [GNU GPL v3.0](LICENSE).
 Tool icons use Bold glyphs from [Phosphor Icons](https://github.com/phosphor-icons/core) under the [MIT license](assets/tools/PHOSPHOR-LICENSE.txt).

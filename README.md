@@ -68,7 +68,7 @@ cargo run --locked -p rtools -- --smoke-test
 
 默认离屏渲染，无需退出日常实例。按终端提示打开本轮的 `index.html` 查看截图。[专项测试与输出目录](docs/verification.md#运行隔离测试)
 
-## 来源与授权
+## 许可
 
-RTools 源自 [ZToolsTeam/ZTools](https://github.com/ZToolsTeam/ZTools)，以 Rust 重写并独立维护，采用 [GNU GPL v3.0](LICENSE) 许可。
+RTools 采用 [GNU GPL v3.0](LICENSE) 许可。
 工具图标使用 [Phosphor Icons](https://github.com/phosphor-icons/core) 的 Bold 字形，遵循 [MIT 许可](assets/tools/PHOSPHOR-LICENSE.txt)。
