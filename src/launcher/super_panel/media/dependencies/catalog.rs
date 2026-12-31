@@ -83,17 +83,16 @@ fn file_ok(path: &Path) -> bool {
 }
 
 fn executable(path: &Path) -> bool {
-    if !file_ok(path) {
-        return false;
-    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        path.symlink_metadata()
-            .is_ok_and(|m| m.permissions().mode() & 0o100 != 0)
+        file_ok(path)
+            && path
+                .symlink_metadata()
+                .is_ok_and(|m| m.permissions().mode() & 0o100 != 0)
     }
     #[cfg(not(unix))]
-    true
+    file_ok(path)
 }
 
 fn ensure_active(progress: &Progress) -> Result<(), String> {
