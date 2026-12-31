@@ -83,7 +83,11 @@ impl Panel {
                 .into();
         }
         let now = chrono::Local::now();
-        let list = column(entries.iter().map(|e| cards::item(e, self.selection, now))).spacing(7);
+        let list = column(entries.iter().map(|e| {
+            let thumbnail = self.thumbnails.as_ref().and_then(|map| map.get(&e.id));
+            cards::item(e, self.selection, now, thumbnail.cloned())
+        }))
+        .spacing(7);
         scroll::named(LIST, list)
     }
 

@@ -1,4 +1,7 @@
 //! 无窗口自检。只驱动应用自己的 Task 和组件树，不创建 winit 事件循环、托盘或系统窗口。
+#[cfg(test)]
+mod idle;
+
 use super::{Launcher, Msg, Run, State, desktop};
 use crate::style;
 use iced::{

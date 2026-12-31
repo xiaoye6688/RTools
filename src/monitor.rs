@@ -212,14 +212,19 @@ impl Panel {
         }
     }
 
+    /// 释放进程快照和筛选结果。保留排序和自动刷新偏好，旧采样不能恢复已关闭的列表。
+    pub(crate) fn close(&mut self) {
+        *self = Self {
+            sort: self.sort,
+            descending: self.descending,
+            automatic: self.automatic,
+            ticket: self.ticket.wrapping_add(1),
+            ..Self::default()
+        };
+    }
+
     pub fn open(&mut self) -> Task<Msg> {
-        self.prompt = None;
-        self.ending = None;
-        self.outcome = None;
-        self.query.clear();
-        self.data = Arc::default();
-        self.filtered.clear();
-        self.first = 0;
+        self.close();
         Task::batch([self.refresh(), operation::focus(SEARCH)])
     }
 

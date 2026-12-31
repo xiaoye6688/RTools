@@ -9,7 +9,6 @@ use iced::{Size, Subscription, Task, Theme, event, keyboard, window};
 use rtools_clipboard::History;
 use rtools_desktop as desktop;
 use rtools_store::State;
-use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 
@@ -221,7 +220,7 @@ impl Launcher {
             archives: Default::default(),
             monitor: Default::default(),
             snippets: Default::default(),
-            icon_queue,
+            icons: super::icons::Cache::new(icon_queue),
             state,
             library,
             plugin,
@@ -231,8 +230,6 @@ impl Launcher {
             smoke,
             background,
             notice,
-            icons: HashMap::new(),
-            requested: HashSet::new(),
             window,
             main_window: None,
             section: Section::Home,

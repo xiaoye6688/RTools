@@ -36,6 +36,16 @@ cargo test --locked --workspace
 cargo test --locked -p rtools --no-default-features
 ```
 
+## 检查重复布局的内存增长
+
+工作区测试和精简版测试都会运行[离屏内存回归测试](../src/launcher/smoke/offscreen/idle.rs)。单独查看各阶段的数据可执行以下命令。
+
+```sh
+cargo test --locked -p rtools idle_layout_memory_stays_bounded -- --nocapture
+```
+
+测试使用独立子进程和模拟应用。隐藏搜索窗、工作台、重新唤起搜索窗各预热 5 次，再连续处理 100 次定时消息并执行布局，模拟窗口没有收到绘制事件的情况。Windows 统计私有提交量，其他平台统计驻留内存。每个阶段的新增量须小于 16 MiB。耗时只用于同机对照，未计入真实窗口绘制和等待定时器的时间。
+
 ## 运行隔离测试
 
 ```sh

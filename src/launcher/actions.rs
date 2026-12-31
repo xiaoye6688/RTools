@@ -83,7 +83,7 @@ impl Launcher {
             Msg::Key(key, mods) if self.visible => self.key(key, mods),
             Msg::Key(_, _) => Task::none(),
             Msg::Apps(apps) => self.apps_loaded(apps),
-            Msg::Icon(target, handle) => self.icon_loaded(target, handle),
+            Msg::Icon(target, handle) => self.icons.finish(target, handle),
             Msg::Query(query) => self.query_changed(query),
             Msg::FileSearch(event) => self.file_event(event),
             Msg::Fetch(rev) => self.fetch_files(rev),
@@ -416,7 +416,6 @@ impl Launcher {
                     index.refresh();
                 }
                 self.icons.clear();
-                self.requested.clear();
                 self.apps_loading = true;
                 return scan();
             }

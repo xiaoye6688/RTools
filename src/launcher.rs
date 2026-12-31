@@ -8,6 +8,7 @@ mod context_menu;
 mod file_search;
 mod hotkeys;
 mod hub;
+mod icons;
 mod library;
 mod links;
 mod navigation;
@@ -37,14 +38,16 @@ use rtools_desktop as desktop;
 use rtools_search::FileIndex;
 use rtools_store::{Item, State};
 pub(crate) use startup::run;
-use std::{
-    collections::{HashMap, HashSet},
-    path::PathBuf,
-    sync::mpsc,
-    time::Duration,
-};
+use std::{path::PathBuf, sync::LazyLock, time::Duration};
 
 const LOGO: &[u8] = include_bytes!("../assets/rtools.png");
+
+// from_bytes 每次分配新 ID。复用同一个句柄，让每个窗口只缓存一份解码图像。
+fn logo() -> Handle {
+    static IMAGE: LazyLock<Handle> = LazyLock::new(|| Handle::from_bytes(LOGO));
+    IMAGE.clone()
+}
+
 // 原生浮窗的查找和 Iced 窗口标题必须始终使用同一份文案。
 fn search_title() -> &'static str {
     rtools_i18n::tr("RTools · 快捷搜索")
@@ -175,9 +178,7 @@ struct Launcher {
     state: State,
     library: Library,
     apps_loading: bool,
-    icons: HashMap<String, Handle>,
-    requested: HashSet<String>,
-    icon_queue: Option<mpsc::Sender<String>>,
+    icons: icons::Cache,
     page: Page,
     query: String,
     items: Vec<Item>,

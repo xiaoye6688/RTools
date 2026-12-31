@@ -1,7 +1,6 @@
 use crate::launcher::library::{Entry, Match, file_item};
 use crate::launcher::{Launcher, Msg, Page, Section, library, links};
 use iced::Task;
-use iced::widget::image::Handle;
 use rtools_i18n::{tr, trf};
 use rtools_search::FileIndex;
 use rtools_store::Item;
@@ -180,8 +179,9 @@ impl Launcher {
     pub(super) fn tick(&mut self) -> Task<Msg> {
         if self.smoke.is_none()
             && let Some(history) = self.history.as_mut()
+            && history.poll()
         {
-            history.poll();
+            self.clips.sync_thumbnails(history);
         }
         // Refresh a query submitted before the initial index was ready.
         if self.visible
@@ -196,15 +196,6 @@ impl Launcher {
             self.awaiting_index |= index.refresh_changed();
         }
 
-        Task::none()
-    }
-
-    pub(super) fn icon_loaded(&mut self, target: String, handle: Option<Handle>) -> Task<Msg> {
-        if let Some(handle) = handle
-            && self.requested.contains(&target)
-        {
-            self.icons.insert(target, handle);
-        }
         Task::none()
     }
 

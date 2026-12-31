@@ -5,11 +5,11 @@ mod view;
 
 use iced::{
     Task,
-    widget::{operation, scrollable},
+    widget::{image, operation, scrollable},
 };
 use rtools_clipboard::{Entry, History, Kind, SavedImage};
 use rtools_i18n::tr;
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
 pub(crate) const SEARCH: &str = "clipboard-search";
 const LIST: &str = "clipboard-results";
@@ -71,6 +71,7 @@ pub struct Panel {
     selection: Selection,
     feedback: Option<String>,
     preview: Option<Result<preview::Content, String>>,
+    thumbnails: Option<HashMap<u64, image::Handle>>,
     generation: u64,
     saving: bool,
 }
@@ -105,8 +106,22 @@ impl Panel {
         };
     }
 
-    pub fn open(&mut self) -> Task<Msg> {
+    /// 离开时释放预览并拒绝迟到的解码结果。保留副本任务仍需原记录和代次。
+    pub(crate) fn close(&mut self) {
+        if self.saving {
+            self.preview = None;
+            self.thumbnails = None;
+        } else {
+            self.reset();
+        }
+    }
+
+    pub fn open(&mut self, history: Option<&History>) -> Task<Msg> {
         self.reset();
+        if let Some(history) = history {
+            self.thumbnails = Some(HashMap::new());
+            self.sync_thumbnails(history);
+        }
         focus_start()
     }
 
@@ -143,7 +158,8 @@ impl Panel {
         }
         match msg {
             Msg::Loaded(id, generation, result) => {
-                if self.accepts_result(history, id, generation) {
+                // 保存副本期间关闭面板会保留代次，但已结束的预览不能再回填。
+                if self.thumbnails.is_some() && self.accepts_result(history, id, generation) {
                     self.preview = Some(result);
                 }
                 return Task::none();
@@ -153,7 +169,10 @@ impl Panel {
                     self.saving = false;
                     self.feedback = Some(
                         match result.and_then(|image| history.keep_image(id, image)) {
-                            Ok(()) => tr("已保留图片副本").to_owned(),
+                            Ok(()) => {
+                                self.sync_thumbnails(history);
+                                tr("已保留图片副本").to_owned()
+                            }
                             Err(error) => error,
                         },
                     );
@@ -161,7 +180,7 @@ impl Panel {
                 return Task::none();
             }
             Msg::KeepImage(id) => return self.keep_image(history, id),
-            Msg::Enable => return self.open(),
+            Msg::Enable => return self.open(Some(history)),
             Msg::Search(query) => {
                 self.query = query;
                 return operation::snap_to(LIST, scrollable::RelativeOffset::START);
@@ -212,6 +231,7 @@ impl Panel {
             Msg::AskRemove(id) => self.selection = Selection::Remove(id),
             Msg::ConfirmRemove(id) if selection == Selection::Remove(id) => {
                 self.feedback = Some(if history.remove(id) {
+                    self.sync_thumbnails(history);
                     tr("已移除这条记录").into()
                 } else {
                     tr("这条记录已失效").into()
@@ -221,13 +241,13 @@ impl Panel {
             Msg::Cancel => return operation::focus(SEARCH),
             Msg::ConfirmClear if selection == Selection::Clear => {
                 history.clear();
-                let focus = self.open();
+                let focus = self.open(Some(history));
                 self.feedback = Some(tr("已清空本地历史，系统剪贴板内容未变").into());
                 return focus;
             }
             Msg::ClearUnpinned if selection == Selection::Clear => {
                 let changed = history.clear_unpinned();
-                let focus = self.open();
+                let focus = self.open(Some(history));
                 if changed {
                     self.feedback = Some(tr("已清空未收藏的记录").into());
                 }

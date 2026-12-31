@@ -163,7 +163,7 @@ impl Launcher {
         if self.history.is_none() {
             let _ = self.change(OptionKey::Clipboard);
         }
-        self.clips.open().map(Msg::History)
+        self.clips.open(self.history.as_ref()).map(Msg::History)
     }
 
     pub(super) fn update_productivity(&mut self, msg: productivity::Msg) -> Task<Msg> {

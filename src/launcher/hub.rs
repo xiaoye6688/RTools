@@ -1,13 +1,12 @@
 //! 主窗口与快捷搜索共享数据，各自处理焦点、导航和关闭事件。
 
 use super::library::tool_item;
-use super::{LOGO, Launcher, Msg, background, context_menu, pointer, startup};
+use super::{Launcher, Msg, background, context_menu, logo, pointer, startup};
 #[cfg(feature = "legacy-js")]
 use crate::plugins;
 use crate::style;
 use crate::style::{BOLD, glyph, key, line, palette, pill, scroll, secondary};
 use iced::keyboard::Key;
-use iced::widget::image::Handle;
 use iced::{
     Center, Fill,
     widget::{Space, button, column, container, image, row, text},
@@ -245,7 +244,7 @@ impl Launcher {
             })
             .on_press(Msg::Section(section))
         };
-        let logo = image(Handle::from_bytes(LOGO)).width(38).height(38);
+        let logo = image(logo()).width(38).height(38);
         let version: Element<'_, Msg> = if let Some(release) = self
             .updates
             .badge(&self.state.settings, crate::app_update::now())

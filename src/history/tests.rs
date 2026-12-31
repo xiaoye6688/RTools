@@ -91,6 +91,7 @@ fn clear_requires_confirmation_and_can_preserve_favorites() {
 fn delayed_preview_cannot_revive_an_old_session_or_disarm_a_removal() {
     let mut history = History::sample();
     let mut panel = Panel::default();
+    let _ = panel.open(Some(&history));
     let _ = panel.update(Msg::Preview(2), Some(&mut history));
     let generation = panel.generation;
     let image = preview::Content::Image(iced::widget::image::Handle::from_rgba(1, 1, vec![0; 4]));
@@ -101,6 +102,7 @@ fn delayed_preview_cannot_revive_an_old_session_or_disarm_a_removal() {
     assert!(panel.image_preview_ready());
     panel.reset();
     assert!(!panel.image_preview_ready());
+    let _ = panel.open(Some(&history));
     let _ = panel.update(Msg::Preview(2), Some(&mut history));
     let _ = panel.update(
         Msg::Loaded(2, generation, Ok(image.clone())),
@@ -111,6 +113,72 @@ fn delayed_preview_cannot_revive_an_old_session_or_disarm_a_removal() {
     let _ = panel.update(Msg::Loaded(2, generation, Ok(image)), Some(&mut history));
     assert!(!panel.image_preview_ready());
     assert!(panel.selection == Selection::Remove(1));
+}
+
+#[test]
+fn closing_drops_the_decoded_preview_and_rejects_a_late_load_without_clearing_history() {
+    let mut history = History::sample();
+    let mut panel = Panel::default();
+    let _ = panel.open(Some(&history));
+    let _ = panel.update(Msg::Preview(2), Some(&mut history));
+    let generation = panel.generation;
+    let image = preview::Content::Image(iced::widget::image::Handle::from_rgba(1, 1, vec![0; 4]));
+    let _ = panel.update(
+        Msg::Loaded(2, generation, Ok(image.clone())),
+        Some(&mut history),
+    );
+    assert!(panel.image_preview_ready());
+    panel.close();
+    assert!(panel.preview.is_none() && panel.thumbnails.is_none());
+    panel.sync_thumbnails(&history);
+    assert!(panel.thumbnails.is_none());
+    let _ = panel.update(Msg::Loaded(2, generation, Ok(image)), Some(&mut history));
+    assert!(panel.preview.is_none());
+    assert_eq!(history.entries().len(), 6);
+}
+
+#[test]
+fn thumbnails_follow_entry_ids_and_evict_removed_content() {
+    let mut history = History::sample();
+    let mut panel = Panel::default();
+    let _ = panel.open(Some(&history));
+    let thumbnails = panel.thumbnails.as_ref().unwrap();
+    assert_eq!(thumbnails.len(), 1);
+    let original = thumbnails[&2].id();
+    assert!(history.toggle_pin(2));
+    panel.sync_thumbnails(&history);
+    assert_eq!(panel.thumbnails.as_ref().unwrap()[&2].id(), original);
+    let _ = panel.update(Msg::Preview(2), Some(&mut history));
+    panel.preview = Some(Ok(preview::Content::Image(
+        panel.thumbnails.as_ref().unwrap()[&2].clone(),
+    )));
+    assert!(history.remove(2));
+    panel.sync_thumbnails(&history);
+    assert!(panel.thumbnails.as_ref().unwrap().is_empty());
+    assert!(panel.preview.is_none());
+}
+
+#[test]
+fn closing_does_not_discard_an_already_requested_image_copy() {
+    let mut history = History::sample();
+    let mut panel = Panel::default();
+    let _ = panel.open(Some(&history));
+    let _ = panel.update(Msg::Preview(3), Some(&mut history));
+    let generation = panel.generation;
+    panel.preview = Some(Ok(preview::Content::Files(vec![true])));
+    panel.saving = true;
+    panel.close();
+    assert!(panel.preview.is_none() && panel.saving);
+    assert!(panel.thumbnails.is_none());
+    let late = preview::Content::Files(vec![true]);
+    let _ = panel.update(Msg::Loaded(3, generation, Ok(late)), Some(&mut history));
+    assert!(panel.preview.is_none());
+    let _ = panel.update(
+        Msg::ImageSaved(3, generation, Err("模拟保存失败".into())),
+        Some(&mut history),
+    );
+    assert!(!panel.saving);
+    assert_eq!(panel.feedback.as_deref(), Some("模拟保存失败"));
 }
 
 #[test]

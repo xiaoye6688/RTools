@@ -124,6 +124,15 @@ impl Launcher {
             && !desktop::SearchActivation::is_foreground(search_title())
     }
 
+    fn reset_tool_panels(&mut self, ocr: bool) {
+        match self.page {
+            Page::Tool("clipboard") => self.clips.close(),
+            Page::Tool("monitor") => self.monitor.close(),
+            _ => {}
+        }
+        self.pictures.reset(ocr);
+    }
+
     pub(super) fn hide(&mut self) {
         #[cfg(windows)]
         {
@@ -134,7 +143,7 @@ impl Launcher {
         self.pin_drag = None;
         self.pin_hover = None;
         self.awaiting_index = false;
-        self.pictures.reset(false);
+        self.reset_tool_panels(false);
         self.flush();
         self.tools.close();
         self.visible = false;
@@ -252,21 +261,7 @@ impl Launcher {
         } else {
             return Task::none();
         };
-        if self.requested.len() > 480 {
-            self.requested.retain(|s| targets.contains(s));
-            self.icons.retain(|s, _| targets.contains(s));
-        }
-        let pending = targets
-            .into_iter()
-            .filter(|target| self.requested.insert(target.clone()));
-        let Some(queue) = &self.icon_queue else {
-            // 后台自检没有常驻的图标订阅，当前页的任务完成后即可绘制。
-            return Task::batch(pending.map(super::smoke::load_icon));
-        };
-        for target in pending {
-            let _ = queue.send(target);
-        }
-        Task::none()
+        self.icons.load(targets)
     }
 
     pub(super) fn navigate(&mut self, page: Page) -> Task<Msg> {
@@ -274,7 +269,7 @@ impl Launcher {
         self.menu = None;
         self.pin_hover = None;
         self.pin_drag = None;
-        self.pictures.reset(false);
+        self.reset_tool_panels(false);
         self.flush();
         self.tools.close();
         self.page = page;
@@ -317,7 +312,7 @@ impl Launcher {
         self.pin_drag = None;
         self.pin_hover = None;
         self.awaiting_index = false;
-        self.pictures.reset(id == "ocr");
+        self.reset_tool_panels(id == "ocr");
         self.page = Page::Tool(id);
         self.pin_editor = None;
         self.notice = None;
@@ -331,7 +326,7 @@ impl Launcher {
             "memo" | "todo" => self.notes.open(id, &self.state).map(Msg::Organizer),
             "ocr" | "image" => Task::none(),
             "calendar" | "focus" => self.productivity.open(id).map(Msg::Productivity),
-            "clipboard" => self.clips.open().map(Msg::History),
+            "clipboard" => self.clips.open(self.history.as_ref()).map(Msg::History),
             "archive" => self.archives.open().map(Msg::Archives),
             "snippets" | "emoji" => self.snippets.open(id).map(Msg::Snippets),
             "monitor" => self.monitor.open().map(Msg::Monitor),
@@ -344,8 +339,8 @@ impl Launcher {
 
     fn finish_launch(&mut self, action: Task<Msg>) -> Task<Msg> {
         self.persist();
-        // 独立主窗口里的导航可能没有调用 hide。此时隐藏的快捷窗仍会重绘，
-        // 必须和新写入的最近记录同步，不能继续用上一次的分组和下标。
+        // 独立主窗口里的导航可能没有调用 hide。同步最近记录和结果，
+        // 避免下次唤起快捷窗时仍用旧的分组和下标。
         if self.is_launcher() {
             Task::batch([action, self.refresh()])
         } else {

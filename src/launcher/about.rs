@@ -1,5 +1,5 @@
 //! 设置底部与侧栏版本信息共用同一窗口，不切换页面，也不在打开时联网。
-use super::{LOGO, Msg, links};
+use super::{Msg, links, logo};
 use crate::{
     style::{self, BOLD, glyph, secondary},
     task::blocking,
@@ -165,7 +165,7 @@ impl Dialog {
     fn card(&self) -> Element<'static, Msg> {
         let repository = ProjectLink::Repository.url();
         let identity = row![
-            image(image::Handle::from_bytes(LOGO)).width(50).height(50),
+            image(logo()).width(50).height(50),
             column![
                 text(tr("关于 RTools")).size(21).font(BOLD),
                 text(details()).size(13).style(secondary),

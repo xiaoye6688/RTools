@@ -3,9 +3,8 @@ mod results;
 mod settings;
 
 use super::library::{Match, Shelf, tool_item};
-use super::{LOGO, Launcher, Msg, Page, SEARCH, context_menu};
+use super::{Launcher, Msg, Page, SEARCH, context_menu, logo};
 use crate::style::{self, BOLD, glyph, key, line, pill, secondary, soft};
-use iced::widget::image::Handle;
 use iced::widget::{Space, button, column, container, image, mouse_area, row, text, text_input};
 use iced::{Center, Element, Fill, window};
 use rtools_desktop as desktop;
@@ -44,6 +43,11 @@ fn hint<'a>(label: &'a str) -> Element<'a, Msg> {
 
 impl Launcher {
     pub fn view(&self, id: window::Id) -> Element<'_, Msg> {
+        // 隐藏窗口仍会参与每轮布局，却不一定绘制和清理渲染缓存。
+        // 只跳过快捷窗，工作台和截图编辑器有各自的窗口生命周期。
+        if id == self.window && !self.visible {
+            return Space::new().into();
+        }
         // 同一个组件树保留输入焦点、选区和滚动位置，弹层也继承配色。
         iced::widget::themer(Some(self.content_theme()), self.window_content(id))
             .text_color(|theme| theme.palette().text)
@@ -147,7 +151,7 @@ impl Launcher {
             icon_button("back", Msg::Back)
         } else {
             mouse_area(
-                container(image(Handle::from_bytes(LOGO)).width(28).height(28))
+                container(image(logo()).width(28).height(28))
                     .center_x(34)
                     .center_y(38),
             )

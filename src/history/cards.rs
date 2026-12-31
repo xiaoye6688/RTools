@@ -1,16 +1,46 @@
 //! 剪贴板列表卡片。只绘制短文本和后台生成的缩略图。
-use super::{Filter, Msg, Selection};
+use super::{Filter, Msg, Panel, Selection};
 use crate::style::{self, BOLD, glyph, palette, pill, secondary};
 use chrono::{DateTime, Datelike, Local};
 use iced::{
     Center, Element, Fill, Theme, color,
     widget::{button, column, container, image, row, svg, text, tooltip},
 };
-use rtools_clipboard::{Entry, Kind};
+use rtools_clipboard::{Entry, History, Kind};
 use rtools_i18n::tr;
+use std::collections::HashMap;
 
-pub(super) fn item(entry: &Entry, selection: Selection, now: DateTime<Local>) -> Element<'_, Msg> {
-    let content = button(caption(entry))
+impl Panel {
+    /// 仅面板打开时保留当前记录的缩略图。历史库已生成小尺寸 RGBA，无需再解码原图。
+    pub(crate) fn sync_thumbnails(&mut self, history: &History) {
+        let Some(cache) = &mut self.thumbnails else {
+            return;
+        };
+        let mut current = HashMap::with_capacity(cache.len());
+        for entry in history.entries() {
+            if let Some((w, h, rgba)) = entry.thumbnail() {
+                let handle = cache
+                    .remove(&entry.id)
+                    .unwrap_or_else(|| image::Handle::from_rgba(w, h, rgba.to_vec()));
+                current.insert(entry.id, handle);
+            }
+        }
+        *cache = current;
+        if let Selection::Preview(id) = self.selection
+            && !history.entries().iter().any(|entry| entry.id == id)
+        {
+            self.preview = None;
+        }
+    }
+}
+
+pub(super) fn item(
+    entry: &Entry,
+    selection: Selection,
+    now: DateTime<Local>,
+    thumbnail: Option<image::Handle>,
+) -> Element<'_, Msg> {
+    let content = button(caption(entry, thumbnail))
         .style(style::selectable(false))
         .padding([5, 7])
         .width(Fill)
@@ -66,9 +96,8 @@ fn time_label(seconds: Option<u64>, now: DateTime<Local>) -> Option<String> {
     Some(local.format(format).to_string())
 }
 
-fn caption(entry: &Entry) -> Element<'_, Msg> {
-    if let Some((w, h, rgba)) = entry.thumbnail() {
-        let handle = image::Handle::from_rgba(w, h, rgba.to_vec());
+fn caption(entry: &Entry, thumbnail: Option<image::Handle>) -> Element<'_, Msg> {
+    if let Some(handle) = thumbnail {
         return row![
             image(handle).width(64).height(38).border_radius(4),
             text(entry.preview()).size(13).style(secondary),

@@ -36,7 +36,7 @@ impl Launcher {
         // 从工具入口打开仍需记录最近使用，覆盖原来的 3 → 4 条场景。
         let launch = self.update(Msg::Launch(tool_item("plugins")));
         assert_eq!(self.state.recent.len(), 4);
-        // 隐藏窗口也会重绘。新分组与旧列表长度不同时，旧版本在这里越界。
+        // 隐藏时仍需同步结果，防止下次显示时分组与列表长度不一致。
         let _ = self.view(self.window);
         assert_eq!(self.items, self.library.results(&self.state, "", None));
         Task::batch([refresh, open, launch])
@@ -52,8 +52,8 @@ impl Launcher {
             } else {
                 format!("/RTools-Fixtures/{id}.app")
             };
-            self.requested.insert(target.clone());
-            self.icons.insert(target.clone(), sample_icon(id == "Chat"));
+            self.icons
+                .remember(target.clone(), Some(sample_icon(id == "Chat")));
             App {
                 name: name.to_owned(),
                 target,
@@ -162,7 +162,8 @@ impl Launcher {
                     "/RTools-Fixtures"
                 };
                 let path = std::path::Path::new(root).join(format!("QQ 文档 {n:02}.txt"));
-                self.requested.insert(path.to_string_lossy().into_owned());
+                self.icons
+                    .remember(path.to_string_lossy().into_owned(), None);
                 path
             })
             .collect();

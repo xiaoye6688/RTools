@@ -77,6 +77,22 @@ fn discarded_response_and_failed_refresh_keep_previous_values() {
 }
 
 #[test]
+fn closing_releases_the_snapshot_and_preserves_monitor_preferences() {
+    let mut panel = Panel::smoke_sample();
+    let _ = panel.update(Msg::Sort(Sort::Name));
+    let snapshot = Arc::downgrade(&panel.data);
+    let _ = panel.update(Msg::Refresh);
+    let ticket = panel.ticket;
+    panel.close();
+    assert!(snapshot.upgrade().is_none());
+    assert_eq!(panel.filtered.capacity(), 0);
+    assert_eq!(panel.sort, Sort::Name);
+    assert!(!panel.descending && !panel.automatic);
+    let _ = panel.update(Msg::Sampled(ticket, Ok(simulated().data)));
+    assert!(panel.data.processes.is_empty() && !panel.busy);
+}
+
+#[test]
 fn values_and_scroll_range_are_bounded() {
     assert_eq!(percent(f32::NAN), 0.);
     assert_eq!(percent(200.), 100.);
