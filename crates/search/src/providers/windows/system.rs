@@ -2,8 +2,6 @@
 //! https://learn.microsoft.com/windows/win32/search/using-sql-and-aqs-to-query-the-index
 
 use super::{Results, local};
-use std::ffi::OsString;
-use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
@@ -34,7 +32,7 @@ fn sql(term: &str, limit: usize) -> String {
     // so the user cannot break out of this quoted CONTAINS phrase.
     let term = term.replace('\'', "''");
     format!(
-        "SELECT TOP {limit} System.ItemPathDisplay FROM SystemIndex \
+        "SELECT TOP {limit} System.ItemUrl FROM SystemIndex \
          WHERE SCOPE='file:' AND CONTAINS(System.FileName, '\"{term}*\"')"
     )
 }
@@ -86,9 +84,21 @@ fn file_path(value: &VARIANT) -> Option<PathBuf> {
         if v.vt != VT_BSTR {
             return None;
         }
-        let file = PathBuf::from(OsString::from_wide(&v.Anonymous.bstrVal));
-        local(&file).then_some(file)
+        let url = String::from_utf16(&v.Anonymous.bstrVal).ok()?;
+        item_path(&url)
     }
+}
+
+// ItemPathDisplay may contain localized folder names that do not exist on disk.
+// The search catalog uses unescaped file:C:/... URLs. Keep literal # and %.
+fn item_path(url: &str) -> Option<PathBuf> {
+    let path = url.strip_prefix("file:")?;
+    let path = path.strip_prefix("///").unwrap_or(path);
+    if path.contains('\0') {
+        return None;
+    }
+    let file = PathBuf::from(path.replace('/', "\\"));
+    local(&file).then_some(file)
 }
 
 fn get(target: &IDispatch, name: PCWSTR) -> Result<VARIANT> {
@@ -138,7 +148,29 @@ mod tests {
     #[test]
     fn sql_escapes_apostrophes_and_quotes_operators() {
         assert!(sql("a'b OR 文", 5).ends_with("CONTAINS(System.FileName, '\"a''b OR 文*\"')"));
-        assert!(sql("name", 7).starts_with("SELECT TOP 7 System.ItemPathDisplay"));
+        assert!(sql("name", 7).starts_with("SELECT TOP 7 System.ItemUrl"));
+    }
+
+    #[test]
+    fn catalog_urls_retain_literal_characters_and_use_local_paths_only() {
+        assert_eq!(
+            item_path("file:C:/Users/test/文档 02/项目#1%20.pdf"),
+            Some(PathBuf::from(r"C:\Users\test\文档 02\项目#1%20.pdf"))
+        );
+        assert_eq!(
+            item_path("file:///D:/dir/a.txt"),
+            Some(PathBuf::from(r"D:\dir\a.txt"))
+        );
+        for invalid in [
+            "file://host/share/doc",
+            "file:C:/doc.txt:stream",
+            "file:C:/../test",
+            "file:C:/x\0.exe",
+            "file:relative",
+            "https://host/",
+        ] {
+            assert!(item_path(invalid).is_none());
+        }
     }
 
     #[test]
@@ -147,6 +179,10 @@ mod tests {
         let paths = search("pdf", 3).expect("Windows Search query failed");
         assert!((1..=3).contains(&paths.len()));
         assert!(paths.iter().all(|p| local(p)));
+        assert!(
+            paths.iter().any(|p| p.exists()),
+            "check for localized display names"
+        );
         assert!(paths.windows(2).all(|pair| pair[0] != pair[1]));
         assert!(search("rtools-nosuchfile-0ba2d16c9", 3).is_some_and(|r| r.is_empty()));
     }
