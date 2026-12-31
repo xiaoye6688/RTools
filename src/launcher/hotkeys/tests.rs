@@ -2,6 +2,85 @@ use super::*;
 use crate::launcher::super_panel::trigger;
 use desktop::PanelTrigger;
 
+// 不注册系统热键。核对实际传给平台的组合、设置页读取结果和序列化后的启动配置。
+fn next_bindings(
+    settings: &Settings,
+    editor: Option<Editor>,
+    event: Event,
+) -> Result<Hotkeys, String> {
+    let mut saved = settings.clone();
+    let mut registered = None;
+    let result = apply_bindings(&mut saved, editor, event, |keys| {
+        registered = Some(keys);
+        Ok(())
+    });
+    if let Err(reason) = result {
+        assert!(registered.is_none());
+        assert_eq!(&saved, settings);
+        return Err(reason);
+    }
+    let keys = registered.expect("应注册完整快捷键配置");
+    assert_eq!(keys, configured(&saved));
+    let restarted = serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+    assert_eq!(keys, configured(&restarted));
+    Ok(keys)
+}
+
+fn legacy_clipboard_settings() -> Settings {
+    Settings {
+        search_hotkey: if cfg!(target_os = "macos") {
+            "Meta+C"
+        } else {
+            "Ctrl+C"
+        }
+        .into(),
+        panel_hotkey: "Alt+Space".into(),
+        ..Settings::default()
+    }
+}
+
+#[test]
+fn replacing_reserved_search_restores_the_saved_panel_on_registration() {
+    let legacy = legacy_clipboard_settings();
+    assert_eq!(configured(&legacy), Hotkeys::default());
+    let edit = Editor {
+        target: Target::Search,
+        chord: "Ctrl+K".parse().unwrap(),
+    };
+    let keys = next_bindings(&legacy, Some(edit), Event::Save).unwrap();
+    assert_eq!(keys.search, Some(edit.chord));
+    assert_eq!(keys.panel.to_string(), legacy.panel_hotkey);
+    let toggle = next_bindings(&legacy, None, Event::ToggleDouble).unwrap();
+    assert_eq!(
+        toggle,
+        Hotkeys {
+            double_alt: true,
+            ..Hotkeys::default()
+        }
+    );
+    let conflict = Editor {
+        chord: KeyChord::SEARCH,
+        ..edit
+    };
+    assert!(next_bindings(&legacy, Some(conflict), Event::Save).is_err());
+}
+
+#[test]
+fn failed_registration_does_not_overwrite_either_saved_binding() {
+    let mut settings = legacy_clipboard_settings();
+    let before = settings.clone();
+    let edit = Editor {
+        target: Target::Search,
+        chord: "Ctrl+K".parse().unwrap(),
+    };
+    let result = apply_bindings(&mut settings, Some(edit), Event::Save, |keys| {
+        assert_eq!(keys.panel, KeyChord::SEARCH);
+        Err("occupied".into())
+    });
+    assert_eq!(result, Err("occupied".into()));
+    assert_eq!(settings, before);
+}
+
 #[test]
 fn old_preferences_keep_platform_defaults_and_gesture() {
     let settings: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
@@ -36,6 +115,15 @@ fn space_is_independent_from_optional_double_tap() {
     assert_eq!(old.panel.to_string(), "Alt+Space");
     assert_eq!(old.search.unwrap().to_string(), "Ctrl+Space");
     assert!(old.double_alt);
+    let unchanged = Editor {
+        target: Target::Panel,
+        chord: old.panel,
+    };
+    assert_eq!(
+        next_bindings(&legacy, Some(unchanged), Event::Save).unwrap(),
+        old
+    );
+    assert!(next_bindings(&legacy, None, Event::Reset(Target::Search)).is_err());
     let reset = next_bindings(&legacy, None, Event::Reset(Target::Panel)).unwrap();
     assert_eq!(reset.search, keys.search);
     let edit = Editor {
