@@ -156,7 +156,9 @@ impl Launcher {
             panel.name.clone()
         };
         let title = text(label)
-            .size(if s.is_empty() || self.panel.uses_list() {
+            .size(if !s.files.is_empty() {
+                13
+            } else if s.is_empty() || self.panel.uses_list() {
                 14
             } else {
                 12

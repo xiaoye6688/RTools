@@ -19,6 +19,29 @@ const ROW: u32 = 35;
 const MAX_ROWS: usize = 10;
 const LIST: &str = "selection-commands";
 
+// 窄面板需同时留出返回、搜索和关闭按钮。优先缩短文件主名，保留常见扩展名。
+fn file_label(title: &str, name: &str, units: usize) -> String {
+    let width = |s: &str| {
+        s.chars()
+            .map(|c| if c.is_ascii() { 1 } else { 2 })
+            .sum::<usize>()
+    };
+    let prefix = format!("{title} · ");
+    let room = units.saturating_sub(width(&prefix));
+    if room < 5 {
+        return title.to_owned();
+    }
+    if width(name) <= room {
+        return format!("{prefix}{}", shorten(name, room));
+    }
+    let (stem, suffix) = name
+        .rfind('.')
+        .filter(|&i| i > 0 && width(&name[i..]) + 4 <= room)
+        .map_or((name, ""), |i| name.split_at(i));
+    let compact = shorten(stem, room - width(suffix) - 2);
+    format!("{prefix}{compact}{}", shorten(suffix, room))
+}
+
 pub(super) fn transfer(job: &Transfer) -> Element<'_, Msg> {
     let label = job.result.as_deref().unwrap_or_else(|| {
         if job.cancel.load(Ordering::Acquire) {
@@ -59,7 +82,7 @@ impl Panel {
             .file_name()
             .unwrap_or(path.as_os_str())
             .to_string_lossy();
-        format!("{title}   ·   {}", shorten(&first, 23))
+        file_label(title, &first, if wide_panel() { 31 } else { 25 })
     }
 
     fn file_note(&self) -> Option<String> {
@@ -234,4 +257,14 @@ impl Launcher {
             row.into()
         }
     }
+}
+
+#[test]
+fn compact_titles_keep_the_filename_extension() {
+    let label = |name| file_label("文件 Hash", name, 25);
+    assert_eq!(label("产品说明.pdf"), "文件 Hash · 产品说明.pdf");
+    assert_eq!(label("产品说明第三版.pdf"), "文件 Hash · 产品说….pdf");
+    assert_eq!(label("旅行\n片.mp4"), "文件 Hash · 旅行 片.mp4");
+    assert!(label("a.long.long.tar.gz").ends_with("….gz"));
+    assert!(label(".gitignore").ends_with(".gitignore"));
 }
