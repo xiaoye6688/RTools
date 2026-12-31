@@ -96,6 +96,8 @@ src/
 
 ### 应用更新
 
+[正式版查询](../src/app_update/github.rs)先用 HEAD 读取 GitHub 的 `/releases/latest`，只接受本仓库 `rust-v` 正式标签。仅在有新版时请求该标签的 `SHA256SUMS` 和本机安装包的长度，不在检查时下载二进制文件。网页通道失败后尝试 REST API，各自保留冷却时间。旧缓存的限流只约束 API。若已确认新版但两个来源都缺少有效下载信息，仅提供发布页。
+
 检查成功后的正常间隔为 12 小时。刷新失败后可回用 7 天内仍比本机新的有效版本。对限流响应取有效的 `Retry-After` 和配额重置时间中的较晚值，连续受限时延长等待。限流截止时间写入缓存，手动检查也受此约束。自动检查不显示常驻错误，手动检查显示可重试时间。
 
 [更新检查](../src/launcher/updates.rs)独立于插件更新，在后台请求正式版元数据。[本地缓存](../src/app_update/cache.rs)使用数据目录的 `github-release.json`，重新读取时仍按当前应用版本和架构校验。[提醒逻辑](../src/launcher/updates/reminders.rs)将跳过的版本号与暂停提醒的截止时间保存在[用户设置](../crates/store/src/lib.rs)中。手动检查仅在[设置页](../src/launcher/views/settings/updates.rs)展示隐藏的版本，提醒到期不额外请求 GitHub。
@@ -106,7 +108,7 @@ src/
 
 Windows 在触发时保存[前台窗口标识](../crates/desktop/src/selection/windows/source.rs)，由后台线程复核焦点后读取。快捷搜索和超级面板共用[工具窗口](../crates/desktop/src/windows/placement.rs)，独立主窗保留任务栏按钮。[托盘线程](../crates/desktop/src/windows/panel.rs)在面板显示期间检测外部按下，按本次显示的序号通知启动器收起面板，不依赖窗口一定获得过键盘焦点。
 
-[选区读取](../crates/desktop/src/selection.rs)在快捷窗激活前执行，结果进入[面板会话](../src/launcher/super_panel.rs)。鼠标和键盘共用[选区菜单](../src/launcher/super_panel/menu.rs)。[操作分发](../src/launcher/super_panel/dispatch.rs)根据选区数量和扩展名推荐工具，选定操作后再由图片、文本或归档工具处理文件。翻译在后台按协议和地址查找[系统凭据](../crates/utilities/src/credentials.rs)，再交给翻译库。原文修改、窗口隐藏和配置切换时丢弃旧请求的回复。
+[选区读取](../crates/desktop/src/selection.rs)在快捷窗激活前执行。文件视图优先采用系统确认的选中项，编辑框仍读取文本。结果进入[面板会话](../src/launcher/super_panel.rs)。[面板定位](../crates/desktop/src/panel_placement.rs)在当前显示器工作区内对齐指针，按上方或下方空间确定方向，内容变化时保留靠近指针的一边。自动翻译在底部显示一行可展开的预览。鼠标和键盘共用[选区菜单](../src/launcher/super_panel/menu.rs)。[操作分发](../src/launcher/super_panel/dispatch.rs)根据选区数量和扩展名推荐工具，选定操作后再由图片、文本或归档工具处理文件。翻译在后台按协议和地址查找[系统凭据](../crates/utilities/src/credentials.rs)，再交给翻译库。原文修改、窗口隐藏和配置切换时丢弃旧请求的回复。
 
 [批量图片转换](../src/pictures/batch.rs)先生成输出清单，用户确认后复用[图片读写](../src/pictures/files.rs)逐张处理。只有当前任务的完成消息可以启动下一张，退出该页时丢弃剩余队列。
 
