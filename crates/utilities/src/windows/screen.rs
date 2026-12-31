@@ -20,9 +20,7 @@ use windows_sys::Win32::{
     },
 };
 
-use crate::hex_color;
-
-const MAX_PIXELS: usize = 64 * 1024 * 1024;
+use crate::{ScreenFrame, frame::MAX_PIXELS, hex_color};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Area {
@@ -317,6 +315,26 @@ pub(crate) fn capture(interactive: bool) -> Result<Vec<u8>, String> {
         frame.size.full()
     };
     encode(frame.bytes(), frame.size, region)
+}
+
+pub(crate) fn capture_frame(_: usize) -> Result<ScreenFrame, String> {
+    let _dpi = Dpi::physical();
+    let frame = Snapshot::take()?;
+    // take 已核对尺寸与 DIB 长度。由上向下的 BI_RGB 第四字节是保留位。
+    let mut rgba = frame.bytes().to_vec();
+    make_opaque_rgba(&mut rgba);
+    Ok(ScreenFrame {
+        width: frame.size.w as u32,
+        height: frame.size.h as u32,
+        rgba,
+    })
+}
+
+fn make_opaque_rgba(bytes: &mut [u8]) {
+    for pixel in bytes.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+        pixel[3] = 255;
+    }
 }
 
 #[cfg(test)]

@@ -20,7 +20,7 @@ impl Launcher {
         // 同一页面直接切换主题，避免第二次安装。
         if page.ends_with("-dark") {
             self.state.settings.theme = "dark".into();
-            return after(360, Msg::Smoke(Step::Capture));
+            return self.smoke_after(360, Step::Capture);
         }
         self.state.settings.theme = "light".into();
         let action = match page {
@@ -49,7 +49,7 @@ impl Launcher {
             }
             _ => unreachable!("unknown market page: {page}"),
         };
-        Task::batch([action, after(360, Msg::Smoke(Step::Capture))])
+        Task::batch([action, self.smoke_after(360, Step::Capture)])
     }
 
     pub(super) fn wait_for_sample(&mut self) -> Task<Msg> {
@@ -58,7 +58,7 @@ impl Launcher {
         }
         Task::batch([
             self.update(Msg::Plugins(PluginMsg::Installed)),
-            after(360, Msg::Smoke(Step::Capture)),
+            self.smoke_after(360, Step::Capture),
         ])
     }
 }

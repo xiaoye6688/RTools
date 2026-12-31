@@ -1,13 +1,15 @@
 //! Shared launcher styling. Colors are selected from the active OS or user theme.
 pub(crate) mod pointer;
 pub(crate) mod scroll;
+mod themes;
+use themes::blend;
+pub(crate) use themes::{palette, swatch, theme};
 
 use iced::{
-    Border, Color, Element, Fill, Font, Theme, color, font,
+    Border, Color, Element, Fill, Font, Theme, font,
     widget::{button, container, pick_list, svg, text, text_input},
 };
 
-pub const ACCENT: Color = color!(0xe96436);
 pub const BOLD: Font = Font {
     weight: font::Weight::Semibold,
     ..FONT
@@ -19,42 +21,16 @@ pub const FONT: Font = Font::with_name("PingFang SC");
 #[cfg(not(any(target_os = "macos", windows)))]
 pub const FONT: Font = Font::DEFAULT;
 
-#[derive(Clone, Copy)]
-pub struct Colors {
-    pub bg: Color,
-    pub fg: Color,
-    pub subtle: Color,
-    pub muted: Color,
-    pub border: Color,
-    pub hover: Color,
-    pub selected: Color,
-    pub field: Color,
+pub fn accent(theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(theme.palette().primary),
+    }
 }
 
-pub fn palette(theme: &Theme) -> Colors {
-    if theme.extended_palette().is_dark {
-        Colors {
-            bg: color!(0x242528),
-            fg: color!(0xf3f3f6),
-            subtle: color!(0xb5b6bd),
-            muted: color!(0x989aa4),
-            border: color!(0x38393d),
-            hover: color!(0x34363b),
-            selected: color!(0x44464d),
-            field: color!(0x2d2f33),
-        }
-    } else {
-        Colors {
-            bg: Color::WHITE,
-            fg: color!(0x26282c),
-            subtle: color!(0x565964),
-            muted: color!(0x787d86),
-            border: color!(0xe8e9eb),
-            hover: color!(0xf4f5f7),
-            selected: color!(0xe9ebf0),
-            field: color!(0xf8f9fa),
-        }
-    }
+pub fn accent_icon<'a>(name: &str, size: u32) -> svg::Svg<'a> {
+    glyph(name, size).style(|theme: &Theme, _| svg::Style {
+        color: Some(theme.palette().primary),
+    })
 }
 
 pub fn border(color: Color, radius: f32) -> Border {
@@ -76,20 +52,13 @@ pub fn surface(theme: &Theme) -> container::Style {
 }
 pub(crate) fn popup(theme: &Theme) -> container::Style {
     let p = palette(theme);
-    let alpha = if theme.extended_palette().is_dark {
-        0.44
-    } else {
-        0.16
-    };
+    // tiny-skia 的模糊阴影会越过局部重绘区域，反复覆盖原有像素。
+    // 弹层使用实色背景和清晰边框，菜单投影单独用受裁剪的圆角矩形绘制。
+    let outline = blend(p.bg, p.fg, 0.18);
     container::Style {
         background: Some(p.bg.into()),
         text_color: Some(p.fg),
-        border: border(p.border, 10.),
-        shadow: iced::Shadow {
-            color: Color::BLACK.scale_alpha(alpha),
-            offset: iced::Vector::new(0., 3.),
-            blur_radius: 14.,
-        },
+        border: border(outline, 10.),
         ..Default::default()
     }
 }
@@ -109,7 +78,7 @@ pub(crate) fn picker(theme: &Theme, status: pick_list::Status) -> pick_list::Sty
     let outline = match status {
         pick_list::Status::Active => p.border,
         pick_list::Status::Hovered => p.muted,
-        pick_list::Status::Opened { .. } => ACCENT,
+        pick_list::Status::Opened { .. } => p.accent,
     };
     pick_list::Style {
         text_color: p.fg,
@@ -143,8 +112,12 @@ pub fn selectable(selected: bool) -> impl Fn(&Theme, button::Status) -> button::
         };
         button::Style {
             background: Some(bg.into()),
-            text_color: p.fg,
-            border: Border::default().rounded(8.),
+            text_color: if selected { p.active_text } else { p.fg },
+            border: if selected {
+                border(p.halo, 9.)
+            } else {
+                Border::default().rounded(9.)
+            },
             ..Default::default()
         }
     }
@@ -160,19 +133,21 @@ pub fn soft(theme: &Theme, status: button::Status) -> button::Style {
     style
 }
 pub fn primary(theme: &Theme, status: button::Status) -> button::Style {
+    let p = palette(theme);
     let mut style = selectable(false)(theme, status);
     style.background = Some(
         match status {
-            button::Status::Hovered => color!(0xd95928),
-            button::Status::Disabled => palette(theme).selected,
-            _ => ACCENT,
+            button::Status::Hovered => blend(p.accent, p.fg, 0.13),
+            button::Status::Pressed => blend(p.accent, p.fg, 0.22),
+            button::Status::Disabled => p.selected,
+            _ => p.accent,
         }
         .into(),
     );
     style.text_color = if status == button::Status::Disabled {
-        palette(theme).subtle
+        p.subtle
     } else {
-        Color::WHITE
+        p.on_accent
     };
     style
 }
@@ -184,7 +159,10 @@ pub fn search(theme: &Theme, _: text_input::Status) -> text_input::Style {
         icon: p.subtle,
         placeholder: p.muted,
         value: p.fg,
-        selection: Color { a: 0.24, ..ACCENT },
+        selection: Color {
+            a: 0.24,
+            ..p.accent
+        },
     }
 }
 pub fn pill<'a, M: Clone + 'a>(label: &'a str, msg: M) -> Element<'a, M> {
@@ -201,8 +179,8 @@ pub fn action<'a, M: Clone + 'a>(label: &'a str, msg: M) -> Element<'a, M> {
         .style(primary)
         .into()
 }
-pub fn key<'a, M: 'a>(label: &'a str) -> Element<'a, M> {
-    container(text(label).size(11).style(secondary))
+pub fn key<'a, M: 'a>(label: impl Into<std::borrow::Cow<'a, str>>) -> Element<'a, M> {
+    container(text(label.into()).size(11).style(secondary))
         .padding([2, 6])
         .style(|theme: &Theme| {
             let p = palette(theme);
@@ -218,6 +196,8 @@ pub fn key<'a, M: 'a>(label: &'a str) -> Element<'a, M> {
 /// Draw small monochrome controls without depending on the machine's symbol fonts.
 pub fn glyph<'a>(name: &str, size: u32) -> svg::Svg<'a> {
     let path = match name {
+        "recent" => "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v5l4 2",
+        "check" => "M5 12l4 4 10-10",
         "search" => "M21 21l-5.3-5.3M18 10a8 8 0 1 1-16 0a8 8 0 1 1 16 0",
         "pin" => "M9 3h6m-5 0-1 8-3 3v1h12v-1l-3-3-1-8m-2 12v6",
         "open" => "M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M14 3h7v7M21 3 10 14",
@@ -228,6 +208,9 @@ pub fn glyph<'a>(name: &str, size: u32) -> svg::Svg<'a> {
         "first" => "M5 4h14M12 8v12M6 14l6-6 6 6",
         "back" => "M14 5l-7 7 7 7M7 12h14",
         "qr" => "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM21 14v3M14 21h3M21 21h-1",
+        "text-scan" => "M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M8 8h8m-4 0v9m-2 0h4",
+        "picture" => "M4 4h16v16H4zM4 17l5-5 4 4 3-3 4 4M14 9h1v1h-1z",
+        "save" => "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
         "end-process" => "M8 3h8l5 5v8l-5 5H8l-5-5V8zM9 9l6 6m0-6-6 6",
         "close" => "M5 5l14 14M19 5L5 19",
         "grid" => "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -266,7 +249,7 @@ pub fn glyph<'a>(name: &str, size: u32) -> svg::Svg<'a> {
 pub fn field(theme: &Theme, status: text_input::Status) -> text_input::Style {
     let p = palette(theme);
     let edge = match status {
-        text_input::Status::Focused { .. } => ACCENT,
+        text_input::Status::Focused { .. } => p.accent,
         text_input::Status::Hovered => p.muted,
         _ => p.border,
     };

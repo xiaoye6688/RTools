@@ -1,4 +1,4 @@
-use super::{INPUT_IDS, MAX_INPUT, Msg, Output, PREVIEW_LIMIT, Panel, files::save_png, wifi::Read};
+use super::{INPUT_IDS, MAX_INPUT, Msg, Output, PREVIEW_LIMIT, Panel, wifi::Read};
 use crate::task::blocking;
 use iced::{
     Task,
@@ -8,11 +8,7 @@ use iced::{
     },
 };
 use rtools_i18n::{tr, trf};
-use std::{
-    path::PathBuf,
-    sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::sync::Arc;
 
 impl Panel {
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
@@ -24,9 +20,9 @@ impl Panel {
             | Msg::QrPath(_)
             | Msg::LoadQr
             | Msg::QrRead(..)
+            | Msg::QrScanned(..)
             | Msg::RevealQr
             | Msg::GenerateQr => return self.update_reader(msg),
-            Msg::CopyPart(index) => return self.copy_part(index),
             Msg::NetworkName(name) if self.wifi_mode() => {
                 self.network_changed();
                 self.inputs[0].replace(&name, None);
@@ -53,18 +49,25 @@ impl Panel {
             {
                 return self.input_loaded(index, name, result);
             }
-            Msg::Swap if self.inputs.iter().all(|field| field.pending.is_none()) => {
+            Msg::Swap if self.can_swap() => {
+                let compared = self.copy_ready();
                 self.inputs.swap(0, 1);
                 self.next_drop = 1 - self.next_drop;
-                return self.compute(true);
+                // 已经确认过的大文件对比，交换两侧后直接重新生成差异。
+                return self.compute(!compared);
             }
             Msg::Clear if self.reader.is_some() => return self.update_reader(msg),
             Msg::Clear => {
                 self.wifi = Default::default();
-                self.inputs = Default::default();
+                self.inputs[0] = Default::default();
+                if self.id == "file-compare" {
+                    self.inputs[1] = Default::default();
+                }
                 self.next_drop = 0;
                 self.extra.clear();
-                return Task::batch([operation::focus(INPUT_IDS[0]), self.compute(true)]);
+                // 时间戳和 UUID 接受空输入，但显式清空不应顺带生成新结果。
+                self.invalidate();
+                return operation::focus(INPUT_IDS[0]);
             }
             Msg::Keypad(key) => {
                 let edit = match key {
@@ -89,36 +92,14 @@ impl Panel {
             Msg::Run if !self.busy && !self.wifi_pending() => return self.compute(false),
             Msg::Timer(ticket) if ticket == self.revision => return self.compute(true),
             Msg::Ready(ticket, result) if ticket == self.revision => self.apply_output(result),
-            Msg::Copy if self.copy_ready() => {
-                let ticket = self.revision;
-                let value = self.output.clone();
-                return blocking(
-                    move || match value.image {
-                        Some((_, bytes)) => rtools_clipboard::copy_png(&bytes),
-                        None => rtools_clipboard::copy_text(&value.text),
-                    },
-                    move |r| Msg::Copied(ticket, r),
-                );
-            }
-            Msg::Copied(ticket, result) if ticket == self.revision => {
-                self.feedback = Some(result.map(|_| tr("已复制到剪贴板").into()));
-            }
-            Msg::SaveAs if self.output.image.is_some() && !self.saving => {
-                return self.prompt_save();
-            }
-            Msg::Path(value) if self.save_path.is_some() => self.save_path = Some(value),
-            Msg::CancelSave => {
-                self.save_path = None;
-                self.feedback = None;
-            }
-            Msg::Save if !self.saving => return self.save_image(),
-            Msg::Saved(ticket, result) if ticket == self.revision => {
-                self.saving = false;
-                if result.is_ok() {
-                    self.save_path = None;
-                }
-                self.feedback = Some(result);
-            }
+            Msg::CopyPart(_)
+            | Msg::Copy
+            | Msg::Copied(..)
+            | Msg::SaveAs
+            | Msg::Path(_)
+            | Msg::CancelSave
+            | Msg::Save
+            | Msg::Saved(..) => return self.update_export(msg),
             _ => {}
         }
         Task::none()
@@ -200,6 +181,8 @@ impl Panel {
                 self.feedback = Some(Err(trf!("{}读取失败，{}", tr(label), error)));
             }
         }
+        // 另一侧可能在导入期间编辑过，作废其未执行的自动对比，保留读取错误供重试。
+        self.revision += 1;
         Task::none()
     }
 
@@ -227,37 +210,5 @@ impl Panel {
             }
             Err(error) => self.feedback = Some(Err(error)),
         }
-    }
-
-    fn prompt_save(&mut self) -> Task<Msg> {
-        let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
-        let name = format!("RTools-{}-{}.png", self.id, now.as_millis());
-        self.save_path = Some(
-            std::env::var_os(home)
-                .map(|dir| PathBuf::from(dir).join("Pictures").join(name))
-                .map(|path| path.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-        );
-        self.feedback = None;
-        Task::batch([
-            operation::focus("tool-save"),
-            operation::select_all("tool-save"),
-        ])
-    }
-
-    fn save_image(&mut self) -> Task<Msg> {
-        if let (Some(path), Some((_, png))) = (&self.save_path, &self.output.image) {
-            let (path, bytes, ticket) = (path.clone(), Arc::clone(png), self.revision);
-            self.saving = true;
-            self.feedback = None;
-            return blocking(
-                move || save_png(&path, &bytes),
-                move |r| Msg::Saved(ticket, r),
-            );
-        }
-        Task::none()
     }
 }

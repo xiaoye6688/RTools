@@ -66,8 +66,13 @@ impl Panel {
             .padding([6, 8])
             .width(Fill)
             .on_input(Msg::Search);
-        if let Some(first) = entries.first() {
-            search = search.on_submit(Msg::Copy(first.id));
+        // 预览期间即使新增记录改变了第一项，回车也只能复制正在查看的内容。
+        match self.selection {
+            Selection::Preview(_) => search = search.on_submit_maybe(self.preview_copy(history)),
+            Selection::None if !entries.is_empty() => {
+                search = search.on_submit(Msg::Copy(entries[0].id))
+            }
+            _ => {}
         }
         let mut toolbar = row![glyph("search", 18), search]
             .push((!self.query.is_empty()).then(|| {

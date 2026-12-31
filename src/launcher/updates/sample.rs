@@ -1,7 +1,7 @@
 //! 隔离自检使用模拟版本和进度，不联网、不启动系统安装程序。
 
 use super::{Kind, Launcher, Msg, Phase, Reminder, Trigger};
-use crate::app_update::{self, Package, Release, Report};
+use crate::app_update::{self, Failure, Package, Release, Report};
 use iced::Task;
 use std::time::Duration;
 
@@ -29,6 +29,10 @@ impl Launcher {
         }
         .into();
         self.updates = Default::default();
+        if matches!(page, "update-limited-auto" | "update-limited-manual") {
+            self.show_limited_check(page == "update-limited-manual");
+            return Task::none();
+        }
         // 暂缓后通过手动检查改为跳过，再次手动检查仍应能查看该版本。
         let trigger = if matches!(page, "update-skipped" | "update-manual") {
             Trigger::Manual
@@ -36,15 +40,17 @@ impl Launcher {
             Trigger::Startup
         };
         assert!(self.updates.start(trigger, true));
+        let now = app_update::now();
         self.updates.finish(
             Ok(Report {
+                checked_at: now,
                 available: Some(release),
                 warning: None,
                 next: Duration::from_secs(43200),
             }),
             true,
+            now,
         );
-        let now = app_update::now();
         let settings = &mut self.state.settings;
         match page {
             "update-available" | "update-dark" => {
@@ -85,5 +91,30 @@ impl Launcher {
             _ => unreachable!("未知应用更新自检页面"),
         }
         Task::none()
+    }
+
+    fn show_limited_check(&mut self, manual: bool) {
+        let now = app_update::now();
+        let settings = &self.state.settings;
+        let initial = self.updates.status(settings, now);
+        assert!(self.updates.start(Trigger::Startup, true));
+        self.updates.finish(
+            Ok(Report {
+                checked_at: 0,
+                available: None,
+                warning: Some(Failure::RetryAt(now + 3600)),
+                next: Duration::from_secs(3600),
+            }),
+            true,
+            now,
+        );
+        assert_eq!(self.updates.status(settings, now), initial);
+        if manual {
+            assert!(!self.updates.start(Trigger::Manual, true));
+            assert_ne!(self.updates.status(settings, now), initial);
+            assert_eq!(self.updates.notes(now), app_update::RELEASES);
+        }
+        assert!(!self.updates.check_error());
+        assert!(!self.updates.checking());
     }
 }

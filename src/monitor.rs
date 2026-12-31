@@ -14,7 +14,7 @@ use rtools_i18n::tr;
 use std::{cmp::Ordering, sync::Arc, time::Duration};
 use sysinfo::{MemoryRefreshKind, ProcessRefreshKind, ProcessesToUpdate, System};
 
-const SEARCH: &str = "monitor-search";
+pub(crate) const SEARCH: &str = "monitor-search";
 const TABLE: &str = "monitor-table";
 const ROW_HEIGHT: f32 = 31.;
 const PERIOD: Duration = Duration::from_secs(2);
@@ -202,6 +202,16 @@ impl Default for Panel {
 }
 
 impl Panel {
+    pub(crate) fn back_action(&self) -> Option<Msg> {
+        if self.popup_open() {
+            Some(Msg::Dismiss)
+        } else if !self.query.is_empty() && self.ending.is_none() {
+            Some(Msg::Search(String::new()))
+        } else {
+            None
+        }
+    }
+
     pub fn open(&mut self) -> Task<Msg> {
         self.prompt = None;
         self.ending = None;

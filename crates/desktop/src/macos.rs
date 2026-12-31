@@ -7,9 +7,12 @@ mod window;
 use option_key::OptionMonitors;
 use panel_mouse::PanelMonitor;
 use shortcuts::Shortcuts;
-pub use window::{hide, resize, set_main_open, show, show_panel};
+pub use window::{
+    capture_display, hide, resize, set_main_open, set_window_opacity, show, show_capture,
+    show_panel,
+};
 
-use super::{Event, PanelTrigger};
+use super::{Event, Hotkeys, LaunchMode, PanelTrigger};
 use dispatch2::DispatchQueue;
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
@@ -110,7 +113,7 @@ define_class!(
 );
 
 /// 只传递“唤起”信号。即使外部进程主动发通知，也无法指定命令或传入路径。
-fn claim_instance() -> Result<File, String> {
+fn claim_instance(mode: LaunchMode) -> Result<File, String> {
     let dir = std::env::home_dir()
         .ok_or_else(|| tr("无法获取用户主目录"))?
         .join("Library/Caches/io.github.xiaoye6688.ztools-rust");
@@ -124,6 +127,9 @@ fn claim_instance() -> Result<File, String> {
         .map_err(|e| e.to_string())?;
     match file.try_lock() {
         Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) if mode == LaunchMode::Background => {
+            Err("already-running".into())
+        }
         Err(TryLockError::WouldBlock) => {
             // SAFETY: 无附加信息，仅发送约定的通知名。
             unsafe {
@@ -201,6 +207,7 @@ struct Desktop {
     monitors: Option<OptionMonitors>,
     panel_monitor: Option<PanelMonitor>,
     shortcuts: Shortcuts,
+    configured: Hotkeys,
     _instance: File,
 }
 
@@ -220,9 +227,10 @@ impl Drop for Desktop {
     }
 }
 
-pub fn start(_title: &str, double_alt: bool) -> Result<Receiver<Event>, String> {
+/// 在主线程注册菜单栏和快捷键。已有实例时返回 already-running，登录启动保持静默。
+pub fn start(_title: &str, hotkeys: Hotkeys, mode: LaunchMode) -> Result<Receiver<Event>, String> {
     MainThreadMarker::new().ok_or_else(|| tr("请在主线程初始化菜单栏"))?;
-    let instance = autoreleasepool(|_| claim_instance())?;
+    let instance = autoreleasepool(|_| claim_instance(mode))?;
     let (tx, rx) = mpsc::channel();
     PENDING_TRIGGER.set(Some(PanelTrigger::Off));
     // 让 winit 先初始化应用和事件循环，再配置菜单栏及应用激活策略。
@@ -260,41 +268,57 @@ pub fn start(_title: &str, double_alt: bool) -> Result<Receiver<Event>, String> 
                     NSNotificationSuspensionBehavior::DeliverImmediately,
                 );
         }
-        let shortcuts = Shortcuts::install(&target.ivars().tx);
+        let tx = &target.ivars().tx;
+        let shortcuts = Shortcuts::install(tx, hotkeys);
+        // 权限不足时仍保留已注册的组合键和菜单栏入口。
+        let monitors = if hotkeys.double_alt && !hotkeys_disabled() {
+            OptionMonitors::install(tx)
+                .map_err(|reason| {
+                    let _ = tx.send(Event::PanelError(reason));
+                })
+                .ok()
+        } else {
+            None
+        };
         let status = install_menu(mtm, &target);
-        let panel_monitor =
-            PanelMonitor::install(trigger, &target.ivars().tx).unwrap_or_else(|_| {
-                let _ = target.ivars().tx.send(Event::PanelError(tr(
-                    "无法启用超级面板鼠标手势，请检查系统权限或从菜单栏打开。",
-                )));
-                None
-            });
+        let panel_monitor = PanelMonitor::install(trigger, tx).unwrap_or_else(|_| {
+            let _ = tx.send(Event::PanelError(tr(
+                "无法启用超级面板鼠标手势，请检查系统权限或从菜单栏打开。",
+            )));
+            None
+        });
         DESKTOP.replace(Some(Desktop {
             status,
             target,
-            monitors: None,
+            monitors,
             panel_monitor,
             shortcuts,
+            configured: hotkeys,
             _instance: instance,
         }));
-        if double_alt && let Err(e) = set_double_alt(true) {
-            eprintln!("{e}");
-        }
     });
     Ok(rx)
 }
 
-pub fn set_double_alt(enabled: bool) -> Result<(), String> {
+/// 在主线程热切换搜索、超级面板快捷键和双击 Option。权限不足或冲突时保留旧设置。
+pub fn set_hotkeys(hotkeys: Hotkeys) -> Result<(), String> {
+    MainThreadMarker::new().ok_or_else(|| tr("请在主线程调整全局快捷键"))?;
     if hotkeys_disabled() {
         return Ok(());
     }
     DESKTOP.with_borrow_mut(|state| {
         let desktop = state.as_mut().ok_or_else(|| tr("菜单栏尚未初始化"))?;
-        if enabled && desktop.monitors.is_none() {
-            desktop.monitors = Some(OptionMonitors::install(&desktop.target.ivars().tx)?);
-        } else if !enabled {
-            desktop.shortcuts.register_search()?;
-            desktop.monitors = None;
+        // 先预备 Option 监听，后续注册失败时局部变量会自动注销新监听。
+        let pending = OptionMonitors::prepare(
+            desktop.configured,
+            hotkeys,
+            desktop.monitors.is_some(),
+            || OptionMonitors::install(&desktop.target.ivars().tx),
+        )?;
+        desktop.shortcuts.replace(desktop.configured, hotkeys)?;
+        desktop.configured = hotkeys;
+        if !hotkeys.double_alt || pending.is_some() {
+            desktop.monitors = pending;
         }
         option_key::reset();
         Ok(())

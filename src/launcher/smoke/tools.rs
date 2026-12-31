@@ -87,6 +87,9 @@ impl Launcher {
     }
 
     pub(in crate::launcher) fn capture_drawn(&self) -> Task<Msg> {
+        if self.offscreen {
+            return Task::done(Msg::Smoke(Step::Capture));
+        }
         // 在编辑器绘制后直接捕获该帧，避免中间布局使上一帧的文本缓冲区失效。
         let id = self.window;
         Task::future(async { tokio::time::sleep(Duration::from_millis(500)).await })

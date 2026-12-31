@@ -82,6 +82,11 @@ const TOOLS: &[Tool] = &[
     ("user_accounts", "用户账户", Virtual("ms-settings:yourinfo")),
     ("apps", "已安装的应用", Virtual("ms-settings:appsfeatures")),
     (
+        "startup_apps",
+        "启动应用",
+        Virtual("ms-settings:startupapps"),
+    ),
+    (
         "default_apps",
         "默认应用",
         Virtual("ms-settings:defaultapps"),

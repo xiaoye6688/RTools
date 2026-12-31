@@ -9,7 +9,7 @@ use rtools_clipboard::{Entry, History, Kind};
 use rtools_i18n::tr;
 use std::path::PathBuf;
 
-const SEARCH: &str = "clipboard-search";
+pub(crate) const SEARCH: &str = "clipboard-search";
 const LIST: &str = "clipboard-results";
 const PREVIEW: &str = "clipboard-preview";
 
@@ -67,6 +67,27 @@ pub struct Panel {
 }
 
 impl Panel {
+    pub(crate) fn preview_copy(&self, history: &History) -> Option<Msg> {
+        match self.selection {
+            Selection::Preview(id) if history.entries().iter().any(|entry| entry.id == id) => {
+                Some(Msg::Copy(id))
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn back_action(&self) -> Option<Msg> {
+        if self.selection != Selection::None {
+            Some(Msg::Cancel)
+        } else if !self.query.is_empty() {
+            Some(Msg::ClearSearch)
+        } else if self.filter != Filter::All {
+            Some(Msg::Filter(Filter::All))
+        } else {
+            None
+        }
+    }
+
     pub fn open(&mut self) -> Task<Msg> {
         *self = Self::default();
         focus_start()
@@ -131,7 +152,11 @@ impl Panel {
             }
             Msg::Preview(id) => {
                 self.selection = Selection::Preview(id);
-                return operation::snap_to(PREVIEW, scrollable::RelativeOffset::START);
+                // 点击预览会让搜索框失焦，恢复焦点才能由 on_submit 复制预览项。
+                return Task::batch([
+                    operation::focus(SEARCH),
+                    operation::snap_to(PREVIEW, scrollable::RelativeOffset::START),
+                ]);
             }
             Msg::AskRemove(id) => self.selection = Selection::Remove(id),
             Msg::ConfirmRemove(id) if selection == Selection::Remove(id) => {
@@ -203,9 +228,31 @@ mod tests {
         assert_eq!(panel.filter, Filter::Pinned);
         let _ = panel.update(Msg::ConfirmRemove(31), Some(&mut history));
         assert!(panel.feedback.is_none());
-        let _ = panel.update(Msg::Preview(22), Some(&mut history));
+        let preview = panel.update(Msg::Preview(22), Some(&mut history));
+        assert_eq!(preview.units(), 2, "需要同时恢复回车焦点和滚动位置");
         let _ = panel.update(Msg::Filter(Filter::All), Some(&mut history));
         assert!(panel.selection == Selection::None);
+    }
+
+    #[test]
+    fn back_closes_preview_before_clearing_search_and_filter() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut history = History::new(tmp.path().to_owned());
+        let mut panel = Panel::default();
+        for message in [
+            Msg::Filter(Filter::Pinned),
+            Msg::Search("关键词".into()),
+            Msg::Preview(87),
+        ] {
+            let _ = panel.update(message, Some(&mut history));
+        }
+        assert!(panel.preview_copy(&history).is_none());
+        let _ = panel.update(panel.back_action().unwrap(), Some(&mut history));
+        assert_eq!(panel.query, "关键词");
+        let _ = panel.update(panel.back_action().unwrap(), Some(&mut history));
+        assert!(panel.query.is_empty() && panel.filter == Filter::Pinned);
+        let _ = panel.update(panel.back_action().unwrap(), Some(&mut history));
+        assert!(panel.filter == Filter::All && panel.back_action().is_none());
     }
 
     #[test]

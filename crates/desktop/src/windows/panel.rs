@@ -1,15 +1,13 @@
-//! 超级面板的独立快捷键和可选鼠标手势。状态仅由托盘消息线程访问。
-use super::{DESKTOP, Event, PanelTrigger};
-use rtools_i18n::{tr, trf};
+//! 超级面板鼠标手势及外部按下监听。状态仅由托盘消息线程访问。
+use super::{DESKTOP, Event, PanelTrigger, hotkey::disabled};
+use rtools_i18n::trf;
 use std::{cell::Cell, io, ptr};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     System::LibraryLoader::GetModuleHandleW,
-    UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+    UI::WindowsAndMessaging::*,
 };
 
-const PANEL_KEY: i32 = 2;
-const MODIFIERS: u32 = MOD_ALT | MOD_SHIFT;
 const HOLD_MS: u32 = 450;
 const DRAG_THRESHOLD: f64 = 6.0;
 
@@ -31,7 +29,6 @@ fn pressed_button(msg: u32) -> bool {
 }
 
 pub(super) struct Bindings {
-    registered: Cell<bool>,
     hook: Cell<HHOOK>,
     trigger: Cell<PanelTrigger>,
     pressed: Cell<Option<Press>>,
@@ -39,41 +36,15 @@ pub(super) struct Bindings {
     watch: Cell<Option<Watch>>,
 }
 
-fn disabled() -> bool {
-    std::env::var_os("RTOOLS_NO_HOTKEYS").as_deref() == Some("1".as_ref())
-}
-
 impl Bindings {
     pub(super) fn new() -> Self {
         Self {
-            registered: Cell::new(false),
             hook: Cell::new(ptr::null_mut()),
             trigger: Cell::new(PanelTrigger::Off),
             pressed: Cell::new(None),
             hold_timer: Cell::new(0),
             watch: Cell::new(None),
         }
-    }
-
-    pub(super) fn register(&self, hwnd: HWND) -> Result<(), &'static str> {
-        if disabled() {
-            return Ok(());
-        }
-        // SAFETY: hwnd 属于当前托盘线程，热键使用独立 ID，在 WM_DESTROY 时注销。
-        let ok =
-            unsafe { RegisterHotKey(hwnd, PANEL_KEY, MODIFIERS | MOD_NOREPEAT, VK_SPACE.into()) };
-        if ok == 0 {
-            return Err(tr("无法注册 Alt+Shift+空格，可通过托盘菜单打开超级面板"));
-        }
-        self.registered.set(true);
-        Ok(())
-    }
-
-    pub(super) fn matches(&self, id: WPARAM, keys: LPARAM) -> bool {
-        self.registered.get()
-            && id == PANEL_KEY as usize
-            && keys as u32 >> 16 == u32::from(VK_SPACE)
-            && (keys as u32 & 0xffff & !MOD_NOREPEAT) == MODIFIERS
     }
 
     pub(super) fn configure(&self, trigger: PanelTrigger) -> Result<(), String> {
@@ -128,7 +99,7 @@ impl Bindings {
         (visible && outside(rect, point)).then_some(watch.id)
     }
 
-    fn stop_mouse(&self) {
+    pub(super) fn stop_mouse(&self) {
         self.watch.set(None);
         self.trigger.set(PanelTrigger::Off);
         self.cancel_press();
@@ -136,14 +107,6 @@ impl Bindings {
         if !hook.is_null() {
             // SAFETY: 只释放当前对象成功安装、尚未移除的监听句柄。
             unsafe { UnhookWindowsHookEx(hook) };
-        }
-    }
-
-    pub(super) fn release(&self, hwnd: HWND) {
-        self.stop_mouse();
-        if self.registered.replace(false) {
-            // SAFETY: hwnd 是注册面板热键的同一个托盘窗口。
-            unsafe { UnregisterHotKey(hwnd, PANEL_KEY) };
         }
     }
 
@@ -170,10 +133,13 @@ impl Bindings {
 
     fn on_mouse(&self, msg: u32, event: &MSLLHOOKSTRUCT) -> bool {
         let fire = self.observe(msg, event);
-        if self.trigger.get() == PanelTrigger::RightHold {
+        if matches!(
+            self.trigger.get(),
+            PanelTrigger::MiddleHold | PanelTrigger::RightHold
+        ) {
             if self.pressed.get().is_none() {
                 self.stop_timer();
-            } else if msg == WM_RBUTTONDOWN {
+            } else if matches!(msg, WM_RBUTTONDOWN | WM_MBUTTONDOWN) {
                 self.schedule_hold(HOLD_MS);
             }
         }
@@ -210,7 +176,7 @@ impl Bindings {
         }
         let (down, up) = match self.trigger.get() {
             PanelTrigger::Off => return false,
-            PanelTrigger::Middle => (WM_MBUTTONDOWN, WM_MBUTTONUP),
+            PanelTrigger::Middle | PanelTrigger::MiddleHold => (WM_MBUTTONDOWN, WM_MBUTTONUP),
             PanelTrigger::RightHold => (WM_RBUTTONDOWN, WM_RBUTTONUP),
         };
         let (x, y) = (event.pt.x, event.pt.y);
@@ -238,7 +204,7 @@ impl Bindings {
         msg == up
             && match self.trigger.get() {
                 PanelTrigger::Middle => elapsed < HOLD_MS,
-                PanelTrigger::RightHold => elapsed >= HOLD_MS,
+                PanelTrigger::MiddleHold | PanelTrigger::RightHold => elapsed >= HOLD_MS,
                 PanelTrigger::Off => false,
             }
     }

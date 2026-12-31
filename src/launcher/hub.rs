@@ -1,7 +1,7 @@
 //! 主窗口与快捷搜索共享数据，各自处理焦点、导航和关闭事件。
 
 use super::library::tool_item;
-use super::{LOGO, Launcher, Msg, context_menu, pointer, startup};
+use super::{LOGO, Launcher, Msg, background, context_menu, pointer, startup};
 #[cfg(feature = "legacy-js")]
 use crate::plugins;
 use crate::style;
@@ -41,6 +41,17 @@ impl Section {
 impl Launcher {
     pub(super) fn window_event(&mut self, id: window::Id, event: iced::Event) -> Task<Msg> {
         use iced::{Event, keyboard::Event::KeyPressed, window::Event as Window};
+        if self
+            .shot
+            .editor
+            .as_ref()
+            .is_some_and(|editor| editor.id == id)
+        {
+            return self.screen_window_event(event);
+        }
+        if self.capturing {
+            return Task::none();
+        }
         if self.menu_for(id).is_some() {
             match &event {
                 Event::Keyboard(KeyPressed { key, modifiers, .. }) => {
@@ -57,7 +68,28 @@ impl Launcher {
         }
         if Some(id) == self.main_window {
             return match event {
+                Event::Keyboard(pressed @ KeyPressed { .. }) if self.editing_key.is_some() => {
+                    self.record_hotkey(pressed)
+                }
+                Event::Window(Window::Unfocused) => {
+                    self.editing_key = None;
+                    Task::none()
+                }
                 Event::Window(Window::CloseRequested) => self.close_main(),
+                Event::Window(Window::FileDropped(path))
+                    if let Some(target) = self.background_ui.editing =>
+                {
+                    self.background_event(background::Event::Import(target, path))
+                }
+                Event::Keyboard(KeyPressed {
+                    key: Key::Named(iced::keyboard::key::Named::Escape),
+                    ..
+                }) if self.background_ui.editing.is_some() => {
+                    self.background_event(background::Event::Done)
+                }
+                Event::Window(Window::Focused) if self.section == Section::Settings => {
+                    self.refresh_auto_start()
+                }
                 Event::Keyboard(KeyPressed {
                     key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                     ..
@@ -109,7 +141,9 @@ impl Launcher {
         self.panel.clear();
         self.menu = None;
         #[cfg(target_os = "macos")]
-        rtools_desktop::set_main_open(true);
+        if !self.offscreen {
+            rtools_desktop::set_main_open(true);
+        }
         if self.visible {
             self.hide();
         }
@@ -129,6 +163,8 @@ impl Launcher {
     }
 
     pub(super) fn close_main(&mut self) -> Task<Msg> {
+        self.background_ui.editing = None;
+        self.editing_key = None;
         self.updates.leave_settings();
         self.panel
             .reset_draft(&self.state.settings.super_panel.translator);
@@ -137,11 +173,15 @@ impl Launcher {
             return Task::none();
         };
         #[cfg(target_os = "macos")]
-        rtools_desktop::set_main_open(false);
+        if !self.offscreen {
+            rtools_desktop::set_main_open(false);
+        }
         window::close(id)
     }
 
     pub(super) fn open_section(&mut self, section: Section, target: Option<&str>) -> Task<Msg> {
+        self.background_ui.editing = None;
+        self.editing_key = None;
         if self.section != section {
             self.updates.leave_settings();
             self.panel
@@ -150,6 +190,7 @@ impl Launcher {
         self.section = section;
         let show = self.present_main();
         let content = match section {
+            Section::Settings => self.refresh_auto_start(),
             Section::Plugins => self.plugin.open(target).map(Msg::Plugins),
             #[cfg(feature = "legacy-js")]
             Section::Market => self.plugin.update(plugins::Msg::Market).map(Msg::Plugins),
@@ -163,7 +204,11 @@ impl Launcher {
             let active = self.section == section;
             button(
                 row![
-                    glyph(icon, 18),
+                    if active {
+                        style::accent_icon(icon, 18)
+                    } else {
+                        glyph(icon, 18)
+                    },
                     text(section.label())
                         .size(15)
                         .font(if active { BOLD } else { style::FONT })
@@ -175,20 +220,7 @@ impl Launcher {
             .padding([11, 14])
             .style(move |theme, status| {
                 let mut base = style::selectable(active)(theme, status);
-                if active {
-                    base.background = Some(
-                        iced::Color {
-                            a: 0.14,
-                            ..style::ACCENT
-                        }
-                        .into(),
-                    );
-                    base.text_color = if theme.extended_palette().is_dark {
-                        iced::color!(0xffb391)
-                    } else {
-                        iced::color!(0x9d3614)
-                    };
-                }
+                base.border.width = 0.;
                 base
             })
             .on_press(Msg::Section(section))
@@ -251,13 +283,7 @@ impl Launcher {
     }
 
     pub(super) fn main_view(&self) -> Element<'_, Msg> {
-        let shortcut = if cfg!(target_os = "macos") {
-            tr("⌥ 空格")
-        } else if self.state.settings.double_alt {
-            tr("双击 Alt")
-        } else {
-            tr("Ctrl + 空格")
-        };
+        let shortcut = super::hotkeys::search_label(&self.state.settings);
         let search = button(
             row![
                 glyph("search", 16),
@@ -301,8 +327,14 @@ impl Launcher {
             content = content.push(self.notice_bar());
         }
         let body = match self.section {
+            Section::Settings | Section::Super if self.editing_key.is_some() => {
+                self.hotkey_editor()
+            }
             Section::Home => self.workspace(),
-            Section::Settings => self.settings(),
+            Section::Settings => match self.background_ui.editing {
+                Some(target) => self.background_settings(target),
+                None => self.settings(),
+            },
             Section::Super => self.panel_settings(),
             _ => self.plugin.view().map(Msg::Plugins),
         };
@@ -310,18 +342,21 @@ impl Launcher {
             .width(1)
             .height(Fill)
             .style(|theme| container::Style::default().background(palette(theme).border));
-        container(row![
+        let main = row![
             self.sidebar(),
             divider,
             container(content.push(body).height(Fill))
                 .width(Fill)
                 .height(Fill)
                 .padding([24, 28])
-        ])
+        ]
         .width(Fill)
-        .height(Fill)
-        .style(|theme| container::Style::default().background(palette(theme).bg))
-        .into()
+        .height(Fill);
+        container(self.with_background(rtools_store::Surface::Main, main))
+            .width(Fill)
+            .height(Fill)
+            .style(|theme| container::Style::default().background(palette(theme).bg))
+            .into()
     }
 
     fn workspace(&self) -> Element<'_, Msg> {
@@ -371,7 +406,7 @@ impl Launcher {
                             let p = palette(theme);
                             base.border = style::border(
                                 if active || matches!(status, button::Status::Hovered) {
-                                    style::ACCENT
+                                    p.accent
                                 } else {
                                     p.border
                                 },

@@ -95,6 +95,7 @@ HMAC 密钥	HMAC 金鑰	HMAC key	HMAC キー	HMAC 키	Clé HMAC	HMAC-Schlüssel	
 识别到 Wi-Fi 配置，内容可能包含密码	辨識到 Wi-Fi 設定，內容可能包含密碼	Wi-Fi settings detected. They may contain a password.	Wi-Fi 設定が見つかりました。パスワードを含む場合があります。	Wi-Fi 설정이 감지되었습니다. 비밀번호가 포함되어 있을 수 있습니다.	Configuration Wi-Fi détectée. Elle peut contenir un mot de passe.	WLAN-Einstellungen erkannt. Sie können ein Passwort enthalten.	Se detectó una configuración Wi-Fi. Puede contener una contraseña.
 点左上角返回，或按 Esc 回到原截图	點選左上角返回，或按 Esc 回到原截圖	Click Back at the top left or press Esc to return to the screenshot.	左上の戻るボタンか Esc で元のスクリーンショットに戻ります。	왼쪽 위 뒤로 버튼이나 Esc를 눌러 원본 캡처로 돌아가세요.	Cliquez en haut à gauche ou appuyez sur Échap pour revenir à la capture.	Oben links auf Zurück klicken oder Esc drücken, um zur Aufnahme zurückzukehren.	Pulsa Atrás arriba a la izquierda o Esc para volver a la captura.
 识别图片	辨識圖片	Scan image	画像を読取	이미지 인식	Lire l’image	Bild scannen	Leer imagen
+截图识码	截圖掃碼	Scan screen	画面を読取	화면 스캔	Scanner l’écran	Bildschirm scannen	Escanear pantalla
 秒级时间戳	秒級時間戳記	Timestamp (s)	タイムスタンプ（秒）	타임스탬프 (초)	Temps Unix (s)	Zeitstempel (s)	Tiempo Unix (s)
 输入整数秒，如 1704067200	輸入整數秒，如 1704067200	Whole seconds, e.g. 1704067200	秒数を整数で入力（例 1704067200）	초 단위 정수 입력 (예 1704067200)	Secondes entières, ex. 1704067200	Ganze Sekunden, z. B. 1704067200	Segundos enteros, p. ej. 1704067200
 毫秒时间戳	毫秒時間戳記	Timestamp (ms)	タイムスタンプ（ミリ秒）	타임스탬프 (밀리초)	Temps Unix (ms)	Zeitstempel (ms)	Tiempo Unix (ms)

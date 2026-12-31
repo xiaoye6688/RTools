@@ -13,7 +13,7 @@ mod timestamp;
 mod units;
 pub use calculator::calculate;
 pub use color::color_rgba;
-pub use qr::{qr_png, qr_png_for, read_qr_png_or_jpeg};
+pub use qr::{QR_MAX_EDGE, qr_png, qr_png_for, read_qr_png_or_jpeg};
 pub use timestamp::{TimeSummary, timestamp_summary};
 
 /// User-facing mode order. The default is always index zero.

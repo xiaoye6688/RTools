@@ -1,6 +1,9 @@
-//! 用主线程的 NSOpenPanel 选择清单或输入文件。回调只传出路径，文件检查仍在工作线程。
+//! 用主线程的 NSOpenPanel 选择本地文件。回调只传出路径，文件检查仍在工作线程。
 
-use crate::{MAX_INPUT_FILES, selected_files::matches_extension};
+use crate::{
+    MAX_INPUT_FILES,
+    selected_files::{is_background_image, matches_extension},
+};
 use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use objc2::{
@@ -18,6 +21,7 @@ use std::{path::PathBuf, sync::mpsc};
 
 enum Filter {
     Manifest,
+    Image,
     Files(Vec<String>),
 }
 
@@ -31,6 +35,9 @@ impl Filter {
         }
         match self {
             Self::Manifest => url.lastPathComponent().as_deref() == Some(ns_string!("plugin.json")),
+            Self::Image => url
+                .to_file_path()
+                .is_some_and(|path| is_background_image(&path)),
             Self::Files(extensions) => url
                 .to_file_path()
                 .is_some_and(|path| matches_extension(&path, extensions)),
@@ -88,13 +95,22 @@ pub(crate) fn choose_plugin_manifest() -> Result<Option<PathBuf>, String> {
     Ok(choose(Filter::Manifest)?.pop())
 }
 
+pub(crate) fn choose_background_image() -> Result<Option<PathBuf>, String> {
+    Ok(choose(Filter::Image)?.pop())
+}
+
 pub(crate) fn choose_plugin_files(extensions: &[String]) -> Result<Vec<PathBuf>, String> {
     choose(Filter::Files(extensions.to_vec()))
 }
 
 fn choose(filter: Filter) -> Result<Vec<PathBuf>, String> {
     if MainThreadMarker::new().is_some() {
-        return Err(tr("请在后台线程调用插件选择器").into());
+        return Err(tr(if matches!(filter, Filter::Image) {
+            "系统未能显示文件选择窗口"
+        } else {
+            "请在后台线程调用插件选择器"
+        })
+        .into());
     }
     let (reply, receive) = mpsc::sync_channel(1);
     DispatchQueue::main().exec_async(move || {
@@ -105,10 +121,10 @@ fn choose(filter: Filter) -> Result<Vec<PathBuf>, String> {
         let parent = NSApplication::sharedApplication(mtm).keyWindow();
         let panel = NSOpenPanel::openPanel(mtm);
         let multiple = matches!(filter, Filter::Files(_));
-        let message = if multiple {
-            tr("选择要交给插件的本地文件")
-        } else {
-            tr("请选择 uTools 插件目录中的 plugin.json 文件")
+        let message = match &filter {
+            Filter::Image => tr("请选择 PNG 或 JPEG 图片"),
+            Filter::Files(_) => tr("选择要交给插件的本地文件"),
+            Filter::Manifest => tr("请选择 uTools 插件目录中的 plugin.json 文件"),
         };
         panel.setMessage(Some(&NSString::from_str(message)));
         panel.setPrompt(Some(&NSString::from_str(tr("选择"))));
@@ -166,6 +182,9 @@ mod tests {
             let image = NSURL::from_file_path(dir.join("测试.PNG")).unwrap();
             let other = NSURL::from_file_path(dir.join("测试.png.txt")).unwrap();
             let filter = Filter::Files(vec!["jpg".into(), "png".into()]);
+            assert!(Filter::Image.enabled_url(&folder));
+            assert!(Filter::Image.enabled_url(&image));
+            assert!(!Filter::Image.enabled_url(&other));
             assert!(filter.enabled_url(&folder));
             assert!(filter.enabled_url(&image));
             assert!(!filter.enabled_url(&other));

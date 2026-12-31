@@ -20,6 +20,51 @@ fn old_profiles_follow_system_and_language_choice_survives_restart() {
 }
 
 #[test]
+fn backgrounds_are_separate_and_loading_prevents_invisible_windows() {
+    let dir = tempdir().unwrap();
+    let mut state = State::default();
+    for (i, surface) in Surface::ALL.into_iter().enumerate() {
+        let prefs = &mut state.settings.backgrounds[surface];
+        prefs.image = Some(dir.path().join(format!("{i}.png")));
+        prefs.window_opacity = 55 + i as u8;
+        prefs.blur = 17 * i as u8;
+    }
+    save_to(dir.path(), &state).unwrap();
+    assert_eq!(load_from(dir.path(), None).settings, state.settings);
+    let json = r#"{"settings":{"backgrounds":{"main":{"window_opacity":0,"image_opacity":199,"blur":253,"image":"relative.jpg"}}}}"#;
+    fs::write(dir.path().join(STATE), json).unwrap();
+    let settings = load_from(dir.path(), None).settings;
+    assert_eq!(settings.backgrounds[Surface::Search], Background::default());
+    let main = &settings.backgrounds[Surface::Main];
+    assert_eq!(
+        (main.window_opacity, main.image_opacity, main.blur),
+        (30, 100, 100)
+    );
+    assert!(main.image.is_none());
+}
+
+#[test]
+fn color_scheme_survives_restart_without_changing_appearance() {
+    let dir = tempdir().unwrap();
+    for json in [
+        r#"{"settings":{"theme":"dark","file_search":false}}"#,
+        r#"{"settings":{"theme":"dark","color_scheme":"future","file_search":false}}"#,
+    ] {
+        fs::write(dir.path().join(STATE), json).unwrap();
+        let mut state = load_from(dir.path(), None);
+        assert_eq!(state.settings.color_scheme, ColorScheme::Iris);
+        for scheme in ColorScheme::ALL {
+            state.settings.color_scheme = scheme;
+            save_to(dir.path(), &state).unwrap();
+            let restored = load_from(dir.path(), None);
+            assert_eq!(restored.settings.color_scheme, scheme);
+            assert_eq!(restored.settings.theme, "dark");
+            assert!(!restored.settings.file_search);
+        }
+    }
+}
+
+#[test]
 fn app_update_checks_are_independent_of_plugin_installation() {
     let mut settings: Settings = serde_json::from_str(r#"{"plugin_auto_update":true}"#).unwrap();
     assert!(settings.check_app_updates);

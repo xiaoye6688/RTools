@@ -1,76 +1,99 @@
-use super::{DESKTOP, Desktop, Event, HOTKEY_ID};
-use rtools_i18n::trf;
-use std::{io, ptr::null};
+//! 组合键和双击 Alt 共用托盘线程，更新时先注册全部新键，再释放停用的键。
+use super::{DESKTOP, Desktop, Event, Hotkeys, LaunchMode};
+use crate::KeyChord;
+use rtools_i18n::tr;
+use std::ptr::{null, null_mut};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     System::LibraryLoader::GetModuleHandleW,
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
-#[derive(Clone, Copy)]
-pub(super) enum Shortcut {
-    Disabled,
-    CtrlSpace,
-    DoubleAlt(HHOOK),
+mod registration;
+use registration::Registrar;
+pub(super) use registration::{Shortcut, Target};
+
+pub(super) fn disabled() -> bool {
+    std::env::var_os("RTOOLS_NO_HOTKEYS").as_deref() == Some("1".as_ref())
+}
+
+fn conflict() -> &'static str {
+    tr("快捷键已被占用，请在设置中更换组合键")
 }
 
 impl Desktop {
-    pub(super) fn configure(&self, hwnd: HWND, double_alt: bool) -> Result<(), String> {
-        if std::env::var_os("RTOOLS_NO_HOTKEYS").as_deref() == Some("1".as_ref()) {
+    pub(super) fn install_hotkeys(&self, hwnd: HWND, keys: Hotkeys, mode: LaunchMode) {
+        if disabled() {
+            return;
+        }
+        let initial = Shortcut::install(keys, &mut Broker(hwnd));
+        self.shortcut.set(initial);
+        if !initial.complete(keys) {
+            self.emit(Event::PanelError(conflict()));
+            if !initial.has_search() && mode == LaunchMode::Interactive {
+                self.emit(Event::Show);
+            }
+        }
+    }
+
+    pub(super) fn configure(&self, hwnd: HWND, keys: Hotkeys) -> Result<(), String> {
+        if disabled() {
             return Ok(());
         }
-        let next = match (double_alt, self.shortcut.get()) {
-            (true, Shortcut::DoubleAlt(_)) | (false, Shortcut::CtrlSpace) => return Ok(()),
-            (true, _) => {
-                // A modifier alone is not a RegisterHotKey chord. We observe
-                // only tap timing and always pass input to the rest of the chain.
-                let hook = unsafe {
-                    SetWindowsHookExW(
-                        WH_KEYBOARD_LL,
-                        Some(alt_observer),
-                        GetModuleHandleW(null()),
-                        0,
-                    )
-                };
-                if hook.is_null() {
-                    let error = io::Error::last_os_error();
-                    return Err(trf!("无法监听双击 Alt：{}", error));
-                }
-                Shortcut::DoubleAlt(hook)
-            }
-            (false, _) => {
-                // SAFETY: hwnd belongs to this thread and is valid until WM_DESTROY.
-                let ok = unsafe {
-                    RegisterHotKey(hwnd, HOTKEY_ID, MOD_CONTROL | MOD_NOREPEAT, VK_SPACE.into())
-                };
-                if ok == 0 {
-                    let error = io::Error::last_os_error();
-                    return Err(trf!("无法注册 Ctrl+Space：{}", error));
-                }
-                Shortcut::CtrlSpace
-            }
-        };
-        // Acquire before releasing: a conflicting binding leaves the old one active.
-        self.shortcut.replace(next).release(hwnd);
+        let next = self
+            .shortcut
+            .get()
+            .replace(keys, &mut Broker(hwnd))
+            .ok_or_else(|| conflict().to_owned())?;
+        self.shortcut.set(next);
         self.taps.set(DoubleAlt::default());
         Ok(())
     }
 }
 
-impl Shortcut {
-    pub(super) fn release(self, hwnd: HWND) {
-        // SAFETY: the caller takes this registration out of the active slot first.
-        unsafe {
-            match self {
-                Shortcut::Disabled => {}
-                Shortcut::CtrlSpace => {
-                    UnregisterHotKey(hwnd, HOTKEY_ID);
-                }
-                Shortcut::DoubleAlt(hook) => {
-                    UnhookWindowsHookEx(hook);
-                }
-            }
+fn modifiers(key: KeyChord) -> u32 {
+    let mut mask = 0;
+    for (enabled, flag) in [
+        (key.ctrl, MOD_CONTROL),
+        (key.shift, MOD_SHIFT),
+        (key.alt, MOD_ALT),
+        (key.meta, MOD_WIN),
+    ] {
+        if enabled {
+            mask |= flag;
         }
+    }
+    mask
+}
+
+struct Broker(HWND);
+
+impl Registrar for Broker {
+    fn register(&mut self, id: i32, key: KeyChord) -> bool {
+        // SAFETY: 托盘线程的窗口有效到 WM_DESTROY，ID 与该窗口已有注册不重复。
+        unsafe { RegisterHotKey(self.0, id, modifiers(key) | MOD_NOREPEAT, key.key.into()) != 0 }
+    }
+
+    fn unregister(&mut self, id: i32) {
+        // SAFETY: 只注销当前托盘线程在该窗口上成功注册且不再使用的键。
+        unsafe { UnregisterHotKey(self.0, id) };
+    }
+
+    fn listen(&mut self) -> HHOOK {
+        // SAFETY: 回调和模块在托盘线程存活期间有效，退出或取消双击时释放。
+        unsafe {
+            SetWindowsHookExW(
+                WH_KEYBOARD_LL,
+                Some(alt_observer),
+                GetModuleHandleW(null()),
+                0,
+            )
+        }
+    }
+
+    fn unhook(&mut self, hook: HHOOK) {
+        // SAFETY: 仅释放本线程已经成功安装、尚未卸载的监听句柄。
+        unsafe { UnhookWindowsHookEx(hook) };
     }
 }
 
@@ -111,7 +134,9 @@ unsafe extern "system" fn alt_observer(code: i32, w: WPARAM, l: LPARAM) -> LRESU
                 .iter()
                 .any(|&key| unsafe { GetAsyncKeyState(key.into()) } < 0);
         DESKTOP.with(|cell| {
-            if let Some(d) = cell.get() {
+            if let Some(d) = cell.get()
+                && d.shortcut.get().observes_alt()
+            {
                 let mut taps = d.taps.get();
                 let wake = taps.update(solo, event.flags & LLKHF_UP == 0, event.time);
                 d.taps.set(taps);
@@ -122,7 +147,7 @@ unsafe extern "system" fn alt_observer(code: i32, w: WPARAM, l: LPARAM) -> LRESU
         });
     }
     // SAFETY: always forward unmodified, even for a recognized double tap.
-    unsafe { CallNextHookEx(std::ptr::null_mut(), code, w, l) }
+    unsafe { CallNextHookEx(null_mut(), code, w, l) }
 }
 
 #[cfg(test)]

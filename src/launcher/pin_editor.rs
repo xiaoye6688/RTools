@@ -3,7 +3,7 @@
 use super::library::{COLUMNS, MAX_PINS, Shelf};
 use super::views::shorten;
 use super::{Launcher, Msg, Page, context_menu, pointer};
-use crate::style::{self, ACCENT, BOLD, action, glyph, line, palette, pill, secondary, soft};
+use crate::style::{self, BOLD, action, glyph, line, palette, pill, secondary, soft};
 use iced::keyboard::{Key, key::Named};
 use iced::{
     Center, Color, Fill,
@@ -160,7 +160,7 @@ impl Launcher {
             format!("{count} / {MAX_PINS}")
         };
         let tip = if let Some(notice) = &self.notice {
-            text(shorten(notice, 48)).color(ACCENT)
+            text(shorten(notice, 48)).style(style::accent)
         } else if count > MAX_PINS {
             text(trf!("首页只显示前 {} 项，原有固定项已保留", MAX_PINS)).style(secondary)
         } else {
@@ -267,7 +267,7 @@ impl Launcher {
                 let background = if highlight {
                     Color {
                         a: if destination { 0.16 } else { 0.08 },
-                        ..ACCENT
+                        ..p.accent
                     }
                 } else if hover || selected {
                     p.hover
@@ -276,7 +276,7 @@ impl Launcher {
                 };
                 container::Style {
                     background: Some(background.into()),
-                    border: style::border(if highlight { ACCENT } else { p.border }, 9.),
+                    border: style::border(if highlight { p.accent } else { p.border }, 9.),
                     ..Default::default()
                 }
             });

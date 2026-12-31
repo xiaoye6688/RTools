@@ -57,6 +57,9 @@ impl Launcher {
             self.panel.clear();
         }
         self.visible = true;
+        if self.offscreen {
+            return self.focus();
+        }
         let (width, height) = self.window_size();
         if self.page == Page::Super {
             desktop::show_panel(search_title(), width, height);
@@ -77,7 +80,9 @@ impl Launcher {
         self.tools.close();
         self.visible = false;
         self.focused = false;
-        desktop::hide(search_title());
+        if !self.offscreen {
+            desktop::hide(search_title());
+        }
         self.page = Page::Home;
         self.pin_editor = None;
         self.query.clear();
@@ -191,10 +196,15 @@ impl Launcher {
             self.requested.retain(|s| targets.contains(s));
             self.icons.retain(|s, _| targets.contains(s));
         }
-        for target in targets {
-            if self.requested.insert(target.clone()) {
-                let _ = self.icon_queue.send(target);
-            }
+        let pending = targets
+            .into_iter()
+            .filter(|target| self.requested.insert(target.clone()));
+        let Some(queue) = &self.icon_queue else {
+            // 后台自检没有常驻的图标订阅，当前页的任务完成后即可绘制。
+            return Task::batch(pending.map(super::smoke::load_icon));
+        };
+        for target in pending {
+            let _ = queue.send(target);
         }
         Task::none()
     }
@@ -254,6 +264,10 @@ impl Launcher {
         self.revision += 1;
         self.query.clear();
         let work = match id {
+            "screenshot" if self.smoke.is_none() => {
+                let _ = self.tools.open(id, &input);
+                return self.start_screenshot();
+            }
             "memo" | "todo" => self.notes.open(id, &self.state).map(Msg::Organizer),
             "ocr" | "image" => Task::none(),
             "calendar" | "focus" => self.productivity.open(id).map(Msg::Productivity),
@@ -266,6 +280,17 @@ impl Launcher {
         // 专用面板不会经过 tools.open，也要丢弃上一个工具中的图片、密码和未完成请求。
         self.tools.close();
         work
+    }
+
+    fn finish_launch(&mut self, action: Task<Msg>) -> Task<Msg> {
+        self.persist();
+        // 独立主窗口里的导航可能没有调用 hide。此时隐藏的快捷窗仍会重绘，
+        // 必须和新写入的最近记录同步，不能继续用上一次的分组和下标。
+        if self.is_launcher() {
+            Task::batch([action, self.refresh()])
+        } else {
+            action
+        }
     }
 
     pub(super) fn launch(&mut self, item: Item) -> Task<Msg> {
@@ -283,8 +308,7 @@ impl Launcher {
             if let Some(t) = rtools_builtin::get(id) {
                 self.state.record(item);
                 let action = self.open_tool(t.id, None);
-                self.persist();
-                return action;
+                return self.finish_launch(action);
             }
             self.notice = Some(rtools_i18n::tr("此工具暂不可用").into());
             return Task::none();
@@ -306,8 +330,7 @@ impl Launcher {
             {
                 let _ = self.plugin.update(crate::plugins::Msg::Input(input));
             }
-            self.persist();
-            return action;
+            return self.finish_launch(action);
         }
         self.notice = None;
         self.hide();

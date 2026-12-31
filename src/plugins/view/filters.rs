@@ -120,7 +120,7 @@ impl Panel {
             let border = match status {
                 pick_list::Status::Active => p.border,
                 pick_list::Status::Hovered => p.muted,
-                pick_list::Status::Opened { .. } => style::ACCENT,
+                pick_list::Status::Opened { .. } => p.accent,
             };
             pick_list::Style {
                 text_color: p.fg,

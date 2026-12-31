@@ -12,7 +12,7 @@ use std::{collections::VecDeque, mem, time::Instant};
 
 const TITLE: &str = "notes.title";
 const BODY: &str = "notes.body";
-const SEARCH: &str = "notes.search";
+pub(crate) const SEARCH: &str = "notes.search";
 const COMPOSER: &str = "todos.title";
 const LIST: &str = "organizer.list";
 
@@ -115,6 +115,19 @@ fn key_binding(press: text_editor::KeyPress) -> Option<text_editor::Binding<Msg>
 }
 
 impl Panel {
+    pub(crate) fn back_action(&self) -> Option<Msg> {
+        if self.deleting.is_some() {
+            Some(Msg::CancelDelete)
+        } else if !self.search.is_empty() {
+            Some(Msg::Search(String::new()))
+        } else if !self.notes && self.filter != Filter::All {
+            Some(Msg::Filter(Filter::All))
+        } else {
+            // 输入中的待办可能尚未保存。返回仅收起面板，草稿仍在。
+            None
+        }
+    }
+
     pub fn open(&mut self, id: &str, state: &State) -> Task<Msg> {
         self.notes = id == "memo";
         self.deleting = None;

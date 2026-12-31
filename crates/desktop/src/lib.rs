@@ -13,6 +13,13 @@ fn localize_error(reason: String) -> String {
 /// 快捷窗边框与系统裁剪共用逻辑像素，缩放由各平台处理。
 pub const LAUNCHER_RADIUS: f32 = 11.0;
 
+/// 交互式启动唤起已有的主窗口。登录启动只确保有一个后台实例。
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LaunchMode {
+    Interactive,
+    Background,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
     Toggle,
@@ -34,8 +41,12 @@ pub enum Event {
 pub enum PanelTrigger {
     Off,
     Middle,
+    MiddleHold,
     RightHold,
 }
+
+mod hotkeys;
+pub use hotkeys::{Hotkeys, KeyChord};
 
 mod process;
 pub use process::end_process;

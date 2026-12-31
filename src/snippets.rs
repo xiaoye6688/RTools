@@ -18,7 +18,7 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
-const QUERY: &str = "snippets.search";
+pub(crate) const QUERY: &str = "snippets.search";
 const TITLE: &str = "snippets.title";
 const BODY: &str = "snippets.content";
 const RESULTS: &str = "snippets.results";
@@ -186,6 +186,23 @@ fn shortcut(press: text_editor::KeyPress) -> Option<text_editor::Binding<Msg>> {
 }
 
 impl Panel {
+    pub(crate) fn copy_action(&self) -> Option<Msg> {
+        (!self.emoji && self.load_error.is_none() && !self.deleting && !self.body.is_empty())
+            .then_some(Msg::Copy(None))
+    }
+
+    pub(crate) fn back_action(&self) -> Option<Msg> {
+        if self.deleting {
+            Some(Msg::CancelDelete)
+        } else if !self.query.is_empty() {
+            Some(Msg::ClearSearch)
+        } else if self.emoji && self.group != 0 {
+            Some(Msg::Group(0))
+        } else {
+            None
+        }
+    }
+
     pub fn open(&mut self, id: &str) -> Task<Msg> {
         self.open_in(id, &rtools_store::data_dir())
     }

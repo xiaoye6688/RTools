@@ -183,7 +183,7 @@ impl Panel {
                         value: p.fg,
                         selection: Color {
                             a: 0.24,
-                            ..style::ACCENT
+                            ..p.accent
                         },
                     }
                 }),
@@ -284,9 +284,9 @@ impl Panel {
                     let mut style = checkbox::primary(theme, status);
                     if done {
                         style.text_color = Some(palette(theme).muted);
-                        style.background = style::ACCENT.into();
-                        style.border.color = style::ACCENT;
-                        style.icon_color = Color::WHITE;
+                        style.background = palette(theme).accent.into();
+                        style.border.color = palette(theme).accent;
+                        style.icon_color = palette(theme).on_accent;
                     }
                     style
                 });

@@ -216,6 +216,7 @@ mod tests {
             "cmd.exe /C anything",
             "file:///C:/Windows",
             "ms-settings:display?param=value",
+            "ms-settings:startupapps?extra=1",
             "ms-settings:unknown",
             "shell:startup",
             r"shell:MyComputerFolder\..",
@@ -230,6 +231,7 @@ mod tests {
             assert!(!allowed(invalid), "{invalid:?}");
         }
         assert!(allowed("ms-settings:display"));
+        assert!(allowed("ms-settings:startupapps"));
         assert!(allowed(system::ENVIRONMENT));
     }
 }

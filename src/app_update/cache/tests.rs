@@ -36,6 +36,7 @@ fn restart_reuses_release_until_due_and_rechecks_installed_version() {
     let d = tempdir().unwrap();
     let first = query(d.path(), NOW, false, VERSION, latest);
     let again = query(d.path(), NOW + 20, false, VERSION, offline);
+    assert_eq!(again.checked_at, NOW);
     assert_eq!(first.available, again.available);
     assert_eq!(again.next.as_secs(), INTERVAL - 20);
     assert_eq!(again.available.unwrap().version, "0.10.2");
@@ -50,7 +51,7 @@ fn failed_manual_check_keeps_previous_notice_and_delays_background_retries() {
     let d = tempdir().unwrap();
     let first = query(d.path(), NOW, false, VERSION, latest);
     let failed = query(d.path(), NOW + 10, true, VERSION, || Err("断网".into()));
-    assert_eq!(failed.warning.as_deref(), Some("断网"));
+    assert_eq!(failed.warning, Some("断网".into()));
     assert_eq!(failed.available, first.available);
     let waiting = query(d.path(), NOW + 30, false, VERSION, offline);
     assert_eq!(waiting.next.as_secs(), RETRY - 20);
@@ -74,20 +75,104 @@ fn respects_server_cooldown_even_for_manual_checks() {
     let mut headers = ureq::http::HeaderMap::new();
     headers.insert("x-ratelimit-remaining", "0".parse().unwrap());
     headers.insert("x-ratelimit-reset", (NOW + 600).into());
-    assert_eq!(rate_limit(&headers, NOW).cooldown, 600);
+    assert_eq!(rate_limit(&headers, NOW), Failure::RetryAt(NOW + 600));
     headers.insert("retry-after", "300".parse().unwrap());
     let failed = query(d.path(), NOW, false, VERSION, || {
         Err(rate_limit(&headers, NOW))
     });
-    assert_eq!(failed.next.as_secs(), 300);
+    assert_eq!(failed.next.as_secs(), 600);
     let blocked = query(d.path(), NOW + 100, true, VERSION, offline);
-    assert!(blocked.warning.is_some());
-    assert_eq!(blocked.next.as_secs(), 200);
+    assert_eq!(blocked.warning, Some(Failure::RetryAt(NOW + 600)));
+    assert_eq!(blocked.next.as_secs(), 500);
     assert!(
-        query(d.path(), NOW + 300, false, VERSION, latest)
+        query(d.path(), NOW + 600, false, VERSION, latest)
             .warning
             .is_none()
     );
+}
+
+#[test]
+fn accepts_delta_seconds_or_http_date_and_ignores_unrelated_quota_reset() {
+    let mut headers = ureq::http::HeaderMap::new();
+    headers.insert("x-ratelimit-remaining", "5".parse().unwrap());
+    headers.insert("x-ratelimit-reset", (NOW + 3600).into());
+    headers.insert("retry-after", "300".parse().unwrap());
+    assert_eq!(rate_limit(&headers, NOW), Failure::RetryAt(NOW + 300));
+    headers.insert(
+        "retry-after",
+        "Wed, 21 Oct 2015 07:28:00 GMT".parse().unwrap(),
+    );
+    assert_eq!(
+        rate_limit(&headers, 1_445_412_000),
+        Failure::RetryAt(1_445_412_480)
+    );
+    headers.insert("retry-after", "invalid".parse().unwrap());
+    assert_eq!(rate_limit(&headers, NOW), Failure::RetryAt(NOW + RETRY));
+    headers.insert("retry-after", u64::MAX.into());
+    assert_eq!(rate_limit(&headers, NOW), Failure::RetryAt(NOW + RETRY));
+}
+
+#[test]
+fn previous_release_limit_without_a_failure_timestamp_still_blocks_requests() {
+    let d = tempdir().unwrap();
+    Snapshot {
+        checked_at: NOW - 2 * 86400,
+        metadata: Some(latest().unwrap()),
+        failed_at: None,
+        limited_until: NOW + 3600,
+    }
+    .save(d.path())
+    .unwrap();
+    for manual in [true, false] {
+        let waiting = query(d.path(), NOW, manual, "0.10.2", offline);
+        assert_eq!(waiting.warning, Some(Failure::RetryAt(NOW + 3600)));
+        assert!(waiting.available.is_none());
+    }
+    let fresh = query(d.path(), NOW + 3600, false, "0.10.2", latest);
+    assert!(fresh.warning.is_none() && fresh.available.is_none());
+}
+
+#[test]
+fn repeated_limits_back_off_across_restarts_and_success_resets_delay() {
+    let d = tempdir().unwrap();
+    let until = NOW + 2 * 86400;
+    query(d.path(), NOW, false, VERSION, || {
+        Err(Failure::RetryAt(until))
+    });
+    let waiting = query(d.path(), NOW + 1, true, VERSION, offline);
+    assert_eq!(waiting.next.as_secs(), 2 * 86400 - 1);
+    let again = query(d.path(), until, false, VERSION, || {
+        Err(Failure::RetryAt(until + 60))
+    });
+    assert_eq!(again.next.as_secs(), INTERVAL);
+    let due = until + INTERVAL;
+    query(d.path(), due - 1, true, VERSION, offline);
+    query(d.path(), due, true, VERSION, latest);
+    let first = query(d.path(), due + 10, true, VERSION, || {
+        Err(Failure::RetryAt(due + 70))
+    });
+    assert_eq!(first.next.as_secs(), 60);
+}
+
+#[test]
+fn background_failure_keeps_only_bounded_revalidated_newer_releases() {
+    let d = tempdir().unwrap();
+    let first = query(d.path(), NOW, false, VERSION, latest);
+    let due = NOW + INTERVAL;
+    let failed = query(d.path(), due, false, VERSION, || {
+        Err(Failure::RetryAt(due + 300))
+    });
+    assert_eq!(failed.checked_at, NOW);
+    assert_eq!(failed.available, first.available);
+    let restart = query(d.path(), due + 10, false, VERSION, offline);
+    assert_eq!(restart.checked_at, NOW);
+    assert_eq!(restart.available, first.available);
+    let upgraded = query(d.path(), due + 20, false, "0.10.2", offline);
+    assert!(upgraded.available.is_none() && upgraded.warning.is_some());
+    let expired = query(d.path(), NOW + FALLBACK_AGE, false, VERSION, || {
+        Err("断网".into())
+    });
+    assert!(expired.available.is_none() && expired.warning.is_some());
 }
 
 #[test]
@@ -99,7 +184,9 @@ fn malformed_future_or_tampered_snapshots_do_not_supply_untrusted_urls() {
     let mut snapshot = Snapshot::load(d.path()).unwrap();
     snapshot.metadata.as_mut().unwrap().html_url = "https://example.org/fake".into();
     snapshot.save(d.path()).unwrap();
-    let safe = query(d.path(), NOW + 1, false, VERSION, latest);
+    let failed = query(d.path(), NOW + 1, false, VERSION, || Err("断网".into()));
+    assert!(failed.available.is_none());
+    let safe = query(d.path(), NOW + 2, true, VERSION, latest);
     assert_eq!(
         safe.available.unwrap().page,
         format!("{RELEASES}/tag/rust-v0.10.2")

@@ -51,6 +51,12 @@ pub enum Msg {
 }
 
 impl Panel {
+    pub(crate) fn back_action(&self) -> Option<Msg> {
+        // 只收起确认，运行中的任务只能通过明确的取消按钮停止。
+        (self.running.is_none() && (self.confirming || self.replacement.is_some()))
+            .then_some(Msg::Cancel)
+    }
+
     /// 打开工具前验证整批选区。正在操作或路径无效时保留两页现有草稿。
     pub(crate) fn prepare_selection(
         &self,
@@ -221,7 +227,8 @@ impl Panel {
                     self.form.result = Some(Err(e));
                 }
             }
-            Msg::Cancel | Msg::Confirm | Msg::Finished(_) | Msg::Reveal | Msg::Remove(_) => {}
+            Msg::Cancel => return operation::focus(SOURCE),
+            Msg::Confirm | Msg::Finished(_) | Msg::Reveal | Msg::Remove(_) => {}
         }
         Task::none()
     }

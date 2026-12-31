@@ -116,7 +116,11 @@ impl Menu {
             let (icon, title, shortcut) = action.label();
             let selected = self.highlight == Some(action);
             let content = row![
-                glyph(icon, 16),
+                if selected {
+                    style::accent_icon(icon, 16)
+                } else {
+                    glyph(icon, 16)
+                },
                 text(tr(title)).size(13),
                 Space::new().width(Fill),
                 text(shortcut).style(secondary).size(12)
@@ -138,8 +142,38 @@ impl Menu {
             .style(style::popup);
         let x = axis(self.position.x, MENU_WIDTH, size.width);
         let y = axis(self.position.y, height as f32, size.height);
-        pin(opaque(menu)).position(Point::new(x, y)).into()
+        let at = Point::new(x, y);
+        menu_layers(at, height as f32, opaque(menu))
     }
+}
+
+// 普通背景会遵循每一帧的裁剪范围。投影不参与命中测试，只有菜单本身阻止点击穿透。
+fn menu_layers(at: Point, height: f32, menu: Element<'static, Msg>) -> Element<'static, Msg> {
+    let mut layers = stack![Space::new().width(Fill).height(Fill)];
+    for (spread, alpha) in [
+        (8., 0.008),
+        (6., 0.015),
+        (4., 0.024),
+        (2., 0.035),
+        (1., 0.045),
+    ] {
+        let shade = container(Space::new())
+            .width(MENU_WIDTH + spread * 2.)
+            .height(height + spread * 2.)
+            .style(move |theme: &iced::Theme| {
+                let alpha = if theme.extended_palette().is_dark {
+                    alpha * 2.
+                } else {
+                    alpha
+                };
+                container::Style::default()
+                    .background(iced::Color::BLACK.scale_alpha(alpha))
+                    .border(iced::Border::default().rounded(10. + spread))
+            });
+        let corner = Point::new(at.x - spread, at.y + 3. - spread);
+        layers = layers.push(pin(shade).position(corner));
+    }
+    layers.push(pin(menu).position(at)).into()
 }
 
 impl Launcher {

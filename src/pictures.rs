@@ -8,8 +8,8 @@ mod tests;
 mod view;
 
 use crate::task::blocking;
-pub(crate) use files::read_file;
 use files::{Preview, clean_path, export, load, suggested_output};
+pub(crate) use files::{decode, read_file, validate_input_size};
 use iced::Task;
 use image::ImageFormat;
 use rtools_i18n::{tr, trf};
@@ -62,6 +62,7 @@ pub struct Panel {
     out: String,
     max: String,
     preview: Option<Preview>,
+    from_screenshot: bool,
     batch: Option<batch::Batch>,
     job: Option<Job>,
     recognizing: bool,
@@ -86,6 +87,13 @@ async fn recognize(source: Arc<Vec<u8>>) -> Result<String, String> {
 }
 
 impl Panel {
+    pub(crate) fn copy_action(&self) -> Option<Msg> {
+        (self.ocr
+            && self.batch.is_none()
+            && self.recognition_result().is_some_and(|s| !s.is_empty()))
+        .then_some(Msg::Copy)
+    }
+
     pub(super) fn recognition_result(&self) -> Option<&str> {
         (self.job.is_none() && !self.recognizing).then_some(self.result.as_str())
     }
@@ -134,6 +142,19 @@ impl Panel {
         }
     }
 
+    /// 截图页进入识别或转换时复用原图。换成文件或主动清空后解除返回关系。
+    pub(crate) fn open_screenshot(&mut self, png: Vec<u8>) -> Task<Msg> {
+        self.from_screenshot = true;
+        self.captured(Ok(png))
+    }
+
+    pub(crate) fn previous_screenshot(&self) -> Option<Arc<Vec<u8>>> {
+        if !self.from_screenshot || self.job.is_some() {
+            return None;
+        }
+        Some(Arc::clone(&self.preview.as_ref()?.source))
+    }
+
     fn start_load(
         &mut self,
         path: Option<PathBuf>,
@@ -161,6 +182,7 @@ impl Panel {
         self.job = None;
         match result {
             Ok(p) => {
+                self.from_screenshot &= path.is_none();
                 self.max = p.size.0.max(p.size.1).to_string();
                 self.out = suggested_output(path.as_deref(), target);
                 self.path = path
@@ -288,7 +310,7 @@ impl Panel {
                     });
                 }
             }
-            Msg::Copy if !self.result.is_empty() => {
+            Msg::Copy if self.copy_action().is_some() => {
                 self.notice = rtools_clipboard::copy_text(&self.result)
                     .map(|_| tr("已复制").to_owned())
                     .unwrap_or_else(|e| e)

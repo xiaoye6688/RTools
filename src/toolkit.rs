@@ -1,6 +1,7 @@
 //! Native workbench for the built-in conversion, comparison and screen tools.
 
 mod codec;
+mod export;
 mod files;
 mod modes;
 mod reader;
@@ -10,6 +11,7 @@ mod wifi;
 
 use crate::task::blocking;
 use files::read_file;
+pub(crate) use files::save_png_path;
 use iced::{
     Color, Task,
     widget::{
@@ -63,17 +65,20 @@ pub struct Output {
 }
 
 impl Output {
+    fn system_summary(text: String) -> Self {
+        Self {
+            parts: text
+                .lines()
+                .map(|line| (String::new(), line.to_owned()))
+                .collect(),
+            text,
+            ..Self::default()
+        }
+    }
+
     fn generate(id: &str, input: &str, extra: &str, mode: usize) -> Result<Self, String> {
         if id == "system-info" {
-            let text = rtools_utilities::system_info();
-            return Ok(Self {
-                parts: text
-                    .lines()
-                    .map(|value| (String::new(), value.to_owned()))
-                    .collect(),
-                text,
-                ..Self::default()
-            });
+            return Ok(Self::system_summary(rtools_utilities::system_info()));
         }
         if id == "qr-code" {
             // Asking for the textual QR summary would encode the payload a second time.
@@ -110,7 +115,7 @@ impl Output {
         })
     }
 
-    fn png(bytes: Vec<u8>, thumbnail: bool) -> Result<Self, String> {
+    pub(crate) fn png(bytes: Vec<u8>, thumbnail: bool) -> Result<Self, String> {
         let decoded = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
             .map_err(|_| tr("无法读取图片").to_owned())?;
         let size = trf!(
@@ -150,6 +155,7 @@ pub struct Panel {
     revision: u64,
     next_drop: usize,
     busy: bool,
+    copying: Option<u64>,
     save_path: Option<String>,
     saving: bool,
     feedback: Option<Result<String, String>>,
@@ -167,6 +173,7 @@ pub enum Msg {
     QrPath(String),
     LoadQr,
     QrRead(u64, Result<String, String>),
+    QrScanned(u64, Option<String>, Result<String, String>),
     RevealQr,
     GenerateQr,
     Capture(bool),
@@ -209,6 +216,16 @@ impl std::fmt::Debug for Msg {
 }
 
 impl Panel {
+    /// 以固定样本检查按行显示与复制入口，截图不包含本机硬件配置。
+    pub(crate) fn smoke_system_info(&mut self) -> Task<Msg> {
+        assert_eq!(self.id, "system-info");
+        let text = "操作系统    示例系统\n处理器    8 个逻辑核心\n物理内存    16 GiB";
+        self.update(Msg::Ready(
+            self.revision,
+            Ok(Output::system_summary(text.into())),
+        ))
+    }
+
     // Drop pasted content, private arguments and screenshots along with the old panel.
     // Tickets survive tool switches so a previous tool cannot write into a new one.
     pub fn close(&mut self) {
@@ -255,7 +272,7 @@ impl Panel {
     }
 
     pub fn captured(&mut self, result: Result<Vec<u8>, String>) -> Task<Msg> {
-        if self.id == "qr-code" && self.reader.is_some() {
+        if self.id == "qr-code" {
             return self.capture_qr(result);
         }
         if self.id != "screenshot" {

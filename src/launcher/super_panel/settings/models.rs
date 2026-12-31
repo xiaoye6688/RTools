@@ -56,7 +56,7 @@ impl Draft {
         if let Some(e) = &picker.error {
             body = body.push(row![
                 Space::new().width(96),
-                text(e).width(Fill).size(12).color(style::ACCENT)
+                text(e).width(Fill).size(12).style(text::danger)
             ]);
         }
         if picker.open {
@@ -137,7 +137,7 @@ impl Picker {
             ]
             .align_y(Center);
             if selected {
-                content = content.push(text(tr("当前")).size(12).color(style::ACCENT));
+                content = content.push(text(tr("当前")).size(12).style(style::accent));
             }
             list = list.push(
                 button(content)

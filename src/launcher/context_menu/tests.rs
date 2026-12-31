@@ -2,6 +2,75 @@ use super::*;
 use crate::launcher::pointer;
 
 #[test]
+fn repainting_one_tile_does_not_darken_the_rest_of_the_menu() {
+    use iced::{
+        Color, Rectangle, Renderer, Theme,
+        advanced::{Layout, graphics::Viewport, layout, renderer, widget::Tree},
+        mouse::Cursor,
+    };
+    use resvg::tiny_skia::{Mask, Pixmap};
+
+    // 模拟 125% 缩放下，右键菜单覆盖最近使用的第三个图标，悬停仅刷新图标所在小块。
+    let size = Size::new(760., 426.);
+    let window = Rectangle::with_size(size);
+    let tile = Rectangle::new(Point::new(176., 88.), Size::new(76., 80.));
+    let viewport = Viewport::with_physical_size(Size::new(950, 533), 1.25);
+    for theme in [Theme::Light, Theme::Dark] {
+        let menu = Menu {
+            position: Point::new(206., 94.),
+            target: Target::Entry(2),
+            item: tool_item("calendar"),
+            actions: vec![Open, Pin, Reveal, CopyPath, Forget],
+            highlight: None,
+        };
+        let mut renderer = Renderer::new(style::FONT, 14.into());
+        let mut view = menu.view(size);
+        let mut tree = Tree::new(&view);
+        let layout = view.as_widget_mut().layout(
+            &mut tree,
+            &renderer,
+            &layout::Limits::new(Size::ZERO, size),
+        );
+        view.as_widget().draw(
+            &tree,
+            &mut renderer,
+            &theme,
+            &renderer::Style::default(),
+            Layout::new(&layout),
+            Cursor::Unavailable,
+            &window,
+        );
+        let mut pixels = Pixmap::new(950, 533).unwrap();
+        let mut mask = Mask::new(950, 533).unwrap();
+        renderer.draw(
+            &mut pixels.as_mut(),
+            &mut mask,
+            &viewport,
+            &[window],
+            Color::TRANSPARENT,
+        );
+        let before = pixels.clone();
+        // 全帧自检会跳过局部重绘，只有复用同一块像素缓冲区才能发现阴影叠加。
+        for _ in 0..3 {
+            renderer.draw(
+                &mut pixels.as_mut(),
+                &mut mask,
+                &viewport,
+                &[tile],
+                Color::TRANSPARENT,
+            );
+        }
+        assert_eq!(pixels.pixel(455, 228), before.pixel(455, 228));
+        assert_eq!(pixels.pixel(455, 228).unwrap().alpha(), 255);
+        for y in 100..390 {
+            for x in 320..550 {
+                assert_eq!(pixels.pixel(x, y), before.pixel(x, y), "pixel ({x}, {y})");
+            }
+        }
+    }
+}
+
+#[test]
 fn flips_near_edges_and_stays_inside_compact_windows() {
     assert_eq!(axis(30., MENU_WIDTH, 760.), 33.);
     assert_eq!(axis(730., MENU_WIDTH, 760.), 519.);

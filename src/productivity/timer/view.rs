@@ -1,5 +1,5 @@
 use super::{Msg, Phase, Timer, clock_text};
-use crate::style::{self, ACCENT, BOLD, card, line, pill, secondary, selectable};
+use crate::style::{self, BOLD, card, line, pill, secondary, selectable};
 use iced::{
     Center, Element, Fill,
     widget::{Space, button, column, container, progress_bar, row, text, text_input},
@@ -33,11 +33,11 @@ impl Timer {
         .girth(6)
         .style(|theme| iced::widget::progress_bar::Style {
             background: style::palette(theme).border.into(),
-            bar: ACCENT.into(),
+            bar: theme.palette().primary.into(),
             border: iced::Border::default().rounded(5.),
         });
         let mut clock = column![
-            text(label).size(16).font(BOLD).color(ACCENT),
+            text(label).size(16).font(BOLD).style(style::accent),
             text(clock_text(remaining)).size(64).font(BOLD),
             bar,
             Space::new().height(4),
@@ -144,6 +144,9 @@ impl Timer {
                 text_input(tr("本轮专注目标（选填）"), &self.subject)
                     .style(style::field)
                     .on_input(Msg::Subject)
+                    .on_submit_maybe(
+                        (self.can_edit() && self.value().is_some()).then_some(Msg::Toggle),
+                    )
                     .padding(8)
                     .size(13),
             );

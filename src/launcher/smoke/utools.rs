@@ -17,7 +17,7 @@ impl Launcher {
     pub(super) fn smoke_utools(&mut self, page: &'static str) -> Task<Msg> {
         if page.ends_with("-dark") {
             self.state.settings.theme = "dark".into();
-            return after(360, Msg::Smoke(Step::Capture));
+            return self.smoke_after(360, Step::Capture);
         }
         self.state.settings.theme = "light".into();
         let work = match page {
@@ -60,7 +60,7 @@ impl Launcher {
 
     pub(super) fn wait_utools(&self, page: &'static str, remaining: u8) -> Task<Msg> {
         if self.plugin.utools_ready(page) {
-            return after(360, Msg::Smoke(Step::Capture));
+            return self.smoke_after(360, Step::Capture);
         }
         assert!(remaining > 0, "uTools 自检超时 {page}");
         after(100, Msg::Smoke(Step::WaitUtools(page, remaining - 1)))

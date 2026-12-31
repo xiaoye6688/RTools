@@ -36,6 +36,7 @@ const MAX_TOOLS: usize = 5;
 pub(super) fn trigger(id: &str) -> PanelTrigger {
     match id {
         "middle" => PanelTrigger::Middle,
+        "middle-hold" => PanelTrigger::MiddleHold,
         "hold" => PanelTrigger::RightHold,
         _ => PanelTrigger::Off,
     }

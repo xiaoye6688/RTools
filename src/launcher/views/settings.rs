@@ -1,13 +1,14 @@
 mod updates;
 
 use super::{hint, space};
-use crate::launcher::library::tool_item;
-use crate::launcher::{Launcher, Msg, OptionKey};
-use crate::style::{action, line, pill, scroll, secondary, selectable};
-use iced::widget::{button, column, container, pick_list, row, text};
-use iced::{Center, Element, Fill, Right};
+use crate::launcher::auto_start::Event;
+use crate::launcher::{Launcher, Msg, OptionKey, Section};
+use crate::style::{self, action, line, pill, scroll, secondary, selectable};
+use iced::widget::{Space, button, column, container, pick_list, row, svg, text};
+use iced::{Center, Element, Fill, Right, Theme};
 use rtools_i18n::{language, languages, tr, trf};
-use rtools_store::Item;
+use rtools_store::{ColorScheme, Item};
+use rtools_utilities::AutoStartStatus;
 
 #[derive(Clone, Copy, PartialEq)]
 struct LanguageChoice {
@@ -51,8 +52,59 @@ fn language_row(preference: &str) -> Element<'static, Msg> {
     .style(crate::style::picker)
     .width(220);
     container(row![label, space(), picker].align_y(Center))
-        .center_y(48)
+        .center_y(40)
         .into()
+}
+
+fn scheme_row(current: ColorScheme) -> Element<'static, Msg> {
+    let mut options = row![].spacing(5).align_y(Center);
+    for scheme in ColorScheme::ALL {
+        let name = match scheme {
+            ColorScheme::Iris => "鸢尾紫",
+            ColorScheme::Terra => "陶土橙",
+            ColorScheme::Mint => "薄荷青",
+            ColorScheme::Slate => "雾蓝灰",
+        };
+        let selected = scheme == current;
+        let check: Element<Msg> = if selected {
+            style::glyph("check", 15)
+                .style(|theme: &Theme, _| svg::Style {
+                    color: Some(style::palette(theme).on_accent),
+                })
+                .into()
+        } else {
+            Space::new().into()
+        };
+        let dot = container(check).center(18).style(move |theme: &Theme| {
+            container::Style::default()
+                .background(style::swatch(scheme, theme.extended_palette().is_dark))
+                .border(iced::Border::default().rounded(9.))
+        });
+        let option = button(
+            row![dot, text(tr(name)).size(13)]
+                .spacing(7)
+                .align_y(Center),
+        )
+        .style(selectable(selected))
+        .padding([7, 10])
+        .on_press(Msg::Change(OptionKey::Scheme(scheme)));
+        options = options.push(option);
+    }
+    let customize = Msg::Background(crate::launcher::background::Event::Edit(
+        rtools_store::Surface::Search,
+    ));
+    container(
+        row![
+            text(tr("主题")).size(14),
+            pill(tr("背景与透明度"), customize),
+            space(),
+            options
+        ]
+        .spacing(6)
+        .align_y(Center),
+    )
+    .center_y(40)
+    .into()
 }
 
 impl Launcher {
@@ -81,35 +133,18 @@ impl Launcher {
             ),
             None => tr("未开启").to_string(),
         };
-        let hotkey = if cfg!(target_os = "macos") {
-            "双击 Option 唤起  ·  需要输入监控权限"
-        } else {
-            "双击 Alt 唤起"
-        };
         let form = column![
             language_row(&s.language),
             line(),
             self.app_update_row(),
             line(),
             container(row![text(tr("外观")).size(14), space(), themes].align_y(Center))
-                .center_y(45),
+                .center_y(37),
+            scheme_row(s.color_scheme),
             line(),
-            option(
-                hotkey,
-                if cfg!(target_os = "macos") {
-                    "始终可用 Option + 空格"
-                } else {
-                    "关闭后使用 Ctrl + 空格"
-                },
-                s.double_alt,
-                OptionKey::Alt
-            ),
-            option(
-                "开机启动",
-                "登录后在托盘运行",
-                s.launch_at_login,
-                OptionKey::AutoStart
-            ),
+            self.hotkey_settings(),
+            line(),
+            self.auto_start_row(),
             option(
                 "文件搜索",
                 "仅索引桌面、文档和下载目录的文件名与属性",
@@ -144,7 +179,7 @@ impl Launcher {
                 ]
                 .align_y(Center)
             )
-            .center_y(44),
+            .center_y(37),
             line(),
             container(
                 row![
@@ -155,18 +190,55 @@ impl Launcher {
                             target: rtools_store::data_dir().to_string_lossy().into_owned()
                         })
                     ),
-                    pill(tr("插件中心"), Msg::Launch(tool_item("plugins"))),
+                    pill(tr("插件中心"), Msg::Section(Section::Plugins)),
                     space(),
                     action(tr("退出程序"), Msg::Quit)
                 ]
                 .align_y(Center)
                 .spacing(8)
             )
-            .center_y(56)
+            .center_y(44)
         ]
-        .spacing(3)
+        .spacing(1)
         .padding([0, 4]);
         scroll::list(form)
+    }
+
+    fn auto_start_row(&self) -> Element<'_, Msg> {
+        use AutoStartStatus::*;
+        let state = self.auto_start.status.as_ref();
+        let busy = self.auto_start.busy();
+        let subtitle = match state {
+            None => tr("正在读取启动项…"),
+            Some(Err(reason)) => tr(reason),
+            Some(Ok(RequiresApproval)) if cfg!(windows) => tr("请在“启动应用”中允许 RTools 启动"),
+            Some(Ok(RequiresApproval)) => tr("请在“登录项”中允许 RTools 在后台运行"),
+            Some(Ok(Unconfirmed)) => tr("已登记启动项，系统尚未确认"),
+            Some(Ok(_)) if cfg!(target_os = "macos") => tr("登录后在菜单栏运行"),
+            Some(Ok(_)) => tr("登录后在托盘运行"),
+        };
+        let label = column![text(tr("开机启动")).size(14), hint(subtitle)]
+            .width(Fill)
+            .spacing(3);
+        let mut line = row![label].align_y(Center).spacing(8);
+        match state {
+            Some(Ok(Enabled | Disabled)) => {
+                let toggle = iced::widget::toggler(matches!(state, Some(Ok(Enabled))))
+                    .on_toggle_maybe((!busy).then_some(|on| Msg::AutoStart(Event::Set(on))))
+                    .size(20);
+                line = line.push(toggle);
+            }
+            Some(Ok(RequiresApproval | Unconfirmed)) if !busy => {
+                line = line
+                    .push(pill(tr("系统设置"), Msg::AutoStart(Event::OpenSettings)))
+                    .push(pill(tr("移除"), Msg::AutoStart(Event::Set(false))));
+            }
+            Some(Err(_)) if !busy => {
+                line = line.push(pill(tr("刷新"), Msg::AutoStart(Event::Refresh)));
+            }
+            _ => {}
+        }
+        container(line).center_y(46).width(Fill).into()
     }
 }
 
@@ -184,7 +256,7 @@ fn option<'a>(title: &'a str, subtitle: &'a str, on: bool, option: OptionKey) ->
         ]
         .align_y(Center),
     )
-    .center_y(57)
+    .center_y(46)
     .width(Fill)
     .into()
 }

@@ -82,7 +82,8 @@ fn transferring_a_result_requires_confirmation_before_replacing_an_unrelated_dra
     assert!(matches!(panel.form.result, Some(Ok(_))));
     let _ = panel.update(Msg::Transfer);
     assert!(panel.replacement.is_some() && !panel.unpack);
-    let _ = panel.update(Msg::Cancel);
+    let _ = panel.update(panel.back_action().unwrap());
+    assert!(panel.back_action().is_none());
     let _ = panel.update(Msg::ReplaceDraft);
     assert!(panel.replacement.is_none() && !panel.unpack);
     assert_eq!(panel.other.sources, [old]);

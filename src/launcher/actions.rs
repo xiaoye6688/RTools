@@ -1,10 +1,11 @@
 mod panels;
 mod pins;
 mod search;
+mod tool_keys;
 
 use super::library::{COLUMNS, Shelf, tool_item};
 use super::startup::{new_history, new_index, scan};
-use super::{Launcher, Msg, OptionKey, Page, Section, after, library, search_title, smoke};
+use super::{Launcher, Msg, OptionKey, Page, Section, library, search_title, smoke};
 use crate::{history, monitor, pictures, toolkit};
 use iced::keyboard::{Key, key::Named};
 use iced::{Task, keyboard, window};
@@ -13,6 +14,11 @@ use std::path::Path;
 
 impl Launcher {
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
+        let ready = if let Msg::Ready(id) = &msg {
+            Some(*id)
+        } else {
+            None
+        };
         let old_size = self.window_size();
         let was_panel = self.page == Page::Super;
         let work = self.handle(msg);
@@ -27,15 +33,23 @@ impl Launcher {
             desktop::watch_panel(search_title(), session);
         }
         let (width, height) = self.window_size();
-        if self.visible && (width, height) != old_size && (was_panel || self.page != Page::Super) {
+        if !self.offscreen
+            && self.visible
+            && (width, height) != old_size
+            && (was_panel || self.page != Page::Super)
+        {
             desktop::resize(search_title(), width, height);
         }
-        work
+        self.sync_opacity(ready, work)
     }
 
     pub(super) fn handle(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
             Msg::Ready(id) => self.ready(id),
+            Msg::SystemTheme(mode) => {
+                self.system_mode = mode;
+                Task::none()
+            }
             Msg::Window(id, event) => self.window_event(id, event),
             Msg::Section(page) => self.open_section(page, None),
             Msg::QuickTool(_) if self.capturing => Task::none(),
@@ -110,6 +124,9 @@ impl Launcher {
                 Task::none()
             }
             Msg::Change(key) => self.change(key),
+            Msg::Hotkey(event) => self.edit_hotkey(event),
+            Msg::AutoStart(event) => self.auto_start_event(event),
+            Msg::Background(event) => self.background_event(event),
             Msg::AppUpdate(event) => self.app_update(event),
             Msg::Save(seq) => {
                 if seq == self.saving {
@@ -125,20 +142,12 @@ impl Launcher {
                 .update(msg, self.history.as_mut())
                 .map(Msg::History),
             Msg::Plugins(msg) => self.update_plugins(msg),
-            Msg::Toolkit(toolkit::Msg::PickColor) => self.pick_color(),
+            Msg::Toolkit(msg) => self.tool_action(msg),
             Msg::Pictures(pictures::Msg::Capture) => self.capture(true),
             Msg::Pictures(msg) => self.update_picture(msg),
-            Msg::Toolkit(toolkit::Msg::ScreenshotTo(target)) => self.route_screenshot(target),
-            Msg::Toolkit(toolkit::Msg::OpenMonitor) if self.page == Page::Tool("system-info") => {
-                self.launch(tool_item("monitor"))
-            }
-            Msg::Toolkit(toolkit::Msg::Capture(region)) => self.capture(region),
-            Msg::Picked(result) => {
-                self.capturing = false;
-                Task::batch([self.show(), self.tools.picked(result).map(Msg::Toolkit)])
-            }
+            Msg::Picked(result) => self.picked(result),
             Msg::Captured(result) => self.captured(result),
-            Msg::Toolkit(msg) => self.tools.update(msg).map(Msg::Toolkit),
+            Msg::Screen(event) => self.screen_event(event),
             Msg::Monitor(monitor::Msg::ConfirmEnd(_)) if self.smoke.is_some() => Task::none(),
             Msg::Monitor(msg) if self.page == Page::Tool("monitor") => {
                 self.monitor.update(msg).map(Msg::Monitor)
@@ -154,19 +163,28 @@ impl Launcher {
     fn ready(&mut self, id: window::Id) -> Task<Msg> {
         if id == self.window {
             if self.smoke.is_some() {
-                return Task::batch([self.show(), after(1600, Msg::Smoke(smoke::Step::Inspect))]);
+                return Task::batch([self.show(), self.smoke_after(1600, smoke::Step::Inspect)]);
             }
-            if !self.background {
-                return self.present_main();
+            let restore = self.restore_backgrounds();
+            if self.background {
+                restore
+            } else {
+                Task::batch([restore, self.present_main()])
             }
         } else if self.main_window == Some(id) {
-            return window::gain_focus(id);
+            window::gain_focus(id)
+        } else {
+            self.screen_ready(id)
         }
-        Task::none()
     }
 
     fn native(&mut self, event: desktop::Event) -> Task<Msg> {
         match event {
+            desktop::Event::Toggle | desktop::Event::SuperPanel if self.editing_key.is_some() => {
+                Task::none()
+            }
+            #[cfg(windows)]
+            desktop::Event::PanelFrom(_) if self.editing_key.is_some() => Task::none(),
             desktop::Event::SuperPanel if !self.capturing => self.request_panel(),
             #[cfg(windows)]
             desktop::Event::PanelFrom(source) if !self.capturing => self.panel_from(source),
@@ -234,7 +252,8 @@ impl Launcher {
             self.library
                 .home(&self.state)
                 .into_iter()
-                .flat_map(|group| self.items[group.range].chunks(COLUMNS).map(|row| row.len()))
+                .filter_map(|group| self.items.get(group.range))
+                .flat_map(|items| items.chunks(COLUMNS).map(|row| row.len()))
                 .collect()
         } else {
             self.items
@@ -252,12 +271,6 @@ impl Launcher {
         if self.pin_editor.is_some() {
             return self.pin_key(key, mods);
         }
-        if self.page == Page::Tool("monitor") && self.monitor.popup_open() {
-            if key == Key::Named(Named::Escape) {
-                return self.handle(Msg::Monitor(monitor::Msg::Dismiss));
-            }
-            return Task::none();
-        }
         if key == Key::Named(Named::Escape) {
             if self.page == Page::Home {
                 self.hide();
@@ -265,10 +278,24 @@ impl Launcher {
             }
             return self.back_from_tool();
         }
+        if self.page == Page::Tool("monitor") && self.monitor.popup_open() {
+            return Task::none();
+        }
+        if let Page::Tool(id) = self.page
+            && let Some(work) = self.tool_key(id, &key, mods)
+        {
+            return work;
+        }
         if command && key.as_ref() == Key::Character(",") {
             self.flush();
             self.tools.close();
             return self.open_tool("settings", None);
+        }
+        if key == Key::Named(Named::Enter)
+            && self.page == Page::Tool("screenshot")
+            && self.tools.screenshot_bytes().is_some()
+        {
+            return self.handle(Msg::Toolkit(toolkit::Msg::Copy));
         }
         if !self.is_launcher() {
             return Task::none();
@@ -336,11 +363,14 @@ impl Launcher {
         let settings = &mut self.state.settings;
         match key {
             OptionKey::Appearance(value) => settings.theme = value.to_owned(),
+            OptionKey::Scheme(scheme) => settings.color_scheme = scheme,
             OptionKey::Language(value) => {
                 settings.language = value.to_owned();
                 rtools_i18n::select(value);
                 #[cfg(target_os = "macos")]
-                desktop::refresh_language();
+                if !self.offscreen {
+                    desktop::refresh_language();
+                }
                 self.library.reload_language();
                 self.persist();
                 return if self.is_launcher() {
@@ -348,16 +378,6 @@ impl Launcher {
                 } else {
                     Task::none()
                 };
-            }
-            OptionKey::Alt => match desktop::set_double_alt(!settings.double_alt) {
-                Ok(()) => settings.double_alt = !settings.double_alt,
-                Err(e) => self.notice = Some(e),
-            },
-            OptionKey::AutoStart => {
-                match rtools_utilities::set_auto_start(!settings.launch_at_login) {
-                    Ok(()) => settings.launch_at_login = !settings.launch_at_login,
-                    Err(e) => self.notice = Some(e),
-                }
             }
             OptionKey::Clipboard => {
                 settings.clipboard = !settings.clipboard;

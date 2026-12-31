@@ -23,6 +23,19 @@ fn order(panel: &Panel) -> Vec<u32> {
 }
 
 #[test]
+fn back_dismisses_menu_then_restores_filtered_rows() {
+    let mut panel = simulated();
+    let _ = panel.update(Msg::Search("#23".into()));
+    let _ = panel.update(Msg::MenuAt(23, 100, iced::Point::ORIGIN));
+    let _ = panel.update(panel.back_action().unwrap());
+    assert!(!panel.popup_open() && panel.ending.is_none());
+    assert_eq!(order(&panel), [23]);
+    let _ = panel.update(panel.back_action().unwrap());
+    assert_eq!(order(&panel), [12, 123, 23]);
+    assert!(panel.back_action().is_none());
+}
+
+#[test]
 fn filter_by_unicode_name_or_pid() {
     let mut panel = simulated();
     for (query, expected) in [

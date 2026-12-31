@@ -2,6 +2,30 @@ use super::*;
 use text_editor::{Action, Edit};
 
 #[test]
+fn back_keeps_todo_draft_and_disarms_pending_delete_first() {
+    let mut panel = Panel::default();
+    let mut state = State::default();
+    for message in [
+        Msg::Input("准备发票".into()),
+        Msg::Submit,
+        Msg::Input("草稿".into()),
+        Msg::Filter(Filter::Pending),
+        Msg::Search("发票".into()),
+        Msg::AskDelete(0),
+    ] {
+        let _ = panel.update(message, &mut state);
+    }
+    let _ = panel.update(panel.back_action().unwrap(), &mut state);
+    assert_eq!(panel.search, "发票");
+    let _ = panel.update(Msg::ConfirmDelete(0), &mut state);
+    assert_eq!(state.todos.len(), 1);
+    let _ = panel.update(panel.back_action().unwrap(), &mut state);
+    let _ = panel.update(panel.back_action().unwrap(), &mut state);
+    assert!(panel.back_action().is_none());
+    assert_eq!(panel.input(), "草稿");
+}
+
+#[test]
 fn undo_redo_restore_multiline_content_and_are_scoped_to_one_note() {
     let mut panel = Panel::default();
     let mut state = State::default();

@@ -144,7 +144,7 @@ fn invalid_or_missing_asset_only_offers_the_release_page() {
 #[test]
 #[ignore = "手动验证 GitHub 公开接口，默认测试不联网"]
 fn github_latest() {
-    let metadata = fetch(0).unwrap();
+    let metadata = fetch().unwrap();
     for os in ["macos", "windows"] {
         for arch in ["x86_64", "aarch64"] {
             let latest = resolve(&metadata, "0.0.0", os, arch).unwrap().unwrap();
@@ -157,7 +157,7 @@ fn github_latest() {
 
 fn verify_github_packages(os: &str, arch: &str) {
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-    let metadata = fetch(now()).unwrap();
+    let metadata = fetch().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let release = resolve(&metadata, "0.0.0", os, arch).unwrap().unwrap();
     assert!(release.download.is_some());

@@ -3,18 +3,20 @@
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSColor, NSEvent, NSFloatingWindowLevel,
-    NSScreen, NSWindow, NSWindowCollectionBehavior,
+    NSPopUpMenuWindowLevel, NSScreen, NSView, NSWindow, NSWindowCollectionBehavior,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
+use rtools_i18n::tr;
+
+fn contains(frame: NSRect, p: NSPoint) -> bool {
+    (frame.origin.x..frame.origin.x + frame.size.width).contains(&p.x)
+        && (frame.origin.y..frame.origin.y + frame.size.height).contains(&p.y)
+}
 
 fn screen_at(mtm: MainThreadMarker, p: NSPoint) -> Option<Retained<NSScreen>> {
     NSScreen::screens(mtm)
         .iter()
-        .find(|screen| {
-            let f = screen.frame();
-            (f.origin.x..f.origin.x + f.size.width).contains(&p.x)
-                && (f.origin.y..f.origin.y + f.size.height).contains(&p.y)
-        })
+        .find(|screen| contains(screen.frame(), p))
         .or_else(|| NSScreen::mainScreen(mtm))
 }
 
@@ -30,6 +32,36 @@ fn with_launcher(
     if let Some(window) = app.windows().iter().find(|w| w.title() == title) {
         use_window(mtm, &app, &window);
     }
+}
+
+fn contains_view(view: &NSView, handle: usize) -> bool {
+    // 只比较地址，遍历期间视图由 AppKit 和 Retained 保活，不解引用调用方的整数。
+    std::ptr::from_ref(view) as usize == handle
+        || view
+            .subviews()
+            .iter()
+            .any(|child| contains_view(&child, handle))
+}
+
+/// 在主线程按当前 NSView 句柄同步调整所属窗口不透明度（30%～100%）。
+/// 其他线程、无效句柄或视图已离开应用窗口时返回 false。不改变窗口背景和裁剪。
+pub fn set_window_opacity(handle: usize, percent: u8) -> bool {
+    if handle == 0 {
+        return false;
+    }
+    let Some(mtm) = MainThreadMarker::new() else {
+        return false;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    for window in app.windows().iter() {
+        if let Some(view) = window.contentView()
+            && contains_view(&view, handle)
+        {
+            window.setAlphaValue(f64::from(percent.clamp(30, 100)) / 100.);
+            return true;
+        }
+    }
+    false
 }
 
 enum Anchor {
@@ -113,6 +145,48 @@ pub fn show_panel(title: &str, width: u32, height: u32) {
     present(title, width, height, Anchor::Pointer);
 }
 
+/// 主线程按指针选定屏幕，返回 screencapture -D 使用的从 1 开始的序号。
+/// 指针位置不可用时回退到第一块屏幕。
+pub fn capture_display() -> usize {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return 1;
+    };
+    let pointer = NSEvent::mouseLocation();
+    NSScreen::screens(mtm)
+        .iter()
+        .position(|screen| contains(screen.frame(), pointer))
+        .map_or(1, |index| index + 1)
+}
+
+/// 主线程在取图时选定的屏幕上显示专用截图窗，覆盖菜单栏和 Dock。
+/// 屏幕移除、窗口不存在或未在主线程调用时返回错误。
+pub fn show_capture(title: &str, display: usize) -> Result<(), String> {
+    let mut shown = false;
+    with_launcher(title, |mtm, app, window| {
+        let screens = NSScreen::screens(mtm);
+        let Some(screen) = screens.iter().nth(display.saturating_sub(1)) else {
+            return;
+        };
+        window.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::FullScreenAuxiliary
+                | NSWindowCollectionBehavior::Transient,
+        );
+        window.setLevel(NSPopUpMenuWindowLevel);
+        window.setHasShadow(false);
+        window.setMovable(false);
+        window.setAcceptsMouseMovedEvents(true);
+        // frame 是逻辑点，不能用原图的物理像素给 Retina 窗口再次放大。
+        window.setFrame_display(screen.frame(), true);
+        activate(app);
+        window.makeKeyAndOrderFront(None);
+        shown = window.isVisible();
+    });
+    shown
+        .then_some(())
+        .ok_or_else(|| tr("无法打开屏幕选择器").into())
+}
+
 fn present(title: &str, width: u32, height: u32, anchor: impl FnOnce(NSPoint) -> Anchor) {
     with_launcher(title, |mtm, app, window| {
         if window.isMiniaturized() {
@@ -178,6 +252,22 @@ pub fn hide(title: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opacity_rejects_missing_views_without_opening_windows() {
+        assert!(!set_window_opacity(0, 60));
+    }
+
+    #[test]
+    fn adjoining_displays_have_one_owner_for_the_shared_border() {
+        let left = NSRect::new(NSPoint::new(-1440., -400.), NSSize::new(1440., 900.));
+        let primary = NSRect::new(NSPoint::new(0., 0.), NSSize::new(1200., 800.));
+        let edge = NSPoint::new(0., 15.);
+        assert!(!contains(left, edge));
+        assert!(contains(primary, edge));
+        assert!(contains(left, NSPoint::new(-1440., -400.)));
+        assert!(!contains(left, NSPoint::new(-1440., 500.)));
+    }
 
     #[test]
     fn anchored_to_screen_and_existing_top() {

@@ -1,17 +1,20 @@
 mod manifest;
-pub(super) use manifest::{choose_plugin_files, choose_plugin_manifest};
+mod startup;
+pub(super) use manifest::{choose_background_image, choose_plugin_files, choose_plugin_manifest};
+pub(super) use startup::write_auto_start;
+pub use startup::{auto_start_status, open_login_settings};
 
-use crate::{gib, hex_color, logical_cores};
+use crate::{ScreenFrame, frame::MAX_PIXELS, gib, hex_color, logical_cores};
 use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use objc2_app_kit::{NSColor, NSColorSampler, NSColorSpace};
 use rtools_i18n::{tr, trf};
 use std::{
     ffi::CStr,
-    fs::{self, DirBuilder, OpenOptions},
-    io::Write,
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
-    path::{Path, PathBuf},
+    fs::{self, DirBuilder},
+    io::{BufReader, Read},
+    os::unix::fs::DirBuilderExt,
+    path::PathBuf,
     process::Command,
     sync::mpsc,
     time::{Duration, SystemTime},
@@ -54,7 +57,13 @@ impl Drop for CaptureFile {
     }
 }
 
-pub(super) fn capture(interactive: bool) -> Result<Vec<u8>, String> {
+enum Target {
+    Selection,
+    Main,
+    Display(usize),
+}
+
+fn take(target: Target) -> Result<CaptureFile, String> {
     // 在私有目录中临时接收系统 PNG，避免覆盖用户剪贴板或桌面截图。
     let id = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
@@ -67,12 +76,12 @@ pub(super) fn capture(interactive: bool) -> Result<Vec<u8>, String> {
         .map_err(|e| e.to_string())?;
     let out = CaptureFile(dir.join("capture.png"));
     let mut capture = Command::new("/usr/sbin/screencapture");
-    if interactive {
-        capture.args(["-i", "-s"]);
-    } else {
-        // -m 限制为主屏，否则系统会为每台显示器额外生成一个文件。
-        capture.arg("-m");
-    }
+    match target {
+        Target::Selection => capture.args(["-i", "-s"]),
+        Target::Main => capture.arg("-m"),
+        // 从 1 起按系统列举顺序选屏，不能把 CGDirectDisplayID 当成序号。
+        Target::Display(index) => capture.arg("-D").arg(index.max(1).to_string()),
+    };
     std::thread::sleep(Duration::from_millis(120));
     let status = capture
         .args(["-x", "-t", "png"])
@@ -82,78 +91,36 @@ pub(super) fn capture(interactive: bool) -> Result<Vec<u8>, String> {
     if !status.success() || !out.0.is_file() {
         return Err(tr("截图已取消或缺少屏幕录制权限").into());
     }
-    fs::read(&out.0).map_err(|e| e.to_string())
+    Ok(out)
 }
 
-const LABEL: &str = "io.github.xiaoye6688.rtools";
+// 除原始 RGBA 大小外允许 PNG 容器和压缩块有少量额外开销。
+const MAX_PNG: u64 = (MAX_PIXELS * 4 + 4 * 1024 * 1024) as u64;
 
-fn launch_agent(exe: &Path) -> Result<String, String> {
-    let path = exe
-        .to_str()
-        .filter(|path| exe.is_absolute() && !path.contains(char::is_control))
-        .ok_or_else(|| tr("应用路径无效").to_owned())?
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;");
-    // 路径和参数分开传给 launchd，无命令行解析。
-    Ok(format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>{LABEL}</string>
-  <key>ProgramArguments</key>
-  <array><string>{path}</string><string>--background</string></array>
-  <key>RunAtLoad</key><true/>
-</dict>
-</plist>
-"#
-    ))
-}
-
-fn startup() -> Result<(PathBuf, String), String> {
-    let home = std::env::home_dir().ok_or_else(|| tr("用户目录不可用").to_owned())?;
-    let file = home
-        .join("Library/LaunchAgents")
-        .join(format!("{LABEL}.plist"));
-    let contents = launch_agent(&std::env::current_exe().map_err(|e| e.to_string())?)?;
-    Ok((file, contents))
-}
-
-pub fn auto_start_enabled() -> bool {
-    startup().is_ok_and(|(file, expected)| fs::read_to_string(file).is_ok_and(|s| s == expected))
-}
-
-/// 仅响应用户主动切换。下次登录时由 launchd 读取，无需在当前会话启动新进程。
-pub fn set_auto_start(enabled: bool) -> Result<(), String> {
-    let (file, expected) = startup()?;
-    match fs::read_to_string(&file) {
-        Ok(contents) if contents != expected => {
-            return Err(tr("已有其他启动配置，请先检查登录项").into());
-        }
-        Ok(_) if enabled => return Ok(()),
-        Ok(_) => return fs::remove_file(file).map_err(|e| e.to_string()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            if !enabled {
-                return Ok(());
-            }
-        }
-        Err(e) => return Err(e.to_string()),
-    }
-    fs::create_dir_all(file.parent().ok_or(tr("启动目录无效"))?).map_err(|e| e.to_string())?;
-    let mut out = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&file)
+pub(super) fn capture(interactive: bool) -> Result<Vec<u8>, String> {
+    let out = take(if interactive {
+        Target::Selection
+    } else {
+        Target::Main
+    })?;
+    let mut png = Vec::new();
+    fs::File::open(&out.0)
+        .and_then(|f| f.take(MAX_PNG + 1).read_to_end(&mut png))
         .map_err(|e| e.to_string())?;
-    if let Err(e) = out
-        .write_all(expected.as_bytes())
-        .and_then(|_| out.sync_all())
-    {
-        let _ = fs::remove_file(file);
-        return Err(e.to_string());
+    if png.len() as u64 > MAX_PNG {
+        return Err(tr("虚拟桌面尺寸过大，请减少显示器数量或分辨率").into());
     }
-    Ok(())
+    Ok(png)
+}
+
+pub(super) fn capture_frame(display: usize) -> Result<ScreenFrame, String> {
+    let out = take(Target::Display(display))?;
+    let file = fs::File::open(&out.0).map_err(|e| e.to_string())?;
+    if file.metadata().map_err(|e| e.to_string())?.len() > MAX_PNG {
+        return Err(tr("虚拟桌面尺寸过大，请减少显示器数量或分辨率").into());
+    }
+    // 保留原图分辨率，Retina 的像素和 AppKit 的逻辑点由显示层按实际比例换算。
+    ScreenFrame::read_png(BufReader::new(file))
 }
 
 fn property(name: &CStr) -> Option<Vec<u8>> {
@@ -200,16 +167,4 @@ pub fn system_info() -> String {
         logical_cores(),
         memory
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn launch_arguments_are_separate_and_xml_escaped() {
-        let xml = launch_agent(Path::new("/Applications/工具 & <App>/ZTools")).unwrap();
-        assert!(xml.contains("<string>/Applications/工具 &amp; &lt;App&gt;/ZTools</string><string>--background</string>"));
-        assert!(launch_agent(Path::new("ZTools")).is_err());
-    }
 }

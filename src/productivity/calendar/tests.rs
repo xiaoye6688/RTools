@@ -45,7 +45,8 @@ fn cancelling_delete_keeps_the_edit_and_reopening_requires_fresh_confirmation() 
     let _ = app.update(Msg::Delete, &path);
     assert!(app.confirm_delete);
     assert_eq!(load_agenda(&path).unwrap(), original);
-    let _ = app.update(Msg::Cancel, &path);
+    let _ = app.update(app.back_action().unwrap(), &path);
+    assert!(app.back_action().is_none());
     let _ = app.update(Msg::Save, &path);
     assert_eq!(app.feedback, Some(Ok("已保存修改")));
     let saved = load_agenda(&path).unwrap();

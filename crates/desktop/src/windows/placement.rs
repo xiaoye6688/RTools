@@ -158,7 +158,7 @@ fn floating_style(style: WINDOW_EX_STYLE) -> WINDOW_EX_STYLE {
     (style & !WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW
 }
 
-fn prepare_floating_window(hwnd: HWND) {
+pub(super) fn prepare_floating_window(hwnd: HWND) {
     // winit 的 skip_taskbar 通过 ITaskbarList 移除按钮，窗口仍带有 WS_EX_APPWINDOW。
     // 在原生 ShowWindow 前修正这个样式，避免重新显示时 Shell 又创建按钮。
     // SAFETY: 调用方已确认 HWND 为本进程的快捷窗，所有样式操作在窗口线程同步执行。

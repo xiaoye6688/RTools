@@ -1,6 +1,6 @@
 //! 搜索专项检查只显示合成的应用，不扫描本机程序，不启动任何目标。
-use super::{Launcher, Msg, Run, Shelf, Step, after, context_menu};
-use crate::launcher::library::Entry;
+use super::{Launcher, Msg, Page, Run, Shelf, Step, context_menu, tool_item};
+use crate::launcher::{Section, library::Entry};
 use iced::keyboard::{Key, Modifiers, key::Named};
 use iced::widget::image::Handle;
 use iced::{Point, Task};
@@ -13,6 +13,8 @@ pub(super) const PAGES: &[&str] = &[
     "search-grid-menu",
     "search-grid-files",
     "search-grid-page",
+    "search-recent-menu",
+    "search-recent-dark",
 ];
 
 impl Run {
@@ -22,6 +24,24 @@ impl Run {
 }
 
 impl Launcher {
+    pub(super) fn smoke_plugin_center(&mut self) -> Task<Msg> {
+        assert!(!self.visible && self.page == Page::Home);
+        self.state.recent = ["image", "calculator", "screenshot"].map(tool_item).into();
+        self.state.pins.clear();
+        let refresh = self.refresh();
+        let open = self.update(Msg::Section(Section::Plugins));
+        assert_eq!(self.section, Section::Plugins);
+        assert_eq!(self.state.recent.len(), 3);
+        let _ = self.view(self.window);
+        // 从工具入口打开仍需记录最近使用，覆盖原来的 3 → 4 条场景。
+        let launch = self.update(Msg::Launch(tool_item("plugins")));
+        assert_eq!(self.state.recent.len(), 4);
+        // 隐藏窗口也会重绘。新分组与旧列表长度不同时，旧版本在这里越界。
+        let _ = self.view(self.window);
+        assert_eq!(self.items, self.library.results(&self.state, "", None));
+        Task::batch([refresh, open, launch])
+    }
+
     pub(in crate::launcher) fn prepare_search_sample(&mut self) -> bool {
         if !self.smoke.as_ref().is_some_and(Run::is_search_sample) {
             return false;
@@ -68,6 +88,28 @@ impl Launcher {
                 Task::none()
             }
             "search-grid-menu" => return self.open_search_menu(2),
+            "search-recent-menu" => {
+                // 复现最近使用第三项右键。保留文件位置、路径和移除操作，验证五项菜单。
+                self.state.pins.clear();
+                self.state.recent = vec![
+                    tool_item("image"),
+                    self.library.apps[0].item.clone(),
+                    self.library.apps[1].item.clone(),
+                ];
+                let open = self.navigate(Page::Home);
+                let _ = self.handle(Msg::MenuAt(
+                    context_menu::Target::Entry(2),
+                    Point::new(206., 94.),
+                ));
+                let menu = self.menu_for(self.window).expect("最近使用右键菜单");
+                assert!(menu.actions.contains(&context_menu::Action::Forget));
+                assert_eq!(menu.actions.len(), 5);
+                open
+            }
+            "search-recent-dark" => {
+                self.state.settings.theme = "dark".into();
+                self.handle(Msg::MenuHover(context_menu::Action::Reveal))
+            }
             "search-grid-files" => self.check_file_grid(),
             "search-grid-page" => {
                 let next = self.update(Msg::Turn(1));
@@ -78,7 +120,7 @@ impl Launcher {
             }
             _ => unreachable!(),
         };
-        Task::batch([action, after(400, Msg::Smoke(Step::Capture))])
+        Task::batch([action, self.smoke_after(400, Step::Capture)])
     }
 
     fn open_search_menu(&mut self, retries: u8) -> Task<Msg> {
@@ -89,7 +131,7 @@ impl Launcher {
         assert_eq!(self.items[self.selected].name, "QQ影音");
         assert!(self.menu_for(self.window).is_some());
         let _ = self.handle(Msg::MenuHover(context_menu::Action::Pin));
-        after(400, Msg::Smoke(Step::SearchMenu(retries)))
+        self.smoke_after(400, Step::SearchMenu(retries))
     }
 
     pub(super) fn capture_search_menu(&mut self, retries: u8) -> Task<Msg> {

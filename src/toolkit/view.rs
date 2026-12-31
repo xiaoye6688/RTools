@@ -120,9 +120,13 @@ impl Panel {
         } else {
             bar = bar.push(space().width(Fill));
         }
+        if self.id == "qr-code" {
+            bar = bar.push(self.qr_screenshot());
+        }
         if self.id == "file-compare" {
-            let idle = self.inputs.iter().all(|field| field.pending.is_none());
-            bar = bar.push(action("交换两侧", Msg::Swap).on_press_maybe(idle.then_some(Msg::Swap)));
+            bar = bar.push(
+                action("交换两侧", Msg::Swap).on_press_maybe(self.can_swap().then_some(Msg::Swap)),
+            );
         }
         if self.id == "color-picker" {
             if self.mode == 6 {
@@ -311,7 +315,7 @@ fn key_style(theme: &Theme, status: button::Status) -> button::Style {
 fn editor_style(theme: &Theme, status: text_editor::Status) -> text_editor::Style {
     let palette = style::palette(theme);
     let border = match status {
-        text_editor::Status::Focused { .. } => style::ACCENT,
+        text_editor::Status::Focused { .. } => palette.accent,
         text_editor::Status::Hovered => palette.muted,
         _ => palette.border,
     };

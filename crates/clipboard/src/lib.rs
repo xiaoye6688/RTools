@@ -5,7 +5,7 @@ mod platform;
 mod storage;
 
 use content::Content;
-pub use content::{Entry, Kind, copy_png, copy_text, read_text};
+pub use content::{Entry, Kind, copy_png, copy_rgba, copy_text, read_text};
 use rtools_i18n::{tr, trf};
 use std::path::PathBuf;
 use std::thread::{self, JoinHandle};

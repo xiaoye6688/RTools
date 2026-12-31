@@ -65,7 +65,7 @@ impl Panel {
 
     fn status<'a>(&'a self, fallback: &'a str) -> Element<'a, Msg> {
         match &self.feedback {
-            Some(Err(e)) => text(tr(e)).size(12).color(style::ACCENT).into(),
+            Some(Err(e)) => text(tr(e)).size(12).style(text::danger).into(),
             Some(Ok(msg)) => text(tr(msg)).size(12).font(BOLD).into(),
             None => text(fallback).size(12).style(secondary).into(),
         }
@@ -217,7 +217,7 @@ impl Panel {
                             value: colors.fg,
                             selection: Color {
                                 a: 0.24,
-                                ..style::ACCENT
+                                ..colors.accent
                             },
                         }
                     }),

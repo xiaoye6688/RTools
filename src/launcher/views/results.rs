@@ -2,7 +2,7 @@
 use super::{hint, shorten};
 use crate::launcher::library::{Match, SEARCH_COLUMNS, tool_item};
 use crate::launcher::{Launcher, Msg, context_menu, pointer};
-use crate::style::{self, ACCENT, BOLD, selectable};
+use crate::style::{self, BOLD, selectable};
 use iced::widget::{button, column, container, rich_text, row, span, svg, text, tooltip};
 use iced::{Center, Color, Element, Fill, color};
 use rtools_i18n::tr;
@@ -80,6 +80,7 @@ impl Launcher {
 
     fn result_row(&self, start: usize, items: &[Item]) -> Element<'static, Msg> {
         let mut tiles = row![].spacing(4);
+        let accent = self.content_theme().palette().primary;
         for (n, item) in items.iter().enumerate() {
             let i = start + n;
             let action = Match::parse(&item.target);
@@ -93,8 +94,8 @@ impl Launcher {
                 Some(Match::Baidu) => engine("百", color!(0x315df7)),
                 Some(Match::Bing) => engine("B", color!(0x008b94)),
                 _ => match action.and_then(Match::tool) {
-                    Some(id) => self.icon(&tool_item(id), ICON),
-                    None => self.icon(item, ICON),
+                    Some(id) => self.tile_icon(&tool_item(id), ICON, i == self.selected),
+                    None => self.tile_icon(item, ICON, i == self.selected),
                 },
             };
             let name = shorten(&item.name, NAME_LIMIT);
@@ -106,6 +107,7 @@ impl Launcher {
                     let query = self.query.trim();
                     query.strip_prefix("file: ").unwrap_or(query)
                 },
+                accent,
             );
             let content = column![icon, container(label).height(35).width(Fill).clip(true)]
                 .spacing(6)
@@ -170,7 +172,7 @@ fn badge(icon: Element<'static, Msg>, background: Color) -> Element<'static, Msg
         .into()
 }
 
-fn label(name: &str, query: &str) -> Element<'static, Msg> {
+fn label(name: &str, query: &str, accent: Color) -> Element<'static, Msg> {
     let Some(at) = highlight(name, query) else {
         return text(name.to_owned())
             .size(13)
@@ -181,7 +183,7 @@ fn label(name: &str, query: &str) -> Element<'static, Msg> {
     let end = at + query.len();
     rich_text([
         span::<(), iced::Font>(name[..at].to_owned()),
-        span(name[at..end].to_owned()).color(ACCENT),
+        span(name[at..end].to_owned()).font(BOLD).color(accent),
         span(name[end..].to_owned()),
     ])
     .width(Fill)

@@ -1,16 +1,20 @@
 //! Win32 tray, activation and instance routing. The notification window lives on
 //! its own message loop so the launch shortcut works while Iced is hidden.
 
+mod capture;
 mod hotkey;
+mod opacity;
 mod panel;
 mod placement;
 mod tray;
 
+pub use capture::{capture_display, capture_monitor, show_capture};
+pub use opacity::set_window_opacity;
 pub use placement::{hide, launcher_is_tool_window, resize, show, show_panel};
 
-use super::{Event, PanelTrigger};
-use hotkey::{DoubleAlt, Shortcut};
-use rtools_i18n::{tr, trf};
+use super::{Event, Hotkeys, LaunchMode, PanelTrigger};
+use hotkey::{DoubleAlt, Shortcut, Target};
+use rtools_i18n::tr;
 use std::{
     cell::{Cell, OnceCell},
     io,
@@ -37,7 +41,6 @@ const CLASS: *const u16 = w!("ZTools.Rust.Desktop.Broker");
 const ACTIVATE: u32 = WM_APP + 1;
 const NOTIFY_ICON: u32 = WM_APP + 2;
 const COMMAND: u32 = WM_APP + 3;
-const HOTKEY_ID: i32 = 1;
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
@@ -60,7 +63,7 @@ thread_local! {
 }
 
 enum Command {
-    ChangeShortcut(bool, mpsc::Sender<Result<(), String>>),
+    ChangeShortcut(Hotkeys, mpsc::Sender<Result<(), String>>),
     PanelTrigger(PanelTrigger, mpsc::Sender<Result<(), String>>),
     WatchPanel(Option<panel::Watch>),
     Stop(mpsc::Sender<()>),
@@ -73,10 +76,13 @@ struct Handle {
 
 static HANDLE: OnceLock<Handle> = OnceLock::new();
 
-/// Starts the desktop services once. A second launch asks the first process to
-/// show its launcher and returns "already-running".
-pub fn start(title: &str, double_alt: bool) -> Result<mpsc::Receiver<Event>, String> {
-    let mutex = instance_lock()?;
+/// 初始化桌面服务。已有实例时返回 already-running，只有手动启动会请求显示窗口。
+pub fn start(
+    title: &str,
+    hotkeys: Hotkeys,
+    mode: LaunchMode,
+) -> Result<mpsc::Receiver<Event>, String> {
+    let mutex = instance_lock(mode)?;
     // The tray can create the process's first HWND before winit initializes.
     // An explicit application manifest (if present) takes precedence.
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
@@ -98,23 +104,13 @@ pub fn start(title: &str, double_alt: bool) -> Result<mpsc::Receiver<Event>, Str
                 let desktop = cell.get_or_init(|| Desktop {
                     events,
                     commands: requests,
-                    shortcut: Cell::new(Shortcut::Disabled),
+                    shortcut: Cell::default(),
                     taps: Cell::default(),
                     panel: panel::Bindings::new(),
                     tray,
                 });
                 desktop.tray.install(window);
-                if let Err(reason) = desktop.panel.register(window) {
-                    desktop.emit(Event::PanelError(reason));
-                }
-                if let Err(reason) = desktop.configure(window, double_alt) {
-                    eprintln!("{}", trf!("启动快捷键不可用：{}", reason));
-                    if !double_alt || desktop.configure(window, false).is_err() {
-                        // Keep the tray and second-launch path working even if
-                        // another program already owns the shortcut.
-                        desktop.emit(Event::Show);
-                    }
-                }
+                desktop.install_hotkeys(window, hotkeys, mode);
             });
             let _ = ready.send(Ok(window as usize));
             let mut message = MSG::default();
@@ -138,11 +134,10 @@ pub fn start(title: &str, double_alt: bool) -> Result<mpsc::Receiver<Event>, Str
     Ok(receiver)
 }
 
-/// Change the shortcut on its owning message thread. If registration fails
-/// the old shortcut remains active.
-pub fn set_double_alt(enabled: bool) -> Result<(), String> {
+/// 在托盘线程同时更新搜索、双击 Alt 和面板快捷键。注册失败时保留所有原快捷键。
+pub fn set_hotkeys(hotkeys: Hotkeys) -> Result<(), String> {
     let (ack, result) = mpsc::channel();
-    dispatch(Command::ChangeShortcut(enabled, ack))?;
+    dispatch(Command::ChangeShortcut(hotkeys, ack))?;
     result
         .recv_timeout(Duration::from_secs(2))
         .map_err(|_| tr("切换快捷键未收到响应").to_owned())?
@@ -188,7 +183,7 @@ fn dispatch(command: Command) -> Result<(), String> {
     Ok(())
 }
 
-fn instance_lock() -> Result<OwnedHandle, String> {
+fn instance_lock(mode: LaunchMode) -> Result<OwnedHandle, String> {
     // SAFETY: a non-null mutex handle is closed by OwnedHandle. Its lifetime
     // spans the message loop, with the name scoped to the interactive session.
     unsafe {
@@ -200,6 +195,9 @@ fn instance_lock() -> Result<OwnedHandle, String> {
         let mutex = OwnedHandle::from_raw_handle(mutex);
         if !existing {
             return Ok(mutex);
+        }
+        if mode == LaunchMode::Background {
+            return Err("already-running".into());
         }
         // A concurrent first launch may still be creating the window.
         for _ in 0..40 {
@@ -264,14 +262,17 @@ impl Desktop {
         match msg {
             ACTIVATE => self.emit(Event::Main),
             WM_CLOSE => self.emit(Event::Quit),
-            WM_HOTKEY if w == HOTKEY_ID as usize => self.emit(Event::Toggle),
-            WM_HOTKEY if self.panel.matches(w, l) => self.trigger_panel(),
+            WM_HOTKEY => match self.shortcut.get().target(w, l) {
+                Some(Target::Search) => self.emit(Event::Toggle),
+                Some(Target::Panel) => self.trigger_panel(),
+                None => return false,
+            },
             NOTIFY_ICON => self.tray.on_click(self, hwnd, l),
             COMMAND => {
                 while let Ok(request) = self.commands.try_recv() {
                     match request {
-                        Command::ChangeShortcut(enabled, reply) => {
-                            let _ = reply.send(self.configure(hwnd, enabled));
+                        Command::ChangeShortcut(hotkeys, reply) => {
+                            let _ = reply.send(self.configure(hwnd, hotkeys));
                         }
                         Command::PanelTrigger(trigger, reply) => {
                             let _ = reply.send(self.panel.configure(trigger));
@@ -287,8 +288,8 @@ impl Desktop {
                 }
             }
             WM_DESTROY => {
-                self.panel.release(hwnd);
-                self.shortcut.replace(Shortcut::Disabled).release(hwnd);
+                self.panel.stop_mouse();
+                self.shortcut.take().release(hwnd);
                 self.tray.remove(hwnd);
                 unsafe { PostQuitMessage(0) };
             }

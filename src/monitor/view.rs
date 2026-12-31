@@ -183,7 +183,7 @@ impl Panel {
         } else if let Some(Err(reason)) = &self.outcome {
             text(reason).style(text::danger)
         } else if let Some(error) = &self.error {
-            text(error).color(style::ACCENT)
+            text(error).style(text::danger)
         } else if let Some(Ok(pid)) = &self.outcome {
             text(trf!("已向 PID {} 发送结束请求", pid)).style(secondary)
         } else if !data.processes.is_empty() {
@@ -228,7 +228,7 @@ fn meter(label: &'static str, value: f32, ready: bool, detail: String) -> Elemen
             progress_bar::Style {
                 background: p.border.into(),
                 bar: if value >= 80. {
-                    style::ACCENT
+                    theme.palette().warning
                 } else {
                     theme.palette().primary
                 }

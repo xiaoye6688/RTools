@@ -6,7 +6,8 @@ use std::io::Cursor;
 
 const MAX_BYTES: usize = 32 * 1024 * 1024;
 const MAX_PIXELS: u64 = 32_000_000;
-const MAX_EDGE: u32 = 16_384;
+/// Maximum input width or height in pixels before QR decoding.
+pub const MAX_EDGE: u32 = 16_384;
 const MAX_ALLOC: u64 = 192 * 1024 * 1024;
 const NOT_FOUND: &str = "未识别到二维码，请保留完整的二维码和四周空白后重试";
 const MULTIPLE: &str = "图片中有多个二维码，请裁剪到只保留一个";

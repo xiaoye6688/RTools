@@ -137,7 +137,7 @@ impl Panel {
             .into();
         }
         let note: Element<Msg> = match &self.form.result {
-            Some(Err(s)) => text(s).size(13).color(style::ACCENT).into(),
+            Some(Err(s)) => text(s).size(13).style(text::danger).into(),
             _ if !self.unpack && self.form.single_zip().is_some() => row![
                 text(tr("已选择一个 ZIP 文件")).size(13).style(secondary),
                 pill(tr("解压此 ZIP"), Msg::Transfer),

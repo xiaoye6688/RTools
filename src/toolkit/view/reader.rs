@@ -7,6 +7,21 @@ use iced::{
 use rtools_i18n::tr;
 
 impl Panel {
+    pub(super) fn qr_screenshot(&self) -> Element<'static, Msg> {
+        let ready = !self.busy
+            && !self.wifi_pending()
+            && !self.saving
+            && self.save_path.is_none()
+            && self.inputs[0].pending.is_none();
+        let scan = action("截图识码", Msg::Capture(true))
+            .on_press_maybe(ready.then_some(Msg::Capture(true)));
+        if self.reader.is_some() {
+            scan.style(style::primary).into()
+        } else {
+            scan.into()
+        }
+    }
+
     pub(super) fn reader_view<'a>(&'a self, reader: &'a Reader) -> Element<'a, Msg> {
         let mut path = text_input(tr("拖入 PNG、JPEG 图片，或粘贴完整文件路径"), &reader.path)
             .id("qr-path")
@@ -58,9 +73,7 @@ impl Panel {
                 self.mode_controls(),
                 space().width(Fill),
                 action("清空", Msg::Clear),
-                action("区域截图", Msg::Capture(true))
-                    .on_press_maybe((!self.busy).then_some(Msg::Capture(true)))
-                    .style(style::primary)
+                self.qr_screenshot(),
             ]
             .spacing(8)
             .align_y(Center),

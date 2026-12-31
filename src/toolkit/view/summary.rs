@@ -43,9 +43,13 @@ impl Panel {
                 data = data.push(text(tr(name)).size(12).style(style::secondary));
             }
             data = data.push(text(value).size(14).wrapping(text::Wrapping::WordOrGlyph));
-            let item = row![data, action("复制", Msg::CopyPart(i))]
-                .spacing(6)
-                .align_y(Center);
+            let item = row![
+                data,
+                action("复制", Msg::CopyPart(i))
+                    .on_press_maybe(self.copy_action().map(|_| Msg::CopyPart(i)))
+            ]
+            .spacing(6)
+            .align_y(Center);
             list = list.push(
                 container(item)
                     .padding([5, 10])

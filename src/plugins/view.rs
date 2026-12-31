@@ -237,7 +237,7 @@ fn mark(name: &str) -> Element<'static, Msg> {
             bg.background = Some(
                 iced::Color {
                     a: 0.12,
-                    ..style::ACCENT
+                    ..theme.palette().primary
                 }
                 .into(),
             );
@@ -249,11 +249,7 @@ fn mark(name: &str) -> Element<'static, Msg> {
 }
 
 fn accent(theme: &Theme) -> iced::Color {
-    if theme.extended_palette().is_dark {
-        iced::color!(0xffad88)
-    } else {
-        iced::color!(0xae431b)
-    }
+    theme.palette().primary
 }
 
 fn back(label: &str) -> Element<'_, Msg> {

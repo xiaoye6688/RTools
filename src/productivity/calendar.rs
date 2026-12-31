@@ -105,6 +105,10 @@ fn event_time(input: &str) -> Result<String, &'static str> {
 }
 
 impl Calendar {
+    pub(super) fn back_action(&self) -> Option<Msg> {
+        self.confirm_delete.then_some(Msg::Cancel)
+    }
+
     pub(super) fn reopen(&mut self, today: NaiveDate) {
         self.confirm_delete = false;
         self.feedback = None;
@@ -272,6 +276,9 @@ impl Calendar {
                     "已添加日程"
                 };
                 self.feedback = Some(self.commit(path, confirming).map(|_| label));
+                if self.feedback.as_ref().is_some_and(Result::is_ok) {
+                    return operation::focus(TITLE_INPUT);
+                }
             }
             Msg::Cancel => self.clear(),
             _ => {}

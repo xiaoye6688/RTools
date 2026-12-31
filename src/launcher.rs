@@ -1,13 +1,17 @@
 //! 应用状态与消息。各工具持有自己的面板，窗口协调和消息分发由此处负责。
 
 mod actions;
+mod auto_start;
+mod background;
 mod context_menu;
+mod hotkeys;
 mod hub;
 mod library;
 mod links;
 mod navigation;
 mod pin_editor;
 mod pointer;
+mod screenshot;
 mod smoke;
 mod startup;
 mod super_panel;
@@ -67,11 +71,10 @@ enum Page {
 
 #[derive(Clone, Copy, Debug)]
 enum OptionKey {
-    Alt,
-    AutoStart,
     Files,
     Clipboard,
     Appearance(&'static str),
+    Scheme(rtools_store::ColorScheme),
     Language(&'static str),
     Reindex,
 }
@@ -88,6 +91,7 @@ impl std::fmt::Debug for Msg {
 #[derive(Clone)]
 enum Msg {
     Ready(window::Id),
+    SystemTheme(iced::theme::Mode),
     Window(window::Id, iced::Event),
     Section(Section),
     QuickTool(&'static str),
@@ -126,6 +130,9 @@ enum Msg {
     EditPins,
     FinishPins(bool),
     Change(OptionKey),
+    Hotkey(hotkeys::Event),
+    AutoStart(auto_start::Event),
+    Background(background::Event),
     AppUpdate(updates::Event),
     Save(u64),
     Tick,
@@ -139,11 +146,16 @@ enum Msg {
     Productivity(productivity::Msg),
     Pictures(pictures::Msg),
     Captured(Result<Vec<u8>, String>),
+    Screen(screenshot::Event),
     Picked(Result<String, String>),
     Smoke(smoke::Step),
 }
 
 struct Launcher {
+    background_ui: background::Panel,
+    system_mode: iced::theme::Mode,
+    auto_start: auto_start::AutoStart,
+    editing_key: Option<hotkeys::Editor>,
     updates: updates::Updates,
     panel: super_panel::Panel,
     pictures: pictures::Panel,
@@ -156,7 +168,7 @@ struct Launcher {
     apps_loading: bool,
     icons: HashMap<String, Handle>,
     requested: HashSet<String>,
-    icon_queue: mpsc::Sender<String>,
+    icon_queue: Option<mpsc::Sender<String>>,
     page: Page,
     query: String,
     items: Vec<Item>,
@@ -180,6 +192,8 @@ struct Launcher {
     focused: bool,
     background: bool,
     capturing: bool,
+    shot: screenshot::Session,
+    offscreen: bool,
     history: Option<History>,
     clips: history::Panel,
     notes: organizer::Panel,

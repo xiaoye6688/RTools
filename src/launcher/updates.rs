@@ -8,7 +8,7 @@ mod transfer;
 
 use super::{Launcher, Msg, after, links};
 use crate::{
-    app_update::{self, Release, Report},
+    app_update::{self, Failure, Release, Report},
     task::blocking,
 };
 use iced::{Subscription, Task};
@@ -34,6 +34,7 @@ pub(super) enum Event {
     Checked(Box<Result<Report, String>>),
     Remind(Reminder),
     Wake(u64),
+    Expire(u64),
     Notes,
     Opened(Result<(), String>),
     Transfer(Action),
@@ -43,8 +44,9 @@ pub(super) enum Event {
 pub(super) struct Updates {
     pending: Option<Trigger>,
     available: Option<Release>,
+    checked_at: u64,
     manual_view: bool,
-    last_check: Option<Result<(), String>>,
+    last_check: Option<Result<(), Failure>>,
     next: Duration,
     deferred_check: bool,
     pub(super) transfer: Transfer,
@@ -55,8 +57,8 @@ impl Updates {
         self.pending.is_some()
     }
 
-    pub(super) fn check_error(&self) -> Option<&str> {
-        self.last_check.as_ref()?.as_ref().err().map(String::as_str)
+    pub(super) fn check_error(&self) -> bool {
+        self.manual_view && matches!(self.last_check, Some(Err(Failure::Error(_))))
     }
 
     fn start(&mut self, trigger: Trigger, enabled: bool) -> bool {
@@ -72,38 +74,112 @@ impl Updates {
         }
         self.deferred_check = false;
         self.manual_view = trigger == Trigger::Manual;
+        // 即使缓存目录只读，本次运行内的重复点击也不会提前向服务器发请求。
+        if let Some(Err(Failure::RetryAt(until))) = self.last_check {
+            let remaining = until.saturating_sub(app_update::now());
+            if remaining > 0 {
+                self.next = Duration::from_secs(remaining);
+                return false;
+            }
+        }
         self.pending = Some(trigger);
         true
     }
 
-    fn finish(&mut self, result: Result<Report, String>, enabled: bool) {
+    fn current(&self, now: u64) -> Option<&Release> {
+        self.available.as_ref().filter(|_| {
+            now.checked_sub(self.checked_at)
+                .is_some_and(|age| age < app_update::FALLBACK_AGE)
+        })
+    }
+
+    fn expire(&mut self, now: u64) {
+        // 不打断已开始的下载或本地复验。完成后再清理任务状态和已过期的地址。
+        if self.available.is_some() && self.current(now).is_none() && !self.transfer.busy() {
+            self.available = None;
+            self.transfer.reset();
+            if matches!(self.last_check, Some(Ok(()))) {
+                self.last_check = None;
+            }
+        }
+    }
+
+    fn expiry_timer(&self, now: u64) -> Task<Msg> {
+        if self.current(now).is_none() {
+            return Task::none();
+        }
+        let until = self.checked_at.saturating_add(app_update::FALLBACK_AGE);
+        after(
+            (until - now) * 1000,
+            Msg::AppUpdate(Event::Expire(self.checked_at)),
+        )
+    }
+
+    fn finish(&mut self, result: Result<Report, String>, enabled: bool, now: u64) {
         let Some(trigger) = self.pending.take() else {
             return;
         };
         if !enabled && trigger != Trigger::Manual {
             return;
         }
-        // 网络暂时不可用时保留本次运行中已核验的版本和地址。
+        // 缓存目录只读时内存可能比磁盘更新。回退结果不得延长核验时间或覆盖更新的记录。
         self.next = Duration::from_secs(app_update::RETRY);
-        self.last_check = Some(result.and_then(|report| {
+        self.last_check = Some(result.map_err(Failure::Error).and_then(|report| {
             self.next = report.next;
-            if (report.warning.is_none() || report.available.is_some())
-                && report.available != self.available
+            if report.warning.is_none()
+                || (report.available.is_some()
+                    && (self.current(now).is_none() || report.checked_at >= self.checked_at))
             {
-                self.transfer.reset();
-                self.available = report.available;
+                self.checked_at = report.checked_at;
+                if report.available != self.available {
+                    self.transfer.reset();
+                    self.available = report.available;
+                }
             }
             report.warning.map_or(Ok(()), Err)
         }));
+        self.expire(now);
+    }
+
+    fn transfer_action(&mut self, action: Action, now: u64) -> Task<Action> {
+        // 即使设置页尚未重绘，排队的下载、重试或打开操作也必须再次核对有效期。
+        if self.checking() {
+            return Task::none();
+        }
+        if matches!(action, Action::Start(_) | Action::Open | Action::Reveal)
+            && self.current(now).is_none()
+        {
+            self.expire(now);
+            return Task::none();
+        }
+        let Some(release) = &self.available else {
+            return Task::none();
+        };
+        let task = self.transfer.update(action, release);
+        self.expire(now);
+        task
     }
 
     pub(super) fn status(&self, settings: &Settings, now: u64) -> String {
         if self.checking() {
             return tr("正在检查 GitHub 正式版…").into();
         }
-        if let Some(reason) = self.check_error() {
-            // 检查结果可能早于用户的语言切换，展示时再翻译。
-            return tr(reason).to_owned();
+        // 后台失败不盖住已知版本。手动检查的提示随本次设置页关闭而清除。
+        if self.manual_view
+            && let Some(Err(error)) = &self.last_check
+        {
+            match error {
+                Failure::Error(reason) => return tr(reason).to_owned(),
+                Failure::RetryAt(until) if *until > now => {
+                    let time = std::time::UNIX_EPOCH + Duration::from_secs(*until);
+                    let local = chrono::DateTime::<chrono::Local>::from(time);
+                    return trf!(
+                        "暂时无法检查更新，{} 后可重试，或查看更新日志",
+                        local.format("%m-%d %H:%M:%S")
+                    );
+                }
+                Failure::RetryAt(_) => {}
+            }
         }
         if let Some(release) = self.details(settings, now) {
             return match release.download.as_ref().or(release.portable.as_ref()) {
@@ -125,19 +201,23 @@ impl Updates {
                 local.format("%H:%M")
             );
         }
-        match self.available.as_ref() {
+        match self.current(now) {
             Some(r) if settings.skipped_app_version.as_deref() == Some(&r.version) => {
                 trf!("已跳过 {}，仍可手动检查", r.version)
             }
-            None if self.last_check.is_some() => tr("已是最新版本").into(),
+            None if self.available.is_none() && matches!(self.last_check, Some(Ok(()))) => {
+                tr("已是最新版本").into()
+            }
             _ => tr("从 GitHub Releases 获取正式版").into(),
         }
     }
 
-    fn notes(&self) -> &str {
-        self.available
-            .as_ref()
-            .map_or(app_update::RELEASES, |r| &r.page)
+    fn notes(&self, now: u64) -> &str {
+        if self.manual_view && matches!(self.last_check, Some(Err(_))) {
+            // 刷新失败时打开所有发行版，让用户也能查看缓存版本之后的更新。
+            return app_update::RELEASES;
+        }
+        self.current(now).map_or(app_update::RELEASES, |r| &r.page)
     }
 }
 
@@ -199,8 +279,13 @@ impl Launcher {
                 }
             }
             Event::Checked(result) => {
+                let now = app_update::now();
+                let previous = self.updates.current(now).map(|_| self.updates.checked_at);
                 self.updates
-                    .finish(*result, self.state.settings.check_app_updates);
+                    .finish(*result, self.state.settings.check_app_updates, now);
+                if previous != Some(self.updates.checked_at) {
+                    return self.updates.expiry_timer(now);
+                }
             }
             Event::Remind(choice) => {
                 if self
@@ -216,8 +301,16 @@ impl Launcher {
                     return self.reminder_timer();
                 }
             }
+            Event::Expire(checked_at) => {
+                // 仅刷新显示，不触发网络请求，也不改变服务端的重试时间。
+                if checked_at == self.updates.checked_at {
+                    let now = app_update::now();
+                    self.updates.expire(now);
+                    return self.updates.expiry_timer(now);
+                }
+            }
             Event::Notes => {
-                let url = self.updates.notes().to_owned();
+                let url = self.updates.notes(app_update::now()).to_owned();
                 return blocking(
                     move || links::open(&url),
                     |result| Msg::AppUpdate(Event::Opened(result)),
@@ -228,20 +321,15 @@ impl Launcher {
             }
             Event::Opened(Ok(())) => {}
             Event::Transfer(action) => {
-                if !self.updates.checking()
-                    && let Some(release) = &self.updates.available
-                {
-                    let task = self
-                        .updates
-                        .transfer
-                        .update(action, release)
-                        .map(|action| Msg::AppUpdate(Event::Transfer(action)));
-                    if self.updates.deferred_check && !self.updates.transfer.busy() {
-                        let check = self.app_update(Event::Check(Trigger::Scheduled));
-                        return Task::batch([task, check]);
-                    }
-                    return task;
+                let task = self
+                    .updates
+                    .transfer_action(action, app_update::now())
+                    .map(|action| Msg::AppUpdate(Event::Transfer(action)));
+                if self.updates.deferred_check && !self.updates.transfer.busy() {
+                    let check = self.app_update(Event::Check(Trigger::Scheduled));
+                    return Task::batch([task, check]);
                 }
+                return task;
             }
         }
         Task::none()

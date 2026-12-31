@@ -85,6 +85,24 @@ fn switching_tools_keeps_the_draft_and_a_failed_delete_keeps_the_row() {
 }
 
 #[test]
+fn clearing_search_or_leaving_emoji_keeps_the_current_draft() {
+    let tmp = tempdir().unwrap();
+    let mut panel = Panel::default();
+    let _ = panel.open_in("snippets", tmp.path());
+    type_body(&mut panel, "未保存正文");
+    change(&mut panel, Msg::Search("筛选".into()));
+    let _ = panel.update(panel.back_action().unwrap());
+    assert!(panel.dirty && panel.query.is_empty() && panel.copy_action().is_some());
+    let _ = panel.open_in("emoji", tmp.path());
+    change(&mut panel, Msg::Group(1));
+    assert!(panel.copy_action().is_none());
+    let _ = panel.update(panel.back_action().unwrap());
+    assert!(panel.back_action().is_none());
+    let _ = panel.open_in("snippets", tmp.path());
+    assert_eq!(panel.body.text(), "未保存正文");
+}
+
+#[test]
 fn filter_tracks_the_displayed_row_but_never_discards_a_draft() {
     let tmp = tempdir().unwrap();
     let mut panel = Panel::default();

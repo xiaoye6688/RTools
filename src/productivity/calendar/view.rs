@@ -1,4 +1,4 @@
-use crate::style::{self, ACCENT, BOLD, card, line, pill, scroll, secondary, selectable};
+use crate::style::{self, BOLD, card, line, pill, scroll, secondary, selectable};
 
 use super::{Calendar, Msg, TITLE_INPUT, grid_start, valid_date};
 use chrono::{Datelike, Days, NaiveDate};
@@ -51,26 +51,24 @@ impl Calendar {
                 } else if other {
                     day.style(secondary)
                 } else if now {
-                    day.font(BOLD).color(ACCENT)
+                    day.font(BOLD).style(style::accent)
                 } else {
                     day
                 };
-                let mark =
-                    container(Space::new())
-                        .width(12)
-                        .height(3)
-                        .style(move |_: &iced::Theme| {
-                            let fill = if !marked {
-                                iced::Color::TRANSPARENT
-                            } else if selected {
-                                iced::Color::WHITE
-                            } else {
-                                ACCENT
-                            };
-                            container::Style::default()
-                                .background(fill)
-                                .border(iced::Border::default().rounded(2.))
-                        });
+                let mark = container(Space::new()).width(12).height(3).style(
+                    move |theme: &iced::Theme| {
+                        let fill = if !marked {
+                            iced::Color::TRANSPARENT
+                        } else if selected {
+                            style::palette(theme).on_accent
+                        } else {
+                            theme.palette().primary
+                        };
+                        container::Style::default()
+                            .background(fill)
+                            .border(iced::Border::default().rounded(2.))
+                    },
+                );
                 let content = column![day, mark].spacing(2).align_x(Center);
                 let cell = button(container(content).center(Fill))
                     .padding(0)
@@ -82,7 +80,7 @@ impl Calendar {
                         } else {
                             let mut cell = selectable(false)(theme, status);
                             if now {
-                                cell.border = style::border(ACCENT, 8.)
+                                cell.border = style::border(theme.palette().primary, 8.)
                             }
                             cell
                         }
@@ -141,7 +139,7 @@ impl Calendar {
         let header = row![
             text(date).font(BOLD).size(15),
             Space::new().width(Fill),
-            text(relative).size(12).color(ACCENT)
+            text(relative).size(12).style(style::accent)
         ]
         .align_y(Center);
         let mut list = column![].spacing(5);
@@ -181,7 +179,7 @@ impl Calendar {
             panel = panel.push(
                 text(tr("日程文件无法读取，已停止写入"))
                     .size(12)
-                    .color(ACCENT),
+                    .style(text::danger),
             );
         } else {
             let submit =
@@ -215,7 +213,7 @@ impl Calendar {
         if let Some(feedback) = self.feedback {
             panel = panel.push(match feedback {
                 Ok(message) => text(tr(message)).size(12).style(secondary),
-                Err(message) => text(tr(message)).size(12).color(ACCENT),
+                Err(message) => text(tr(message)).size(12).style(text::danger),
             });
         }
         container(panel)

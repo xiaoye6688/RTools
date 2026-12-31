@@ -16,10 +16,29 @@ pub struct Preview {
     pub(super) source: Arc<Vec<u8>>,
     pub(super) size: (u32, u32),
 }
-fn decode(data: &[u8]) -> Result<DynamicImage, String> {
-    if data.len() as u64 > INPUT_LIMIT {
+
+fn check_bytes(bytes: usize) -> Result<(), String> {
+    if bytes as u64 > INPUT_LIMIT {
         return Err(tr("图片超过 32 MiB 限制").into());
     }
+    Ok(())
+}
+
+fn check_dimensions(w: u32, h: u32) -> Result<(), String> {
+    if w == 0 || h == 0 || u64::from(w) * u64::from(h) > 32_000_000 || w.max(h) > 32768 {
+        return Err(tr("请使用 3200 万像素以内的图片").into());
+    }
+    Ok(())
+}
+
+/// 从截图转入图片工具前在原窗口检查输入，不必为预检再次解码 PNG。
+pub(crate) fn validate_input_size(w: u32, h: u32, bytes: usize) -> Result<(), String> {
+    check_bytes(bytes)?;
+    check_dimensions(w, h)
+}
+
+pub(crate) fn decode(data: &[u8]) -> Result<DynamicImage, String> {
+    check_bytes(data.len())?;
     let reader = ImageReader::new(Cursor::new(data))
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
@@ -30,9 +49,7 @@ fn decode(data: &[u8]) -> Result<DynamicImage, String> {
         .into_decoder()
         .map_err(|_| tr("无法读取图片，请检查文件是否完整"))?;
     let (w, h) = decoder.dimensions();
-    if w == 0 || h == 0 || u64::from(w) * u64::from(h) > 32_000_000 || w.max(h) > 32768 {
-        return Err(tr("请使用 3200 万像素以内的图片").into());
-    }
+    check_dimensions(w, h)?;
     // 与 OCR 一样应用相机的拍摄方向，预览和导出的长宽均按旋转后的像素计算。
     let orientation = decoder.orientation().ok();
     let mut img =

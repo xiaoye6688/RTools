@@ -11,6 +11,11 @@ impl Panel {
         if self.mode == mode && !leaving_reader {
             return Task::none();
         }
+        if self.id == "crypto-tool" && self.uuid_mode() != matches!(mode, 14 | 15) {
+            // 编解码只显示一个输入框。另一个输入槽单独保管 UUID 数量或原文草稿。
+            self.inputs[0].pending = None;
+            self.inputs.swap(0, 1);
+        }
         self.mode = mode;
         // 时区和背景色可以在不同视图间复用，密钥和密码不能跨模式保留。
         if !matches!(self.id.as_str(), "timestamp" | "color-picker") {
@@ -86,15 +91,9 @@ impl Panel {
         self.compute(true)
     }
 
-    pub(super) fn copy_part(&self, index: usize) -> Task<Msg> {
-        let Some((_, value)) = self.output.parts.get(index) else {
-            return Task::none();
-        };
-        let ticket = self.revision;
-        let value = value.clone();
-        crate::task::blocking(
-            move || rtools_clipboard::copy_text(&value),
-            move |result| Msg::Copied(ticket, result),
-        )
+    pub(super) fn can_swap(&self) -> bool {
+        self.id == "file-compare"
+            && self.inputs.iter().all(|field| field.pending.is_none())
+            && self.inputs.iter().any(|field| !field.vacant())
     }
 }

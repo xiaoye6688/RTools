@@ -10,7 +10,9 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
+mod background;
 mod legacy;
+pub use background::{Background, Backgrounds, Surface};
 
 /// The launcher can show a subset; older entries are retained for the expanded view.
 pub const MAX_RECENT: usize = 100;
@@ -98,12 +100,34 @@ impl Default for Translator {
     }
 }
 
+/// 界面配色独立于明暗偏好。旧配置与未知名称安全回退到鸢尾紫。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColorScheme {
+    Terra,
+    Mint,
+    Slate,
+    #[default]
+    #[serde(other)]
+    Iris,
+}
+
+impl ColorScheme {
+    /// 设置页面和隔离自检使用相同的展示顺序。
+    pub const ALL: [Self; 4] = [Self::Iris, Self::Terra, Self::Mint, Self::Slate];
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub super_panel: SuperSettings,
     pub double_alt: bool,
+    /// 空值沿用旧版跟随平台和双击开关的快捷键。自定义值使用 Ctrl+Alt+K 形式。
+    pub search_hotkey: String,
+    pub panel_hotkey: String,
     pub theme: String,
+    pub color_scheme: ColorScheme,
+    pub backgrounds: Backgrounds,
     /// 界面语言的 BCP 47 标签。system 每次启动都重新读取当前用户的显示语言。
     pub language: String,
     pub file_search: bool,
@@ -124,7 +148,11 @@ impl Default for Settings {
         Self {
             super_panel: SuperSettings::default(),
             double_alt: true,
+            search_hotkey: String::new(),
+            panel_hotkey: String::new(),
             theme: "system".into(),
+            color_scheme: ColorScheme::default(),
+            backgrounds: Backgrounds::default(),
             language: "system".into(),
             file_search: true,
             clipboard: false,
@@ -203,6 +231,7 @@ impl State {
     }
 
     fn normalize(&mut self) {
+        self.settings.backgrounds.normalize();
         for items in [&mut self.pins, &mut self.recent] {
             let mut seen = HashSet::new();
             items.retain_mut(|item| {

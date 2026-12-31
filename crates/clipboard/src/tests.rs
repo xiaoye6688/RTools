@@ -6,6 +6,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct Sandbox(PathBuf);
 
+#[test]
+fn invalid_screen_crops_fail_before_accessing_the_clipboard() {
+    assert!(copy_rgba(0, 1, vec![]).is_err());
+    assert!(copy_rgba(2, 2, vec![0; 15]).is_err());
+    assert!(copy_rgba(u32::MAX, u32::MAX, vec![]).is_err());
+}
+
 impl Sandbox {
     fn new() -> Self {
         static ID: AtomicUsize = AtomicUsize::new(0);

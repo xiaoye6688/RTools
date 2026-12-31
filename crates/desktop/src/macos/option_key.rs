@@ -1,6 +1,6 @@
 //! 双击 Option 唤起。按键状态和 AppKit 监听令牌都由主线程持有。
 
-use crate::Event;
+use crate::{Event, Hotkeys};
 use block2::RcBlock;
 use objc2::{rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags, NSEventType};
@@ -70,10 +70,27 @@ fn observe_option(event: &NSEvent, tx: &Sender<Event>) {
 pub(super) struct OptionMonitors(Vec<Retained<AnyObject>>);
 
 impl OptionMonitors {
-    pub(super) fn install(tx: &Sender<Event>) -> Result<Self, String> {
-        // 仅预检，不主动申请输入监控权限；未授权时保留 Option+Space 和菜单栏。
+    pub(super) fn prepare(
+        previous: Hotkeys,
+        next: Hotkeys,
+        active: bool,
+        install: impl FnOnce() -> Result<Self, &'static str>,
+    ) -> Result<Option<Self>, &'static str> {
+        if active || !next.double_alt {
+            return Ok(None);
+        }
+        match install() {
+            Ok(monitors) => Ok(Some(monitors)),
+            // 启动时已经缺少权限，不阻止单独修改组合键。主动开启或移除搜索键则必须成功。
+            Err(_) if previous.double_alt && next.search.is_some() => Ok(None),
+            Err(reason) => Err(reason),
+        }
+    }
+
+    pub(super) fn install(tx: &Sender<Event>) -> Result<Self, &'static str> {
+        // 仅预检输入监控权限，未授权时不影响自定义组合键和菜单栏。
         if !objc2::available!(macos = 10.15) || !CGPreflightListenEventAccess() {
-            return Err(tr("双击 Option 需要输入监控权限，可使用 Option+空格或菜单栏打开").into());
+            return Err(tr("双击 Option 需要输入监控权限，可从菜单栏打开"));
         }
         let mask = NSEventMask::FlagsChanged
             | NSEventMask::KeyDown
@@ -115,6 +132,30 @@ impl Drop for OptionMonitors {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_permission_only_blocks_enabling_or_relying_on_option() {
+        let original = Hotkeys::default();
+        let changed = Hotkeys {
+            panel: "Meta+K".parse().unwrap(),
+            ..original
+        };
+        let denied = || Err("denied");
+        assert!(matches!(
+            OptionMonitors::prepare(original, changed, false, denied),
+            Ok(None)
+        ));
+        let disabled = Hotkeys {
+            double_alt: false,
+            ..original
+        };
+        assert!(OptionMonitors::prepare(disabled, original, false, denied).is_err());
+        let only_option = Hotkeys {
+            search: None,
+            ..original
+        };
+        assert!(OptionMonitors::prepare(original, only_option, false, denied).is_err());
+    }
 
     #[test]
     fn requires_two_short_complete_taps() {

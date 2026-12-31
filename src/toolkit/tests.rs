@@ -1,4 +1,5 @@
 mod conversions;
+mod interaction;
 mod reader;
 
 use super::files::{read_text, save_png};
@@ -139,11 +140,11 @@ fn save_uses_the_original_and_rejects_overwrites() {
         .unwrap()
         .as_nanos();
     let path =
-        std::env::temp_dir().join(format!("rtools-export-{}-{suffix}.png", std::process::id()));
+        std::env::temp_dir().join(format!("rtools-截图 {}-{suffix}.png", std::process::id()));
     let raw = qr_png_for("ztools", "", 0).unwrap();
-    let name = path.to_str().unwrap();
-    save_png(name, &raw).unwrap();
-    let second = save_png(name, b"replacement");
+    assert!(save_png_path(path.with_extension("jpg"), &raw).is_err());
+    save_png_path(path.with_extension(""), &raw).unwrap();
+    let second = save_png(&format!("  \"{}\" ", path.display()), b"replacement");
     let saved = std::fs::read(&path);
     std::fs::remove_file(path).unwrap();
     assert!(second.is_err());

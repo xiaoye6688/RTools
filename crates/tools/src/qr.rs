@@ -3,7 +3,7 @@ use rtools_i18n::{tr, trf};
 use std::borrow::Cow;
 
 mod read;
-pub use read::read_qr_png_or_jpeg;
+pub use read::{MAX_EDGE as QR_MAX_EDGE, read_qr_png_or_jpeg};
 
 // ZXing Wi-Fi network format. Escaping prevents embedded separators from
 // introducing other fields while preserving spaces and Unicode verbatim.

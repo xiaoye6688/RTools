@@ -1,10 +1,8 @@
 #[cfg(feature = "legacy-js")]
 use crate::launcher::Section;
-use crate::launcher::{Launcher, Msg, OptionKey, Page, after, search_title};
-use crate::{organizer, plugins, productivity, task::run_blocking};
+use crate::launcher::{Launcher, Msg, OptionKey, Page, after};
+use crate::{organizer, plugins, productivity, toolkit};
 use iced::Task;
-use rtools_desktop as desktop;
-use std::time::Duration;
 
 impl Launcher {
     pub(super) fn organize(&mut self, msg: organizer::Msg) -> Task<Msg> {
@@ -65,7 +63,21 @@ impl Launcher {
         task
     }
 
-    pub(super) fn route_screenshot(&mut self, target: &'static str) -> Task<Msg> {
+    pub(super) fn tool_action(&mut self, msg: toolkit::Msg) -> Task<Msg> {
+        match msg {
+            toolkit::Msg::PickColor => {
+                self.capture_after_hide(rtools_utilities::pick_color, Msg::Picked)
+            }
+            toolkit::Msg::ScreenshotTo(target) => self.route_screenshot(target),
+            toolkit::Msg::OpenMonitor if self.page == Page::Tool("system-info") => {
+                self.launch(crate::launcher::library::tool_item("monitor"))
+            }
+            toolkit::Msg::Capture(region) => self.capture(region),
+            msg => self.tools.update(msg).map(Msg::Toolkit),
+        }
+    }
+
+    fn route_screenshot(&mut self, target: &'static str) -> Task<Msg> {
         if self.page != Page::Tool("screenshot") || !matches!(target, "ocr" | "image" | "qr-code") {
             return Task::none();
         }
@@ -85,24 +97,46 @@ impl Launcher {
         let open = self.launch(item);
         let load = self
             .pictures
-            .captured(Ok(std::sync::Arc::unwrap_or_clone(bytes)))
+            .open_screenshot(std::sync::Arc::unwrap_or_clone(bytes))
             .map(Msg::Pictures);
         Task::batch([open, load])
     }
 
     pub(super) fn back_from_tool(&mut self) -> Task<Msg> {
+        if let Some(action) = self.tool_back_action() {
+            return self.handle(action);
+        }
         if self.page == Page::Tool("qr-code") && self.tools.restore_screenshot() {
             self.page = Page::Tool("screenshot");
             return Task::none();
         }
+        if matches!(self.page, Page::Tool("ocr" | "image"))
+            && let Some(png) = self.pictures.previous_screenshot()
+        {
+            // 只恢复已完成的选区，不能用 open_tool 重新开始桌面截屏。
+            self.pictures.reset(false);
+            self.page = Page::Tool("screenshot");
+            let _ = self.tools.open("screenshot", "");
+            return self
+                .tools
+                .captured(Ok(std::sync::Arc::unwrap_or_clone(png)))
+                .map(Msg::Toolkit);
+        }
         self.navigate(Page::Home)
     }
 
-    pub(super) fn pick_color(&mut self) -> Task<Msg> {
-        self.capture_after_hide(rtools_utilities::pick_color, Msg::Picked)
+    pub(super) fn picked(&mut self, result: Result<String, String>) -> Task<Msg> {
+        if self.main_was_hidden() {
+            return self.restore_main(Msg::Picked(result));
+        }
+        self.capturing = false;
+        Task::batch([self.show(), self.tools.picked(result).map(Msg::Toolkit)])
     }
 
     pub(super) fn capture(&mut self, region: bool) -> Task<Msg> {
+        if region && self.page == Page::Tool("screenshot") {
+            return self.start_screenshot();
+        }
         let capture = if region {
             rtools_utilities::screenshot_region
         } else {
@@ -111,26 +145,10 @@ impl Launcher {
         self.capture_after_hide(capture, Msg::Captured)
     }
 
-    fn capture_after_hide<T: Send + 'static>(
-        &mut self,
-        capture: fn() -> Result<T, String>,
-        done: fn(Result<T, String>) -> Msg,
-    ) -> Task<Msg> {
-        self.capturing = true;
-        self.visible = false;
-        self.focused = false;
-        desktop::hide(search_title());
-        Task::perform(
-            async move {
-                // 取色和截图都需要等待系统完成隐藏动画，以免读到快捷窗本身。
-                tokio::time::sleep(Duration::from_millis(220)).await;
-                run_blocking(capture).await
-            },
-            done,
-        )
-    }
-
     pub(super) fn captured(&mut self, result: Result<Vec<u8>, String>) -> Task<Msg> {
+        if self.main_was_hidden() {
+            return self.restore_main(Msg::Captured(result));
+        }
         self.capturing = false;
         if matches!(self.page, Page::Tool("ocr" | "image")) {
             return Task::batch([

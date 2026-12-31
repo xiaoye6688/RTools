@@ -1,28 +1,36 @@
+mod icons;
+
 use super::{hint, shorten, space};
 use crate::launcher::library::{COLUMNS, MAX_PINS, Shelf, is_plugin, tool_item};
-use crate::launcher::{Launcher, Msg, ROW_GAP, TILE_HEIGHT, context_menu, links, pointer};
+use crate::launcher::{Launcher, Msg, ROW_GAP, Section, TILE_HEIGHT, context_menu, links, pointer};
 use crate::style::{self, BOLD, glyph, pill, secondary, selectable, soft};
-use iced::widget::{Space, button, column, container, image, mouse_area, row, svg, text};
+use iced::widget::{Space, button, column, container, image, mouse_area, row, text};
 use iced::{Center, Element, Fill, Length, Theme};
 use rtools_i18n::{tr, trf};
 use rtools_store::Item;
 
 impl Launcher {
     pub(in crate::launcher) fn icon(&self, item: &Item, size: u32) -> Element<'static, Msg> {
+        self.tile_icon(item, size, false)
+    }
+
+    pub(super) fn tile_icon(
+        &self,
+        item: &Item,
+        size: u32,
+        selected: bool,
+    ) -> Element<'static, Msg> {
         let length = Length::Fixed(size as f32);
         if let Some(id) = item.target.strip_prefix("tool:")
             && let Some(tool) = rtools_builtin::get(id)
         {
-            svg(svg::Handle::from_memory(tool.icon))
-                .width(length)
-                .height(length)
-                .into()
+            icons::tool(tool, size, self.state.settings.color_scheme, selected)
         } else if let Some(handle) = self.icons.get(&item.target) {
             image(handle.clone()).width(length).height(length).into()
         } else if item.target.starts_with(links::PREFIX) {
             glyph("search", size).into()
         } else if item.target.starts_with("copy:") {
-            self.icon(&tool_item("calculator"), size)
+            self.tile_icon(&tool_item("calculator"), size, selected)
         } else {
             glyph(
                 if is_plugin(&item.target) {
@@ -37,20 +45,20 @@ impl Launcher {
     }
 
     fn tile(&self, index: usize, item: &Item, pin: Option<usize>) -> Element<'static, Msg> {
+        let selected = self.selected == index;
         let name = text(shorten(&item.name, 19))
             .wrapping(text::Wrapping::WordOrGlyph)
             .size(12)
             .align_x(Center)
             .width(Fill);
         let content = column![
-            self.icon(item, 32),
-            container(name).height(34).width(Fill).clip(true)
+            self.tile_icon(item, 32, selected),
+            container(name).max_height(33).width(Fill).clip(true)
         ]
         .spacing(5)
         .align_x(Center);
-        let tile = container(content).width(Fill).height(72).clip(true);
+        let tile = container(content).width(Fill).center_y(71).clip(true);
         if let Some(pin) = pin {
-            let selected = self.selected == index;
             let hover = self.pin_hover == Some(pin);
             let moving = self.pin_drag.is_some();
             let source = self.pin_drag.is_some_and(|(start, _)| start == pin);
@@ -68,12 +76,15 @@ impl Launcher {
                         iced::Color::TRANSPARENT
                     };
                     let border = if moving && hover {
-                        style::border(style::ACCENT, 8.)
+                        style::border(palette.accent, 9.)
+                    } else if selected {
+                        style::border(palette.halo, 9.)
                     } else {
-                        iced::Border::default().rounded(8.)
+                        iced::Border::default().rounded(9.)
                     };
                     container::Style {
                         background: Some(bg.into()),
+                        text_color: selected.then_some(palette.active_text),
                         border,
                         ..Default::default()
                     }
@@ -94,7 +105,7 @@ impl Launcher {
             .width(75)
             .height(TILE_HEIGHT)
             .padding([4, 1])
-            .style(selectable(self.selected == index))
+            .style(selectable(selected))
             .on_press(Msg::Launch(item.clone()))
             .into()
     }
@@ -126,9 +137,19 @@ impl Launcher {
             let section = group.shelf;
             let count = group.total;
             let pinned = section == Shelf::Pinned;
-            let mut header = row![text(section.title()).font(BOLD).size(13)]
-                .spacing(9)
-                .align_y(Center);
+            let symbol = if pinned {
+                "pin"
+            } else if section == Shelf::Recent {
+                "recent"
+            } else {
+                "grid"
+            };
+            let mut header = row![
+                style::accent_icon(symbol, 15),
+                text(section.title()).font(BOLD).size(13)
+            ]
+            .spacing(9)
+            .align_y(Center);
             if pinned {
                 if count == 0 {
                     header = header.push(hint(tr("右键选择「固定到首页」，或拖入文件和文件夹")));
@@ -167,12 +188,10 @@ impl Launcher {
                 );
             }
             let mut block = column![container(header).width(Fill).height(27).padding([0, 6])];
-            if !group.range.is_empty() {
-                block = block.push(self.tiles(
-                    group.range.start,
-                    &self.items[group.range],
-                    pinned.then_some(0),
-                ));
+            if !group.range.is_empty()
+                && let Some(items) = self.items.get(group.range.clone())
+            {
+                block = block.push(self.tiles(group.range.start, items, pinned.then_some(0)));
             } else if pinned {
                 block = block.push(Space::new().height(TILE_HEIGHT));
             }
@@ -208,7 +227,7 @@ impl Launcher {
             tabs = tabs.push(self.edit_pins_button());
         }
         if section == Shelf::Plugins {
-            tabs = tabs.push(pill(tr("插件中心"), Msg::Launch(tool_item("plugins"))))
+            tabs = tabs.push(pill(tr("插件中心"), Msg::Section(Section::Plugins)))
         }
         let mut grid = column![container(tabs).center_y(42).width(Fill)].spacing(9);
         if self.items.is_empty() {

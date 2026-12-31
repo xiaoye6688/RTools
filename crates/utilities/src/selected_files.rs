@@ -11,9 +11,44 @@ use std::{
 pub const MAX_INPUT_FILES: usize = 64;
 /// 单次输入中所有原始文件与截图的总字节预算。
 pub const MAX_INPUT_BYTES: usize = 8 * 1024 * 1024;
+const MAX_IMAGE_BYTES: usize = 32 * 1024 * 1024;
 const TOO_LARGE: &str = "文件和截图合计不能超过 8 MiB";
 const INVALID: &str = "请选择本机的普通文件，不能使用目录、链接或网络位置";
 const UNAVAILABLE: &str = "无法读取所选文件，请检查文件是否仍然存在并允许访问";
+
+pub(crate) fn is_background_image(path: &Path) -> bool {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|ext| {
+            ["png", "jpg", "jpeg"]
+                .iter()
+                .any(|s| ext.eq_ignore_ascii_case(s))
+        })
+}
+
+/// 在工作线程打开本地背景图单选框。取消返回 None，选择错误或无效路径返回错误。
+pub fn choose_background_image() -> Result<Option<PathBuf>, String> {
+    let _dialog = FILE_DIALOG
+        .try_lock()
+        .map_err(|_| tr("文件选择窗口已打开，请先完成选择"))?;
+    let Some(path) = platform::choose_background_image()? else {
+        return Ok(None);
+    };
+    if !is_background_image(&path) {
+        return Err(tr("请选择 PNG 或 JPEG 图片").into());
+    }
+    validate(&path)?;
+    Ok(Some(path))
+}
+
+/// 仅从本地普通文件读取至多 32 MiB 的背景图。每次加载都重新校验路径和文件句柄，
+/// 即使路径来自已保存的设置。图片内容与解码尺寸由调用方另外校验。
+pub fn read_background_image(path: &Path) -> Result<Vec<u8>, String> {
+    if !is_background_image(path) {
+        return Err(tr("请选择 PNG 或 JPEG 图片").into());
+    }
+    read_local(path, MAX_IMAGE_BYTES, "图片超过 32 MiB 限制")
+}
 
 /// 在工作线程调用。按扩展名筛选本机文件，空列表允许全部类型，取消返回空列表。
 /// 对话框忙、系统调用失败或选择不符合限制时返回错误。此处不读取文件内容。
@@ -56,14 +91,17 @@ pub(crate) fn matches_extension(path: &Path, extensions: &[String]) -> bool {
 /// 在工作线程只读用户授权的本地文件，超过剩余预算、路径含链接或文件发生变化时失败。
 /// 不在错误中包含本机路径，不跟随重解析点，不会截断结果。
 pub fn read_selected_file(path: &Path, remaining: usize) -> Result<Vec<u8>, String> {
-    let limit = remaining.min(MAX_INPUT_BYTES);
-    let (file, actual) = open_local(path, limit as u64)?;
+    read_local(path, remaining.min(MAX_INPUT_BYTES), TOO_LARGE)
+}
+
+fn read_local(path: &Path, limit: usize, too_large: &str) -> Result<Vec<u8>, String> {
+    let (file, actual) = open_local(path, limit as u64, too_large)?;
     let mut bytes = Vec::with_capacity(actual.len() as usize);
     file.take(limit as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| tr(UNAVAILABLE))?;
     if bytes.len() > limit {
-        return Err(tr(TOO_LARGE).into());
+        return Err(tr(too_large).into());
     }
     if bytes.len() as u64 != actual.len() {
         return Err(tr("读取期间文件发生变化，请重新选择").into());
@@ -73,13 +111,13 @@ pub fn read_selected_file(path: &Path, remaining: usize) -> Result<Vec<u8>, Stri
 
 /// 确认用户选择的本机文件可读，返回长度。用于已获路径授权的大文件，不加载文件内容。
 pub fn selected_file_size(path: &Path) -> Result<u64, String> {
-    open_local(path, u64::MAX).map(|(_, meta)| meta.len())
+    open_local(path, u64::MAX, TOO_LARGE).map(|(_, meta)| meta.len())
 }
 
-fn open_local(path: &Path, limit: u64) -> Result<(fs::File, Metadata), String> {
+fn open_local(path: &Path, limit: u64, too_large: &str) -> Result<(fs::File, Metadata), String> {
     let meta = validate(path)?;
     if meta.len() > limit {
-        return Err(tr(TOO_LARGE).into());
+        return Err(tr(too_large).into());
     }
     let mut options = OpenOptions::new();
     options.read(true);
@@ -244,6 +282,35 @@ mod tests {
         for pattern in ["", "*", "jpg;*.*", ".png", "a\0png"] {
             assert!(choose_plugin_files(&[pattern.into()]).is_err());
         }
+    }
+
+    #[test]
+    fn image_extension_and_size_limit_are_independent_from_plugin_input() {
+        for ext in ["png", "JpG", "jpeg"] {
+            assert!(is_background_image(Path::new(&format!("照片.{ext}"))));
+        }
+        assert!(!is_background_image(Path::new("照片.jpg.exe")));
+        assert!(read_background_image(Path::new("relative.png")).is_err());
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        #[cfg(windows)]
+        let root = Path::new(root.to_str().unwrap().strip_prefix(r"\\?\").unwrap());
+        let path = root.join("背景.png");
+        let file = fs::File::create(&path).unwrap();
+        file.set_len(MAX_INPUT_BYTES as u64 + 1).unwrap();
+        assert_eq!(
+            read_selected_file(&path, usize::MAX).unwrap_err(),
+            TOO_LARGE
+        );
+        assert_eq!(
+            read_background_image(&path).unwrap().len(),
+            MAX_INPUT_BYTES + 1
+        );
+        file.set_len(MAX_IMAGE_BYTES as u64 + 1).unwrap();
+        assert_eq!(
+            read_background_image(&path).unwrap_err(),
+            "图片超过 32 MiB 限制"
+        );
     }
 
     #[test]

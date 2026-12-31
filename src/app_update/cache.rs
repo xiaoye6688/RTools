@@ -11,14 +11,18 @@ use std::{
 };
 
 const INTERVAL: u64 = 12 * 3600;
+// 到期仍要联网刷新。仅当刷新失败时，才使用一周内已经核验的新版信息。
+pub(crate) const FALLBACK_AGE: u64 = 7 * 24 * 3600;
 pub(crate) const RETRY: u64 = 2 * 3600;
 const MAX_BYTES: u64 = 1024 * 1024;
 const CACHE: &str = "github-release.json";
 
 #[derive(Clone)]
 pub(crate) struct Report {
+    /// 原始成功检查时间。磁盘命中、离线回退和限流均不能刷新这个时间。
+    pub(crate) checked_at: u64,
     pub(crate) available: Option<Release>,
-    pub(crate) warning: Option<String>,
+    pub(crate) warning: Option<Failure>,
     pub(crate) next: Duration,
 }
 
@@ -52,9 +56,9 @@ impl Snapshot {
         Ok(())
     }
 
-    fn recent(&self, now: u64, current: &str) -> Option<Report> {
+    fn validated(&self, now: u64, current: &str, max_age: u64) -> Option<Option<Release>> {
         let age = now.checked_sub(self.checked_at)?;
-        if age >= INTERVAL {
+        if age >= max_age {
             return None;
         }
         let metadata = self.metadata.as_ref()?;
@@ -62,48 +66,69 @@ impl Snapshot {
         if !metadata.assets.is_empty() && metadata.assets.iter().all(|a| a.digest.is_none()) {
             return None;
         }
-        let available = resolve(metadata, current, consts::OS, consts::ARCH).ok()?;
-        Some(Report {
-            available,
-            warning: None,
-            next: Duration::from_secs(INTERVAL - age),
-        })
+        resolve(metadata, current, consts::OS, consts::ARCH).ok()
     }
 
-    fn retry(&self, now: u64, current: &str, reason: &str, delay: u64) -> Report {
+    fn retry(&self, now: u64, current: &str, error: Failure) -> Report {
+        let until = match error {
+            Failure::RetryAt(until) => until,
+            Failure::Error(_) => self.failed_at.unwrap_or(now).saturating_add(RETRY),
+        };
         Report {
-            available: self.recent(now, current).and_then(|r| r.available),
-            warning: Some(reason.into()),
-            next: Duration::from_secs(delay),
+            checked_at: self.checked_at,
+            available: self.validated(now, current, FALLBACK_AGE).flatten(),
+            warning: Some(error),
+            next: Duration::from_secs(until.saturating_sub(now)),
         }
     }
 
+    fn failed(&mut self, now: u64, current: &str, mut error: Failure) -> Report {
+        if let Failure::RetryAt(until) = &mut error {
+            // 连续限流时加倍等待，客户端追加的等待不超过正常检查间隔。
+            if self.limited_until != 0 && now.saturating_sub(self.limited_until) < INTERVAL {
+                let previous = self
+                    .limited_until
+                    .saturating_sub(self.failed_at.unwrap_or(now));
+                let backoff = previous.saturating_mul(2).min(INTERVAL);
+                *until = (*until).max(now.saturating_add(backoff));
+            }
+            self.limited_until = *until;
+        } else {
+            self.limited_until = 0;
+        }
+        self.failed_at = Some(now);
+        self.retry(now, current, error)
+    }
+
     fn cached(&self, now: u64, manual: bool, current: &str) -> Option<Report> {
-        let limited = self.limited_until.saturating_sub(now);
         // 手动刷新可以绕过一般缓存，但仍须遵守 GitHub 的限流时间。
-        if (1..=86400).contains(&limited) {
-            return Some(self.retry(now, current, "GitHub 暂时限制访问，请稍后再试", limited));
+        if self.limited_until > now && self.limited_until <= super::MAX_DEADLINE {
+            return Some(self.retry(now, current, Failure::RetryAt(self.limited_until)));
         }
         if manual || self.limited_until != 0 {
             return None;
         }
         if let Some(age) = self.failed_at.and_then(|t| now.checked_sub(t)) {
             return (age < RETRY)
-                .then(|| self.retry(now, current, "上次检查失败，稍后将自动重试", RETRY - age));
+                .then(|| self.retry(now, current, "上次检查失败，稍后将自动重试".into()));
         }
-        self.recent(now, current)
+        Some(Report {
+            checked_at: self.checked_at,
+            available: self.validated(now, current, INTERVAL)?,
+            warning: None,
+            next: Duration::from_secs(INTERVAL - (now - self.checked_at)),
+        })
     }
 }
 
 /// 在工作线程读取或刷新独立缓存。缓存目录只读时仍然返回本次查询的结果。
 pub(crate) fn check(manual: bool) -> Report {
-    let now = super::now();
     query(
         &rtools_store::data_dir(),
-        now,
+        super::now(),
         manual,
         env!("CARGO_PKG_VERSION"),
-        || fetch(now),
+        fetch,
     )
 }
 
@@ -130,25 +155,13 @@ fn query(
                 ..Default::default()
             };
             Report {
+                checked_at: now,
                 available,
                 warning: None,
                 next: Duration::from_secs(INTERVAL),
             }
         }
-        Err(error) => {
-            snapshot.failed_at = (error.cooldown == 0).then_some(now);
-            snapshot.limited_until = if error.cooldown == 0 {
-                0
-            } else {
-                now.saturating_add(error.cooldown)
-            };
-            let delay = if error.cooldown == 0 {
-                RETRY
-            } else {
-                error.cooldown
-            };
-            snapshot.retry(now, current, error.reason, delay)
-        }
+        Err(error) => snapshot.failed(now, current, error),
     };
     let _ = snapshot.save(dir);
     report

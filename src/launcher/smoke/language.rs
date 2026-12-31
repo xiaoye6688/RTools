@@ -1,5 +1,5 @@
 //! 在隔离配置中走实际的设置消息、持久化和工具索引更新路径。
-use super::{Launcher, Msg, Run, Section, Step, after};
+use super::{Launcher, Msg, Run, Section, Step};
 use crate::launcher::{OptionKey, library::Shelf};
 use iced::Task;
 use rtools_i18n::{language, languages, tr};
@@ -52,6 +52,6 @@ impl Launcher {
             assert_eq!(pins[0].target, "tool:calculator");
             Task::batch([show, switch])
         };
-        Task::batch([action, after(420, Msg::Smoke(Step::Capture))])
+        Task::batch([action, self.smoke_after(420, Step::Capture)])
     }
 }

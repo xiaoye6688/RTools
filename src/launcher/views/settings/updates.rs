@@ -17,7 +17,7 @@ impl Launcher {
         if let Some(release) = release {
             title.push_str(&format!("  →  {}", release.version));
         }
-        let status = self.update_status(now);
+        let status = self.update_status(now, release.is_some());
         let summary = column![text(title).size(15).font(BOLD), status]
             .spacing(4)
             .width(Fill);
@@ -30,9 +30,7 @@ impl Launcher {
         }
         let notes = pill(tr("查看更新日志"), Msg::AppUpdate(Event::Notes));
         let mut block = column![container(header.push(notes)).center_y(56)];
-        if let Some(release) = release
-            && !update.checking()
-        {
+        if !update.checking() && (release.is_some() || update.transfer.busy()) {
             block = block.push(self.update_controls(release));
         }
         let automatic = toggler(settings.check_app_updates)
@@ -55,16 +53,18 @@ impl Launcher {
             .into()
     }
 
-    fn update_status(&self, now: u64) -> Element<'_, Msg> {
+    fn update_status(&self, now: u64, has_release: bool) -> Element<'_, Msg> {
         let update = &self.updates;
         let settings = &self.state.settings;
+        let phase = if has_release || update.transfer.busy() {
+            &update.transfer.phase
+        } else {
+            &Phase::Idle
+        };
         let error = !update.checking()
-            && (matches!(
-                &update.transfer.phase,
-                Phase::Failed(_) | Phase::Ready(_, Some(_))
-            ) || (matches!(update.transfer.phase, Phase::Idle)
-                && update.check_error().is_some()));
-        let status = match &update.transfer.phase {
+            && (matches!(phase, Phase::Failed(_) | Phase::Ready(_, Some(_)))
+                || (matches!(phase, Phase::Idle) && update.check_error()));
+        let status = match phase {
             _ if update.checking() => update.status(settings, now),
             Phase::Fetching { .. } => tr("正在下载到系统「下载」文件夹").into(),
             Phase::Opening => tr("正在重新校验文件…").into(),
@@ -95,7 +95,9 @@ impl Launcher {
             .into()
     }
 
-    fn update_controls(&self, release: &crate::app_update::Release) -> Element<'_, Msg> {
+    fn update_controls(&self, release: Option<&crate::app_update::Release>) -> Element<'_, Msg> {
+        let installer = release.is_some_and(|r| r.download.is_some());
+        let portable = release.is_some_and(|r| r.portable.is_some());
         let transfer = &self.updates.transfer;
         let send = |a| Msg::AppUpdate(Event::Transfer(a));
         let mut controls = row![].spacing(6).align_y(Center);
@@ -114,7 +116,7 @@ impl Launcher {
         match &transfer.phase {
             Phase::Idle | Phase::Failed(_) => {
                 let retry = matches!(transfer.phase, Phase::Failed(_));
-                if release.portable.is_some() {
+                if portable {
                     let label = if retry && transfer.kind() == Some(Kind::Portable) {
                         tr("重试便携 ZIP")
                     } else {
@@ -122,7 +124,7 @@ impl Launcher {
                     };
                     controls = controls.push(pill(label, send(Action::Start(Kind::Portable))));
                 }
-                if release.download.is_some() {
+                if installer {
                     let label = if retry && transfer.kind() == Some(Kind::Installer) {
                         tr("重新下载")
                     } else {
@@ -140,7 +142,7 @@ impl Launcher {
                         .girth(6)
                         .style(|theme| progress_bar::Style {
                             background: style::palette(theme).border.into(),
-                            bar: style::ACCENT.into(),
+                            bar: theme.palette().primary.into(),
                             border: iced::Border::default().rounded(6.),
                         });
                 let progress = format!(
@@ -162,13 +164,13 @@ impl Launcher {
             }
             Phase::Ready(..) => {
                 let label = if transfer.kind() == Some(Kind::Portable) {
-                    if release.download.is_some() {
+                    if installer {
                         controls = controls
                             .push(pill(tr("下载安装包"), send(Action::Start(Kind::Installer))));
                     }
                     tr("打开 ZIP")
                 } else {
-                    if release.portable.is_some() {
+                    if portable {
                         controls = controls.push(pill(
                             tr("下载便携 ZIP"),
                             send(Action::Start(Kind::Portable)),

@@ -356,6 +356,24 @@ pub fn read_text() -> Result<String, String> {
 
 pub fn copy_png(data: &[u8]) -> Result<(), String> {
     let image = decode_png(data)?;
+    set_image(image)
+}
+
+/// 将已裁好的 RGBA8 图片直接交给系统。尺寸过大、行长度不匹配或剪贴板不可用时失败。
+/// 复用像素上限，无需把内存截图编码为供历史记录使用的 PNG。
+pub fn copy_rgba(width: u32, height: u32, pixels: Vec<u8>) -> Result<(), String> {
+    let (width, height) = (width as usize, height as usize);
+    if !dimensions_allowed(width, height) || pixels.len() != width * height * 4 {
+        return Err(tr("图片无效或过大").into());
+    }
+    set_image(arboard::ImageData {
+        width,
+        height,
+        bytes: Cow::Owned(pixels),
+    })
+}
+
+fn set_image(image: arboard::ImageData<'_>) -> Result<(), String> {
     clipboard()?
         .set_image(image)
         .map_err(|_| tr("写入图片失败").into())

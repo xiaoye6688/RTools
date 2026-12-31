@@ -14,7 +14,8 @@ mod platform;
 
 const MAX_BYTES: usize = 32 * 1024 * 1024;
 const MAX_PIXELS: u64 = 32_000_000;
-const MAX_EDGE: u32 = 16_384;
+/// Maximum input width or height in pixels before OCR decoding.
+pub const MAX_EDGE: u32 = 16_384;
 
 fn within_limits(width: u32, height: u32) -> bool {
     width > 0

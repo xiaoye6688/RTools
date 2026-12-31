@@ -6,7 +6,7 @@
 //! 右键和 Esc 均可取消。macOS 通过系统取色器与系统截图工具完成选择。
 //!
 //! 登录启动只处理当前用户的 RTools 专属配置，启动参数为 `--background`。
-//! 初次读取或同步设置时使用 [auto_start_enabled]，仅在用户主动切换时调用
+//! 初次读取或同步设置时使用 [auto_start_status]，仅在用户主动切换时调用
 //! [set_auto_start]。已被其他可执行文件占用的同名配置会被保留。
 
 #[cfg(target_os = "windows")]
@@ -23,10 +23,19 @@ mod unsupported;
 use unsupported as platform;
 
 pub mod credentials;
+mod frame;
+pub use frame::ScreenFrame;
+#[cfg(any(target_os = "macos", test))]
+mod launch_agent;
+mod save_dialog;
+pub use save_dialog::choose_screenshot_path;
 mod selected_files;
-pub use platform::{auto_start_enabled, set_auto_start, system_info};
+#[cfg(target_os = "macos")]
+pub use platform::open_login_settings;
+pub use platform::{auto_start_status, system_info};
 pub use selected_files::{
-    MAX_INPUT_BYTES, MAX_INPUT_FILES, choose_plugin_files, read_selected_file, selected_file_size,
+    MAX_INPUT_BYTES, MAX_INPUT_FILES, choose_background_image, choose_plugin_files,
+    read_background_image, read_selected_file, selected_file_size,
 };
 
 use rtools_i18n::{tr, trf};
@@ -34,6 +43,31 @@ use std::{path::PathBuf, sync::Mutex};
 
 static SCREEN_SESSION: Mutex<()> = Mutex::new(());
 static FILE_DIALOG: Mutex<()> = Mutex::new(());
+
+/// 当前用户的登录启动项。配置存在时仍可能被系统禁用或尚未得到确认。
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AutoStartStatus {
+    Disabled,
+    Enabled,
+    RequiresApproval,
+    Unconfirmed,
+}
+
+/// 兼容只关心是否已启用的调用方。需要展示错误或审批状态时请使用 auto_start_status。
+pub fn auto_start_enabled() -> bool {
+    matches!(auto_start_status(), Ok(AutoStartStatus::Enabled))
+}
+
+/// 只在用户主动操作时写入或移除本程序的启动项，并回读核验。
+/// 失败或同名项被占用时返回错误。登记成功后仍以返回的系统授权状态为准。
+pub fn set_auto_start(enabled: bool) -> Result<AutoStartStatus, String> {
+    platform::write_auto_start(enabled)?;
+    let status = auto_start_status()?;
+    if (status != AutoStartStatus::Disabled) != enabled {
+        return Err(tr("开机启动写入后校验失败").into());
+    }
+    Ok(status)
+}
 
 /// 从工作线程调用原生文件选择器。只返回 plugin.json 路径，不导入或执行插件。
 /// 取消返回 Ok(None)。对话框已打开、系统调用失败或选择无效时返回错误。
@@ -81,6 +115,12 @@ pub fn screenshot() -> Result<Vec<u8>, String> {
 /// 等待用户拖动选区，返回选区的 PNG 数据。
 pub fn screenshot_region() -> Result<Vec<u8>, String> {
     session(|| platform::capture(true))
+}
+
+/// 在工作线程按用户请求冻结一帧原图，供交互选区反复裁切，不修改剪贴板。
+/// Windows 使用虚拟桌面，macOS 使用从 1 开始的屏幕序号。忙、无权限或超限时返回错误。
+pub fn capture_frame(display: usize) -> Result<ScreenFrame, String> {
+    session(|| platform::capture_frame(display))
 }
 
 fn logical_cores() -> usize {

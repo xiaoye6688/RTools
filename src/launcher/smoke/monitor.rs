@@ -40,12 +40,12 @@ impl Launcher {
             "monitor-filtered" => self.update(Msg::Monitor(monitor::Msg::Search("#10002".into()))),
             _ => unreachable!(),
         };
-        Task::batch([action, after(360, Msg::Smoke(Step::Capture))])
+        Task::batch([action, self.smoke_after(360, Step::Capture)])
     }
 
     pub(super) fn wait_monitor(&self, remaining: u8) -> Task<Msg> {
         if self.monitor.sample_scrolled() {
-            return after(150, Msg::Smoke(Step::Capture));
+            return self.smoke_after(150, Step::Capture);
         }
         assert!(remaining > 0, "进程列表未滚动至样例中段");
         after(100, Msg::Smoke(Step::WaitMonitor(remaining - 1)))

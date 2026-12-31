@@ -1,4 +1,4 @@
-//! 由用户选择插件清单或输入文件。对话框关闭后只返回路径，由调用方复验。
+//! 由用户选择背景图片、插件清单或输入文件。对话框关闭后只返回路径，由调用方复验。
 
 use super::wide;
 use rtools_i18n::{tr, trf};
@@ -39,6 +39,15 @@ pub(crate) fn choose_plugin_manifest() -> Result<Option<PathBuf>, String> {
     choose(
         tr("选择 uTools 插件的 plugin.json 文件"),
         &format!("{} (plugin.json)\0plugin.json\0", tr("插件清单")),
+        false,
+    )
+    .map(|paths| paths.into_iter().next())
+}
+
+pub(crate) fn choose_background_image() -> Result<Option<PathBuf>, String> {
+    choose(
+        tr("请选择 PNG 或 JPEG 图片"),
+        &format!("{} (*.png;*.jpg;*.jpeg)\0*.png;*.jpg;*.jpeg\0", tr("图片")),
         false,
     )
     .map(|paths| paths.into_iter().next())

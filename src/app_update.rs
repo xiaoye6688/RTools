@@ -10,11 +10,13 @@ mod cache;
 pub(crate) mod download;
 #[cfg(test)]
 mod tests;
-pub(crate) use cache::{RETRY, Report, check};
+pub(crate) use cache::{FALLBACK_AGE, RETRY, Report, check};
 
 const LATEST: &str = "https://api.github.com/repos/xiaoye6688/RTools/releases/latest";
 pub(crate) const RELEASES: &str = "https://github.com/xiaoye6688/RTools/releases";
 const INVALID: &str = "GitHub 版本信息无效";
+// HTTP 日期四位年份的最大值。损坏的响应或缓存不能让定时器溢出。
+const MAX_DEADLINE: u64 = 253_402_300_799;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Release {
@@ -57,37 +59,42 @@ struct Asset {
     digest: Option<String>,
 }
 
-#[derive(Debug)]
-struct Failure {
-    reason: &'static str,
-    cooldown: u64,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Failure {
+    /// 服务器要求等待，手动检查也不应早于这个 Unix 时间。
+    RetryAt(u64),
+    Error(String),
 }
 
 impl From<&'static str> for Failure {
     fn from(reason: &'static str) -> Self {
-        Self {
-            reason,
-            cooldown: 0,
-        }
+        Self::Error(reason.into())
     }
 }
 
 fn rate_limit(headers: &ureq::http::HeaderMap, now: u64) -> Failure {
-    let number = |key: &str| headers.get(key)?.to_str().ok()?.parse::<u64>().ok();
-    let wait = number("retry-after").or_else(|| {
-        if number("x-ratelimit-remaining") == Some(0) {
-            number("x-ratelimit-reset")?.checked_sub(now)
-        } else {
-            None
+    let header = |key: &str| headers.get(key)?.to_str().ok();
+    let retry = header("retry-after").and_then(|value| {
+        if let Ok(seconds) = value.parse() {
+            return now.checked_add(seconds);
         }
+        let date = chrono::DateTime::parse_from_rfc2822(value).ok()?;
+        u64::try_from(date.timestamp()).ok()
     });
-    Failure {
-        reason: "GitHub 暂时限制访问，请稍后再试",
-        cooldown: wait.unwrap_or(RETRY).clamp(60, 86400),
-    }
+    // 剩余额度充足时，常规配额的重置时间并非二级限流的截止时间。
+    let reset = match header("x-ratelimit-remaining") {
+        Some("0") | None => header("x-ratelimit-reset").and_then(|s| s.parse().ok()),
+        _ => None,
+    };
+    let valid = |until: &u64| *until <= MAX_DEADLINE;
+    let until = retry
+        .filter(valid)
+        .max(reset.filter(valid))
+        .unwrap_or_else(|| now.saturating_add(RETRY));
+    Failure::RetryAt(until.max(now.saturating_add(60)))
 }
 
-fn fetch(now: u64) -> Result<Metadata, Failure> {
+fn fetch() -> Result<Metadata, Failure> {
     let tls = TlsConfig::builder()
         .provider(TlsProvider::NativeTls)
         .root_certs(RootCerts::PlatformVerifier)
@@ -112,7 +119,10 @@ fn fetch(now: u64) -> Result<Metadata, Failure> {
         })?;
     match response.status().as_u16() {
         200 => {}
-        403 | 429 => return Err(rate_limit(response.headers(), now)),
+        403 | 429 => return Err(rate_limit(response.headers(), now())),
+        503 if response.headers().contains_key("retry-after") => {
+            return Err(rate_limit(response.headers(), now()));
+        }
         404 => return Err("GitHub 未找到正式版本".into()),
         _ => return Err("GitHub 响应异常".into()),
     }

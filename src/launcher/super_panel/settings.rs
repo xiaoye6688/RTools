@@ -40,7 +40,7 @@ fn field_style(theme: &iced::Theme, status: text_input::Status) -> text_input::S
     let focused = matches!(status, text_input::Status::Focused { .. });
     text_input::Style {
         background: p.bg.into(),
-        border: style::border(if focused { style::ACCENT } else { p.border }, 7.),
+        border: style::border(if focused { p.accent } else { p.border }, 7.),
         placeholder: p.muted,
         value: p.fg,
         ..text_input::default(theme, status)
@@ -86,6 +86,7 @@ impl Launcher {
         for (id, name) in [
             ("off", tr("关闭鼠标")),
             ("middle", tr("单击中键")),
+            ("middle-hold", tr("长按中键")),
             ("hold", tr("长按右键")),
         ] {
             modes = modes.push(
@@ -95,22 +96,15 @@ impl Launcher {
                     .on_press(change(Change::Gesture(id))),
             );
         }
-        let key = if cfg!(target_os = "macos") {
-            tr("Option + Shift + 空格")
-        } else {
-            tr("Alt + Shift + 空格")
-        };
         let access = if cfg!(target_os = "macos") {
-            tr(
-                "读取选区需在「隐私与安全性 → 辅助功能」允许 RTools。长按右键 450 毫秒后松开，原应用菜单可能同时出现。",
-            )
+            tr("读取选区需在“隐私与安全性”允许辅助功能。长按约 450 毫秒，原应用菜单可能同时出现。")
         } else {
-            tr("选中文字或文件后唤起。长按右键约 450 毫秒即可打开，原应用菜单可能同时出现。")
+            tr("长按约 450 毫秒打开。移动或滚动会取消，原应用菜单可能同时出现。")
         };
         let gestures = column![
             row![
                 text(tr("唤起方式")).font(BOLD).size(15),
-                style::key(key),
+                self.panel_binding(),
                 space(),
                 style::pill(tr("打开面板"), Msg::QuickTool("super-panel"))
             ]
@@ -164,7 +158,7 @@ impl Launcher {
                     .spacing(5)
                     .align_y(Center);
                 if let Some(n) = index {
-                    choice = choice.push(text((n + 1).to_string()).size(12).color(style::ACCENT));
+                    choice = choice.push(text((n + 1).to_string()).size(12).style(style::accent));
                 }
                 strip = strip.push(
                     button(choice)
@@ -316,7 +310,7 @@ impl Draft {
                 tr("测试只发送示例问候语，保存后生效。")
             })
             .style(secondary),
-            Some(Err(e)) => text(e).color(style::ACCENT),
+            Some(Err(e)) => text(e).style(text::danger),
             Some(Ok(s)) => text(s),
         };
         body.push(

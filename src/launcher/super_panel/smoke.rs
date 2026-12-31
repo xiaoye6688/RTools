@@ -1,7 +1,7 @@
 //! 隔离自检只用固定样本。不会读取选区、系统凭据或访问翻译服务。
 use super::preferences::models::Action;
 use super::{Event, Launcher, Msg, Page, Section, Selection, Service, Task, preferences::Change};
-use crate::launcher::{after, smoke::Step};
+use crate::launcher::smoke::Step;
 use crate::pictures::Msg as Picture;
 use iced::keyboard::{Key, Modifiers, key::Named};
 use std::io::Write;
@@ -21,9 +21,10 @@ impl Launcher {
             }
             "super-result" => {
                 #[cfg(windows)]
-                assert!(rtools_desktop::launcher_is_tool_window(
-                    crate::launcher::search_title()
-                ));
+                assert!(
+                    self.offscreen
+                        || rtools_desktop::launcher_is_tool_window(crate::launcher::search_title())
+                );
                 self.state.settings.theme = "dark".into();
                 self.state.settings.super_panel.translator.service = Service::Memory.id().into();
                 self.panel.session.translating = true;
@@ -89,6 +90,8 @@ impl Launcher {
                 #[cfg(windows)]
                 self.check_panel_dismissal();
                 self.state.settings.super_panel.translator = Default::default();
+                let _ = self.panel_action(Event::Configure(Change::Gesture("middle-hold")));
+                assert_eq!(self.state.settings.super_panel.gesture, "middle-hold");
                 self.open_section(Section::Super, None)
             }
             "super-models" => {
@@ -120,7 +123,7 @@ impl Launcher {
             self.capture_drawn()
         } else {
             // 设置页在单独的主窗口中，等窗口创建完成后再取得对应的窗口 ID。
-            after(650, Msg::Smoke(Step::Capture))
+            self.smoke_after(650, Step::Capture)
         };
         Task::batch([action, capture])
     }
@@ -131,14 +134,16 @@ impl Launcher {
         use rtools_desktop::{Event::OutsidePanel, launcher_is_tool_window};
 
         // 不注册系统钩子，直接把托盘线程的按下通知交给真实快捷窗。
-        assert!(launcher_is_tool_window(search_title()));
+        assert!(self.offscreen || launcher_is_tool_window(search_title()));
         self.focused = false;
         let id = self.panel.opening;
         let _ = self.handle(Msg::Native(OutsidePanel(id.wrapping_sub(1))));
         assert!(self.visible && self.page == Page::Super);
         let _ = self.handle(Msg::Native(OutsidePanel(id)));
         assert!(
-            !self.visible && self.page == Page::Home && !launcher_is_tool_window(search_title())
+            !self.visible
+                && self.page == Page::Home
+                && (self.offscreen || !launcher_is_tool_window(search_title()))
         );
     }
 

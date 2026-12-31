@@ -7,7 +7,11 @@ use std::{
 };
 
 pub(super) fn save_png(path: &str, bytes: &[u8]) -> Result<String, String> {
-    let mut path = PathBuf::from(path.trim().trim_matches('"'));
+    save_png_path(PathBuf::from(path.trim().trim_matches('"')), bytes)
+}
+
+/// 保存原始 PNG 数据，保留系统对话框提供的原生路径，拒绝覆盖已有文件。
+pub(crate) fn save_png_path(mut path: PathBuf, bytes: &[u8]) -> Result<String, String> {
     if !path.is_absolute() || path.file_name().is_none() {
         return Err(tr("请输入完整的文件路径和文件名").into());
     }

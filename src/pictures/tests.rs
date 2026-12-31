@@ -13,6 +13,28 @@ fn old_ocr_result_cannot_replace_a_new_capture() {
     assert_eq!(panel.recognition_result(), Some("专注计时"));
 }
 #[test]
+fn only_the_current_capture_can_be_restored_or_copied() {
+    let mut panel = Panel::default();
+    panel.reset(true);
+    let preview = sample();
+    let bytes = preview.source.clone();
+    let _ = panel.open_screenshot((*bytes).clone());
+    assert!(panel.previous_screenshot().is_none());
+    let _ = panel.update(Msg::Loaded(panel.token, None, Ok(preview)));
+    assert!(Arc::ptr_eq(&panel.previous_screenshot().unwrap(), &bytes));
+    assert!(panel.copy_action().is_none());
+    let _ = panel.update(Msg::Done(panel.token, Ok("文字".into())));
+    assert!(panel.copy_action().is_some());
+    let _ = panel.update(Msg::Recognize);
+    assert!(panel.copy_action().is_none());
+    let _ = panel.update(Msg::Switch);
+    assert!(panel.previous_screenshot().is_some());
+    let _ = panel.loaded(Some("替换文件.png".into()), ImageFormat::Png, Ok(sample()));
+    assert!(panel.previous_screenshot().is_none());
+    assert!(panel.copy_action().is_none());
+}
+
+#[test]
 fn image_roundtrip_without_overwriting() {
     let p = sample();
     let dir = tempfile::tempdir().unwrap();

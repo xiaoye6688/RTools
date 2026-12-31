@@ -20,7 +20,7 @@ impl Updates {
     }
 
     pub(in crate::launcher) fn badge(&self, settings: &Settings, now: u64) -> Option<&Release> {
-        self.available.as_ref().filter(|r| {
+        self.current(now).filter(|r| {
             settings.check_app_updates
                 && !snoozed(settings, now)
                 && settings.skipped_app_version.as_deref() != Some(&r.version)
@@ -30,7 +30,7 @@ impl Updates {
     pub(in crate::launcher) fn details(&self, settings: &Settings, now: u64) -> Option<&Release> {
         // 手动查看只影响本次设置页面，不重新开启侧栏提醒。
         if self.manual_view || self.transfer.kind().is_some() {
-            self.available.as_ref()
+            self.current(now)
         } else {
             self.badge(settings, now)
         }

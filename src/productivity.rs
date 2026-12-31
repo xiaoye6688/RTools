@@ -40,6 +40,10 @@ pub struct Panel {
 }
 
 impl Panel {
+    pub(crate) fn calendar_back(&self) -> Option<Msg> {
+        self.calendar.as_ref()?.back_action()
+    }
+
     pub fn open(&mut self, id: &str) -> Task<Msg> {
         self.show_calendar = id == "calendar";
         if self.show_calendar {

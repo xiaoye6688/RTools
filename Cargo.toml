@@ -45,6 +45,9 @@ rtools-utilities = { path = "crates/utilities" }
 rtools-wasm = { path = "crates/wasm" }
 rtools-builtin = { path = "crates/builtin" }
 iced = { version = "0.14.0", default-features = false, features = ["advanced", "tiny-skia", "crisp", "tokio", "advanced-shaping", "image-without-codecs", "svg", "x11"] }
+# 复用 Iced 已经使用的任务与软件渲染后端，让自检不必创建系统窗口。
+iced_runtime = "0.14"
+iced_tiny_skia = { version = "0.14", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg"] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
@@ -63,6 +66,19 @@ resvg = { version = "0.45.1", default-features = false }
 [profile.dev]
 debug = 0
 incremental = true
+
+# 仅优化自检反复使用的光栅化和 PNG 编码依赖，应用本身仍可快速增量调试。
+[profile.dev.package.tiny-skia]
+opt-level = 2
+
+[profile.dev.package.iced_tiny_skia]
+opt-level = 2
+
+[profile.dev.package.png]
+opt-level = 2
+
+[profile.dev.package.fdeflate]
+opt-level = 2
 
 [profile.release]
 opt-level = 2

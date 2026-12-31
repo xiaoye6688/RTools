@@ -208,7 +208,7 @@ impl Panel {
 
     pub(super) fn copy_button(&self) -> Element<'_, Msg> {
         let image = matches!(self.id.as_str(), "qr-code" | "screenshot") && self.reader.is_none();
-        let ready = self.copy_ready();
+        let copy_action = self.copy_action();
         let copy = action(
             if image {
                 "复制图片"
@@ -219,10 +219,16 @@ impl Panel {
             },
             Msg::Copy,
         )
-        .on_press_maybe(ready.then_some(Msg::Copy))
+        .on_press_maybe(copy_action)
         .style(button::subtle);
-        if image && ready && self.save_path.is_none() {
-            row![action("另存为", Msg::SaveAs), copy].spacing(6).into()
+        if image && self.copy_ready() && self.save_path.is_none() {
+            row![
+                action("另存为", Msg::SaveAs)
+                    .on_press_maybe(self.copying.is_none().then_some(Msg::SaveAs)),
+                copy
+            ]
+            .spacing(6)
+            .into()
         } else {
             copy.into()
         }

@@ -1,6 +1,16 @@
 use super::*;
 
 #[test]
+fn frozen_frame_keeps_every_pixel_in_top_down_order_and_ignores_reserved_bytes() {
+    let mut data = [1, 2, 3, 0, 4, 5, 6, 9, 7, 8, 9, 128, 10, 11, 12, 255];
+    make_opaque_rgba(&mut data);
+    assert_eq!(
+        data,
+        [3, 2, 1, 255, 6, 5, 4, 255, 9, 8, 7, 255, 12, 11, 10, 255]
+    );
+}
+
+#[test]
 fn preview_stays_inside_a_shorter_offset_monitor() {
     let monitor = Area {
         x: 1920,

@@ -14,18 +14,31 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 
+fn launch_mode(args: impl Iterator<Item = std::ffi::OsString>) -> desktop::LaunchMode {
+    if args.skip(1).any(|arg| arg == "--background") {
+        desktop::LaunchMode::Background
+    } else {
+        desktop::LaunchMode::Interactive
+    }
+}
+
 pub(crate) fn run() -> iced::Result {
+    let smoke = smoke::Run::from_env();
     let state = rtools_store::load();
     rtools_i18n::initialize(
         &rtools_store::data_dir().join("locales"),
         &state.settings.language,
     );
-    let smoke = smoke::Run::from_env();
+    let mode = launch_mode(std::env::args_os());
+    if smoke.as_ref().is_some_and(smoke::Run::offscreen) {
+        smoke::render(state, smoke.expect("已校验的隔离自检"));
+        return Ok(());
+    }
     // 自检使用独立数据目录，不接管正常实例的托盘、快捷键或单实例锁。
     let events = if smoke.is_some() {
         Ok(mpsc::channel().1)
     } else {
-        match desktop::start("RTools", state.settings.double_alt) {
+        match desktop::start("RTools", super::hotkeys::configured(&state.settings), mode) {
             Err(e) if e == "already-running" => return Ok(()),
             other => other,
         }
@@ -46,11 +59,14 @@ pub(crate) fn run() -> iced::Result {
                 .unwrap()
                 .take()
                 .expect("one launcher per process");
-            let (mut app, task) = Launcher::new(state, events, smoke);
+            let (mut app, task) = Launcher::new(state, events, smoke, mode);
             if let Some(reason) = &trigger_error {
                 app.notice = Some(reason.clone());
             }
-            (app, task)
+            (
+                app,
+                Task::batch([task, iced::system::theme().map(Msg::SystemTheme)]),
+            )
         },
         Launcher::update,
         Launcher::view,
@@ -58,20 +74,30 @@ pub(crate) fn run() -> iced::Result {
     .title(|app: &Launcher, id| {
         if id == app.window {
             search_title().to_owned()
+        } else if app
+            .shot
+            .editor
+            .as_ref()
+            .is_some_and(|editor| editor.id == id)
+        {
+            super::screenshot::TITLE.to_owned()
         } else {
             "RTools".to_owned()
         }
     })
     .default_font(style::FONT)
     .theme(|app: &Launcher, _| app.theme())
-    .style(|_, theme: &Theme| iced::theme::Style {
-        // macOS 在原生图层裁剪圆角，先铺同色底，避免半透明边缘混入黑色。
-        background_color: if cfg!(target_os = "macos") {
-            style::palette(theme).bg
-        } else {
-            iced::Color::TRANSPARENT
-        },
-        text_color: style::palette(theme).fg,
+    .style(|app: &Launcher, _: &Theme| {
+        let colors = style::palette(&app.content_theme());
+        iced::theme::Style {
+            // macOS 在原生图层裁剪圆角，先铺同色底，避免半透明边缘混入黑色。
+            background_color: if cfg!(target_os = "macos") {
+                colors.bg
+            } else {
+                iced::Color::TRANSPARENT
+            },
+            text_color: colors.fg,
+        }
     })
     .subscription(Launcher::subscription)
     .run();
@@ -108,7 +134,10 @@ pub(super) fn new_history() -> History {
 
 // Long-lived STA workers keep the Shell initialized. A burst of scroll events
 // must not allocate an unbounded number of blocking COM threads.
-fn icon_workers() -> (mpsc::Sender<String>, Task<Msg>) {
+fn icon_workers(offscreen: bool) -> (Option<mpsc::Sender<String>>, Task<Msg>) {
+    if offscreen {
+        return (None, Task::none());
+    }
     let (requests, rx) = mpsc::channel::<String>();
     let rx = std::sync::Arc::new(Mutex::new(rx));
     let (output, completed) = unbounded();
@@ -128,40 +157,52 @@ fn icon_workers() -> (mpsc::Sender<String>, Task<Msg>) {
             })
         });
     }
-    (requests, Task::run(completed, std::convert::identity))
+    (Some(requests), Task::run(completed, std::convert::identity))
+}
+
+fn native_events(
+    events: Result<mpsc::Receiver<desktop::Event>, String>,
+) -> (Task<Msg>, Option<String>) {
+    match events {
+        Ok(receiver) => {
+            let (tx, rx) = unbounded();
+            std::thread::spawn(move || {
+                for event in receiver {
+                    if tx.unbounded_send(event).is_err() {
+                        break;
+                    }
+                }
+            });
+            (Task::run(rx, Msg::Native), None)
+        }
+        Err(e) => (Task::none(), Some(rtools_i18n::trf!("托盘启动失败，{}", e))),
+    }
 }
 
 impl Launcher {
-    fn new(
+    pub(super) fn new(
         mut state: State,
         events: Result<mpsc::Receiver<desktop::Event>, String>,
         smoke: Option<smoke::Run>,
+        mode: desktop::LaunchMode,
     ) -> (Self, Task<Msg>) {
-        let (native, notice) = match events {
-            Ok(receiver) => {
-                let (tx, rx) = unbounded();
-                std::thread::spawn(move || {
-                    for event in receiver {
-                        if tx.unbounded_send(event).is_err() {
-                            break;
-                        }
-                    }
-                });
-                (Task::run(rx, Msg::Native), None)
-            }
-            Err(e) => (Task::none(), Some(rtools_i18n::trf!("托盘启动失败，{}", e))),
+        let (native, notice) = if smoke.is_some() {
+            (Task::none(), None)
+        } else {
+            native_events(events)
         };
         let plugin = plugins::Panel::default();
         let mut library = Library::default();
         library.update_plugins(&plugin);
-        let background = notice.is_none() && std::env::args().any(|arg| arg == "--background");
+        // 桌面服务失败时保留主窗口，让用户看得到错误并能退出。
+        let background = notice.is_none() && mode == desktop::LaunchMode::Background;
         if smoke.is_some() {
             smoke::prepare(&mut state);
         }
-        state.settings.launch_at_login = rtools_utilities::auto_start_enabled();
         let index = (state.settings.file_search && smoke.is_none()).then(new_index);
         let history = state.settings.clipboard.then(new_history);
-        let (icon_queue, icons) = icon_workers();
+        let offscreen = smoke.as_ref().is_some_and(smoke::Run::offscreen);
+        let (icon_queue, icons) = icon_workers(offscreen);
         let (window, open) = window::open(window::Settings {
             size: Size::new(WIDTH as f32, home_height(state.pins.len()) as f32),
             position: window::Position::Centered,
@@ -181,6 +222,11 @@ impl Launcher {
             ..Default::default()
         });
         let mut app = Self {
+            background_ui: Default::default(),
+            system_mode: iced::theme::Mode::None,
+            offscreen,
+            auto_start: Default::default(),
+            editing_key: None,
             updates: Default::default(),
             panel: super::super_panel::Panel::new(&state.settings.super_panel.translator),
             pictures: Default::default(),
@@ -220,11 +266,12 @@ impl Launcher {
             apps_loading: true,
             loading_files: false,
             capturing: false,
+            shot: Default::default(),
             notes: Default::default(),
             clips: Default::default(),
             tools: Default::default(),
         };
-        let applications = if app.prepare_search_sample() {
+        let applications = if app.prepare_theme_sample() || app.prepare_search_sample() {
             Task::none()
         } else {
             scan()
@@ -240,6 +287,7 @@ impl Launcher {
             Task::batch([first, updates])
         };
         let check = app.initial_update_check();
+        let login = app.refresh_auto_start();
         (
             app,
             Task::batch([
@@ -249,16 +297,24 @@ impl Launcher {
                 first,
                 icons,
                 check,
+                login,
             ]),
         )
     }
 
-    fn theme(&self) -> Option<Theme> {
-        match self.state.settings.theme.as_str() {
-            "dark" => Some(Theme::Dark),
-            "light" => Some(Theme::Light),
-            _ => None,
-        }
+    pub(super) fn theme(&self) -> Option<Theme> {
+        // 跟随系统时窗口保持自动模式，否则原生窗口会锁定当前明暗。
+        matches!(self.state.settings.theme.as_str(), "dark" | "light").then(|| self.content_theme())
+    }
+
+    pub(super) fn content_theme(&self) -> Theme {
+        let settings = &self.state.settings;
+        let dark = match settings.theme.as_str() {
+            "dark" => true,
+            "light" => false,
+            _ => self.system_mode == iced::theme::Mode::Dark,
+        };
+        style::theme(settings.color_scheme, dark)
     }
 
     fn subscription(&self) -> Subscription<Msg> {
@@ -288,6 +344,7 @@ impl Launcher {
         };
         let events = Subscription::batch([
             events,
+            iced::system::theme_changes().map(Msg::SystemTheme),
             self.update_subscription(),
             self.productivity.subscription().map(Msg::Productivity),
         ]);
@@ -314,5 +371,20 @@ impl Launcher {
         } else {
             events
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use desktop::LaunchMode::{Background, Interactive};
+
+    #[test]
+    fn only_an_explicit_background_argument_suppresses_the_main_window() {
+        let mode = |args: &[&str]| launch_mode(args.iter().map(Into::into));
+        assert_eq!(mode(&["rtools"]), Interactive);
+        assert_eq!(mode(&["--background"]), Interactive);
+        assert_eq!(mode(&["rtools", "--background=true"]), Interactive);
+        assert_eq!(mode(&["rtools", "--background"]), Background);
     }
 }

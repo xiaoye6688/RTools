@@ -41,16 +41,17 @@ fn input(time: u32, x: i32) -> MSLLHOOKSTRUCT {
 }
 
 #[test]
-fn registered_hotkey_works_independently_of_mouse_and_launcher() {
+fn disabling_mouse_rejects_clicks_and_cancels_pending_middle_hold() {
     let panel = Bindings::new();
-    let keys = ((u32::from(VK_SPACE) << 16) | MODIFIERS) as LPARAM;
-    assert!(!panel.matches(PANEL_KEY as usize, keys));
-    panel.registered.set(true);
-    assert!(panel.matches(PANEL_KEY as usize, keys));
-    assert!(!panel.matches(super::super::HOTKEY_ID as usize, keys));
-    assert!(!panel.matches(PANEL_KEY as usize, keys & !(MOD_SHIFT as LPARAM)));
     assert!(!panel.observe(WM_MBUTTONDOWN, &input(1, 0)));
     assert!(!panel.observe(WM_MBUTTONUP, &input(25, 0)));
+    panel.trigger.set(PanelTrigger::MiddleHold);
+    assert!(!panel.on_mouse(WM_MBUTTONDOWN, &input(100, 0)));
+    let id = panel.hold_timer.get();
+    assert_ne!(id, 0);
+    panel.configure(PanelTrigger::Off).unwrap();
+    assert!(!panel.on_timer(id, 100 + HOLD_MS));
+    assert!(!panel.on_mouse(WM_MBUTTONUP, &input(600, 0)));
 }
 
 #[test]
@@ -92,10 +93,15 @@ fn middle_click_ignores_drags_chords_wheels_and_injected_input() {
 
 #[test]
 fn hold_fires_once_while_pressed_and_ignores_stale_notifications() {
+    held_button(PanelTrigger::RightHold, WM_RBUTTONDOWN, WM_RBUTTONUP);
+    held_button(PanelTrigger::MiddleHold, WM_MBUTTONDOWN, WM_MBUTTONUP);
+}
+
+fn held_button(trigger: PanelTrigger, down: u32, up: u32) {
     let panel = Bindings::new();
-    panel.trigger.set(PanelTrigger::RightHold);
+    panel.trigger.set(trigger);
     let start = u32::MAX - 100;
-    assert!(!panel.on_mouse(WM_RBUTTONDOWN, &input(start, 30)));
+    assert!(!panel.on_mouse(down, &input(start, 30)));
     let id = panel.hold_timer.get();
     assert_ne!(id, 0);
     assert!(!panel.on_mouse(WM_MOUSEMOVE, &input(20, 31)));
@@ -109,31 +115,37 @@ fn hold_fires_once_while_pressed_and_ignores_stale_notifications() {
     assert!(panel.on_timer(id, deadline));
     assert_eq!(panel.hold_timer.get(), 0);
     assert!(!panel.on_timer(id, deadline + HOLD_MS));
-    assert!(!panel.on_mouse(WM_RBUTTONUP, &input(deadline + 1, 31)));
+    assert!(!panel.on_mouse(up, &input(deadline + 1, 31)));
 }
 
 #[test]
-fn interrupted_right_hold_cancels_timer_before_next_press() {
+fn interrupted_hold_cancels_timer_before_next_press() {
+    interrupted_button(PanelTrigger::RightHold, WM_RBUTTONDOWN, WM_RBUTTONUP);
+    interrupted_button(PanelTrigger::MiddleHold, WM_MBUTTONDOWN, WM_MBUTTONUP);
+}
+
+fn interrupted_button(trigger: PanelTrigger, down: u32, up: u32) {
     let panel = Bindings::new();
-    panel.trigger.set(PanelTrigger::RightHold);
+    panel.trigger.set(trigger);
     let mut injected = input(10, 0);
     injected.flags = LLMHF_INJECTED;
     for (message, event) in [
-        (WM_RBUTTONUP, input(HOLD_MS - 1, 0)),
+        (up, input(HOLD_MS - 1, 0)),
         (WM_MOUSEMOVE, input(10, 7)),
         (WM_MOUSEWHEEL, input(10, 0)),
+        (WM_MOUSEHWHEEL, input(10, 0)),
         (WM_LBUTTONDOWN, input(10, 0)),
         (WM_MOUSEMOVE, injected),
     ] {
-        assert!(!panel.on_mouse(WM_RBUTTONDOWN, &input(0, 0)));
+        assert!(!panel.on_mouse(down, &input(0, 0)));
         let id = panel.hold_timer.get();
         assert_ne!(id, 0);
         assert!(!panel.on_mouse(message, &event));
         assert_eq!(panel.hold_timer.get(), 0);
         assert!(!panel.on_timer(id, HOLD_MS));
-        assert!(!panel.on_mouse(WM_RBUTTONUP, &input(HOLD_MS, 0)));
+        assert!(!panel.on_mouse(up, &input(HOLD_MS, 0)));
     }
-    assert!(!panel.on_mouse(WM_RBUTTONDOWN, &input(0, 0)));
+    assert!(!panel.on_mouse(down, &input(0, 0)));
     let id = panel.hold_timer.get();
     panel.stop_mouse();
     assert_eq!(panel.hold_timer.get(), 0);
@@ -141,7 +153,7 @@ fn interrupted_right_hold_cancels_timer_before_next_press() {
 }
 
 fn test_desktop() -> (super::super::Desktop, std::sync::mpsc::Receiver<Event>) {
-    use super::super::{Desktop, Shortcut, tray::Tray};
+    use super::super::{Desktop, tray::Tray};
     use std::sync::mpsc;
 
     let (events, receiver) = mpsc::channel();
@@ -149,7 +161,7 @@ fn test_desktop() -> (super::super::Desktop, std::sync::mpsc::Receiver<Event>) {
     let desktop = Desktop {
         events,
         commands: mpsc::channel().1,
-        shortcut: Cell::new(Shortcut::Disabled),
+        shortcut: Cell::default(),
         taps: Cell::default(),
         panel: Bindings::new(),
         tray: Tray::new("RTools"),

@@ -44,6 +44,18 @@ fn hint<'a>(label: &'a str) -> Element<'a, Msg> {
 
 impl Launcher {
     pub fn view(&self, id: window::Id) -> Element<'_, Msg> {
+        // 同一个组件树保留输入焦点、选区和滚动位置，弹层也继承配色。
+        iced::widget::themer(Some(self.content_theme()), self.window_content(id))
+            .text_color(|theme| theme.palette().text)
+            .into()
+    }
+
+    fn window_content(&self, id: window::Id) -> Element<'_, Msg> {
+        if let Some(editor) = &self.shot.editor
+            && editor.id == id
+        {
+            return editor.view();
+        }
         if id != self.window {
             return context_menu::Menu::layer(self.menu_for(id), self.main_view());
         }
@@ -91,11 +103,16 @@ impl Launcher {
                 if self.notice.is_some() {
                     page = page.push(self.notice_bar())
                 }
-                page.push(container(body).width(Fill).height(Fill).padding([12, 15]))
+                page.push(
+                    container(Self::tool_content(body))
+                        .width(Fill)
+                        .height(Fill)
+                        .padding([12, 15]),
+                )
             }
         };
         let launcher = mouse_area(
-            container(body.width(Fill).height(Fill))
+            container(self.with_background(self.popup_surface(), body.width(Fill).height(Fill)))
                 .padding(1)
                 .style(style::surface)
                 .width(Fill)
@@ -114,7 +131,7 @@ impl Launcher {
             row![
                 text(shorten(self.notice.as_deref().unwrap_or_default(), 97))
                     .size(12)
-                    .color(style::ACCENT),
+                    .style(style::accent),
                 space(),
                 icon_button("close", Msg::Dismiss)
             ]
@@ -155,14 +172,27 @@ impl Launcher {
         }
         bar = bar.push(
             button(
-                row![glyph("grid", 16), text(tr("主窗口")).size(13)]
+                row![style::accent_icon("grid", 16), text(tr("主窗口")).size(13)]
                     .spacing(6)
                     .align_y(Center),
             )
             .on_press(Msg::Native(desktop::Event::Main))
             .padding([7, 8])
-            .style(soft),
+            .style(|theme, status| {
+                let p = style::palette(theme);
+                let mut base = style::selectable(false)(theme, status);
+                base.text_color = p.active_text;
+                base.border = style::border(p.border, 8.);
+                if status == button::Status::Active {
+                    base.background = Some(p.field.into());
+                }
+                base
+            }),
         );
+        bar = bar.push(icon_button(
+            "settings",
+            Msg::Section(super::Section::Settings),
+        ));
         container(bar)
             .center_y(57)
             .padding([0, 13])
@@ -173,6 +203,21 @@ impl Launcher {
     fn header(&self, id: &'static str) -> Element<'_, Msg> {
         let item = tool_item(id);
         let pinned = self.state.is_pinned(&item.target);
+        let keys = if cfg!(target_os = "macos") {
+            "⌘ ⇧ C"
+        } else {
+            "Ctrl Shift C"
+        };
+        let shortcut = self.result_copy(id).map(|action| {
+            button(
+                row![glyph("copy", 14), key(keys)]
+                    .align_y(Center)
+                    .spacing(6),
+            )
+            .style(soft)
+            .padding([5, 7])
+            .on_press(action)
+        });
         let title = mouse_area(
             container(
                 row![
@@ -190,6 +235,7 @@ impl Launcher {
             row![
                 icon_button("back", Msg::Back),
                 title,
+                shortcut,
                 pill(
                     if pinned {
                         tr("取消固定")
@@ -278,6 +324,14 @@ impl Launcher {
             .padding([0, 15])
             .center_y(37)
             .width(Fill)
+            .style(|theme| {
+                container::Style::default()
+                    .background(style::palette(theme).field)
+                    .border(
+                        iced::Border::default()
+                            .rounded(iced::border::bottom(desktop::LAUNCHER_RADIUS - 1.)),
+                    )
+            })
             .into()
     }
 }

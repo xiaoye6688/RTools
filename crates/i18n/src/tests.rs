@@ -70,7 +70,7 @@ fn external_language_and_overrides_are_bounded_and_fall_back_per_key() {
     let write = |name: &str, body: &str| fs::write(dir.path().join(name), body).unwrap();
     write(
         "it.json",
-        r#"{"name":"Italiano","strings":{"设置":"Impostazioni","已选 {} 项":"{1}","自定义":"X","打开":""}}"#,
+        r#"{"name":"Italiano","strings":{"设置":"Impostazioni","已选 {} 项":"{1}","自定义":"Personalizza","__unknown_key__":"X","打开":""}}"#,
     );
     write(
         "fr-CA.json",
@@ -95,7 +95,8 @@ fn external_language_and_overrides_are_bounded_and_fall_back_per_key() {
     let it = catalog.choose("system", || Some("it-IT".into()));
     assert_eq!(catalog.lookup(it, "设置"), "Impostazioni");
     assert_eq!(catalog.lookup(it, "已选 {} 项"), "{} selected");
-    assert_eq!(catalog.lookup(it, "自定义"), "自定义");
+    assert_eq!(catalog.lookup(it, "自定义"), "Personalizza");
+    assert_eq!(catalog.lookup(it, "__unknown_key__"), "__unknown_key__");
     assert_eq!(catalog.lookup(it, "打开"), "Open");
     let fr = catalog.resolve("fr-CA").unwrap();
     assert_eq!(catalog.lookup(fr, "设置"), "Réglages");
