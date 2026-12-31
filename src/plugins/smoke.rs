@@ -101,6 +101,7 @@ impl Panel {
             return false;
         }
         let success = match page {
+            "utools-guide" => matches!(self.page, Page::ImportGuide) && self.importing.is_none(),
             "utools-preview" => self
                 .importing
                 .as_ref()

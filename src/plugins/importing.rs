@@ -73,12 +73,52 @@ impl Import {
     }
 }
 
+pub(super) enum Source {
+    Picker,
+    Dropped(PathBuf),
+    Example,
+}
+
+impl Source {
+    fn preview(self) -> Result<Option<Arc<Import>>, String> {
+        let preview = match self {
+            Self::Picker => {
+                let Some(path) = rtools_utilities::choose_plugin_manifest()? else {
+                    return Ok(None);
+                };
+                Import::preview(&path)?
+            }
+            Self::Dropped(path) => Import::preview(&path)?,
+            Self::Example => {
+                let dir = tempfile::tempdir().map_err(|_| tr("无法准备示例插件"))?;
+                write_example(dir.path()).map_err(|_| tr("无法准备示例插件"))?;
+                // 走正常预检，之后安装仅依赖快照，不再保留临时目录。
+                Import::preview(dir.path())?
+            }
+        };
+        Ok(Some(Arc::new(preview)))
+    }
+}
+
+// 仅写入调用方创建的空临时目录。指南与离屏自检共用同一份离线示例。
+pub(crate) fn write_example(dir: &Path) -> std::io::Result<()> {
+    std::fs::write(
+        dir.join("plugin.json"),
+        include_str!("../../crates/plugins/examples/utools-text/plugin.json"),
+    )?;
+    std::fs::write(
+        dir.join("preload.js"),
+        include_str!("../../crates/plugins/examples/utools-text/preload.js"),
+    )
+}
+
 impl Panel {
-    pub(super) fn preview_import(&mut self, path: Option<PathBuf>) -> Task<Msg> {
+    pub(super) fn preview_import(&mut self, source: Source) -> Task<Msg> {
         if self.local_busy()
             || self.removing.is_some()
             || self.importing.is_some()
-            || !matches!(self.page, Page::Local | Page::Market)
+            || !matches!(self.page, Page::Local | Page::Market | Page::ImportGuide)
+            || (matches!(source, Source::Example) && !matches!(self.page, Page::ImportGuide))
         {
             return Task::none();
         }
@@ -86,23 +126,16 @@ impl Panel {
         self.previewing = true;
         let revision = self.runner.revision;
         blocking(
-            move || {
-                let path = match path {
-                    Some(p) => p,
-                    None => match rtools_utilities::choose_plugin_manifest()? {
-                        Some(p) => p,
-                        None => return Ok(None),
-                    },
-                };
-                Import::preview(&path).map(Arc::new).map(Some)
-            },
+            move || source.preview(),
             move |result| Msg::Previewed(revision, result),
         )
     }
 
     pub(super) fn previewed(&mut self, revision: u64, result: Result<Option<Arc<Import>>, String>) {
         self.previewing = false;
-        if self.runner.revision != revision || !matches!(self.page, Page::Local | Page::Market) {
+        if self.runner.revision != revision
+            || !matches!(self.page, Page::Local | Page::Market | Page::ImportGuide)
+        {
             return;
         }
         match result {
@@ -168,6 +201,59 @@ mod samples;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn guide_example_uses_normal_confirmation_and_an_independent_snapshot() {
+        let mut panel = Panel::with_plugins(vec![]);
+        let _ = panel.update(Msg::ImportGuide);
+        assert!(matches!(panel.page, Page::ImportGuide));
+        let _ = panel.view();
+        let _ = panel.update(Msg::PreviewExample);
+        assert!(panel.previewing && panel.installing.is_none());
+        let preview = Source::Example.preview().unwrap().unwrap();
+        assert_eq!(preview.name(), "文本小助手");
+        assert!(
+            preview
+                .features()
+                .iter()
+                .any(|feature| feature.cmds.iter().any(|cmd| cmd == "convert"))
+        );
+        let _ = panel.update(Msg::Previewed(
+            panel.runner.revision,
+            Ok(Some(preview.clone())),
+        ));
+        assert!(matches!(panel.page, Page::Local));
+        assert!(panel.importing.is_some() && panel.local.is_empty());
+        let _ = panel.update(Msg::CancelImport);
+        assert!(panel.importing.is_none() && panel.installing.is_none());
+
+        // 预览临时目录已释放，仍可仅靠快照安装到隔离目录。
+        let sandbox = tempfile::tempdir().unwrap();
+        let root = sandbox.path().join("plugins");
+        let target = preview.install(&root).unwrap();
+        assert!(target.join("plugin.json").is_file());
+        panel.local = super::super::catalog::discover_in(&root, &sandbox.path().join("wasm"));
+        let _ = panel.update(Msg::Filter("convert".into()));
+        let _ = panel.update(Msg::ImportGuide);
+        let _ = panel.update(Msg::PreviewExample);
+        let _ = panel.update(Msg::Previewed(panel.runner.revision, Ok(Some(preview))));
+        assert!(panel.message.is_some() && panel.importing.is_none());
+        let _ = panel.update(Msg::Back);
+        assert!(matches!(panel.page, Page::Local));
+        assert_eq!(panel.filter, "convert");
+    }
+
+    #[test]
+    fn leaving_guide_ignores_inflight_example_preview() {
+        let mut panel = Panel::with_plugins(vec![]);
+        let _ = panel.update(Msg::ImportGuide);
+        let _ = panel.update(Msg::PreviewExample);
+        let revision = panel.runner.revision;
+        let _ = panel.update(Msg::Back);
+        let _ = panel.update(Msg::Previewed(revision, Source::Example.preview()));
+        assert!(matches!(panel.page, Page::Local));
+        assert!(!panel.previewing && panel.importing.is_none());
+    }
 
     #[test]
     fn local_import_does_not_wait_for_market_listing() {

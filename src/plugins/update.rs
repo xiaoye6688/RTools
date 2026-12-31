@@ -1,3 +1,4 @@
+use super::importing::Source;
 use super::{BATCH_SIZE, FIELD, INPUT, LIST, Msg, Page, Panel, SEARCH};
 use crate::task::blocking;
 use iced::{
@@ -9,8 +10,19 @@ use rtools_i18n::{tr, trf};
 impl Panel {
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
-            Msg::ImportUtools => return self.preview_import(None),
-            Msg::PreviewImport(path) => return self.preview_import(Some(path)),
+            Msg::ImportGuide => {
+                if matches!(self.page, Page::Local)
+                    && self.importing.is_none()
+                    && self.removing.is_none()
+                    && !self.previewing
+                {
+                    self.page = Page::ImportGuide;
+                    self.message = None;
+                }
+            }
+            Msg::ImportUtools => return self.preview_import(Source::Picker),
+            Msg::PreviewImport(path) => return self.preview_import(Source::Dropped(path)),
+            Msg::PreviewExample => return self.preview_import(Source::Example),
             Msg::Previewed(revision, result) => self.previewed(revision, result),
             Msg::CancelImport => self.importing = None,
             Msg::ConfirmImport => return self.install_import(),

@@ -4,6 +4,7 @@ mod access;
 mod browser;
 mod details;
 mod filters;
+mod guide;
 mod installed;
 mod runner;
 mod utools;
@@ -29,6 +30,7 @@ impl Panel {
                 None => self.browser(false),
             },
             Page::Market => self.browser(true),
+            Page::ImportGuide => self.import_guide(),
             Page::Runner(plugin) => self.runner_view(plugin),
             Page::Details(index) => match self.listing(*index) {
                 Some(item) => self.details(item),

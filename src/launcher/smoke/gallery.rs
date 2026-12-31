@@ -252,6 +252,7 @@ fn suite_caption(page: &str) -> (&str, &str) {
         "rtools-detail" | "rtools-detail-dark" => ("插件", "插件详情"),
         "rtools-installed" | "rtools-installed-dark" => ("插件", "已安装插件"),
         "rtools-remove" | "rtools-remove-dark" => ("插件", "移除插件"),
+        "utools-guide" => ("插件", "uTools 导入指南"),
         "utools-preview" | "utools-preview-dark" => ("插件", "本地插件预览"),
         "utools-installed" => ("插件", "本地插件已安装"),
         "utools-run" | "utools-run-dark" => ("插件", "运行本地插件"),

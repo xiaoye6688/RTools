@@ -18,6 +18,7 @@ use iced::{
     Task,
     widget::{image, operation, text_editor},
 };
+pub(crate) use importing::write_example;
 use rtools_i18n::tr;
 use rtools_market::{Listing, Runtime};
 use rtools_plugins::View;
@@ -44,6 +45,8 @@ pub enum Msg {
     Feed(Feed),
     Category(String),
     Publish,
+    ImportGuide,
+    PreviewExample,
     ImportUtools,
     PreviewImport(PathBuf),
     Previewed(u64, Result<Option<Arc<importing::Import>>, String>),
@@ -127,6 +130,7 @@ impl Output {
 enum Page {
     #[default]
     Local,
+    ImportGuide,
     Market,
     Details(usize),
     Runner(Box<Plugin>),

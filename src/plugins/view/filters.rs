@@ -63,8 +63,14 @@ impl Panel {
             .style(style::soft)
             .padding([7, 10])
             .on_press_maybe((!self.busy()).then_some(Msg::Refresh)),
-            self.import_button(),
         ]
+        .push((!market).then(|| {
+            button(text(tr("导入指南")).size(13))
+                .padding([7, 8])
+                .style(style::selectable(true))
+                .on_press_maybe((!self.previewing).then_some(Msg::ImportGuide))
+        }))
+        .push(self.import_button())
         .spacing(6)
         .align_y(Center)
         .into()

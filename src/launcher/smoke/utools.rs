@@ -5,6 +5,7 @@ use iced::{Event, Task, window};
 use std::fs;
 
 pub(super) const PAGES: &[&str] = &[
+    "utools-guide",
     "utools-preview",
     "utools-preview-dark",
     "utools-installed",
@@ -21,23 +22,17 @@ impl Launcher {
         }
         self.state.settings.theme = "light".into();
         let work = match page {
-            "utools-preview" => {
+            "utools-guide" => {
                 let _ = self.update(Msg::Plugins(PluginMsg::CancelRemove));
+                self.update(Msg::Plugins(PluginMsg::ImportGuide))
+            }
+            "utools-preview" => {
                 let run = self.smoke.as_ref().expect("隔离配置");
                 assert_eq!(rtools_store::data_dir(), run.dir);
                 let dir = run.dir.join("utools-example");
                 fs::create_dir(&dir).unwrap();
                 let path = dir.join("plugin.json");
-                fs::write(
-                    &path,
-                    include_str!("../../../crates/plugins/examples/utools-text/plugin.json"),
-                )
-                .unwrap();
-                fs::write(
-                    dir.join("preload.js"),
-                    include_str!("../../../crates/plugins/examples/utools-text/preload.js"),
-                )
-                .unwrap();
+                crate::plugins::write_example(&dir).unwrap();
                 self.update(Msg::Window(
                     self.main_window.unwrap(),
                     Event::Window(window::Event::FileDropped(path)),
