@@ -3,7 +3,7 @@ pub(crate) mod pointer;
 pub(crate) mod scroll;
 mod themes;
 use themes::blend;
-pub(crate) use themes::{palette, swatch, theme};
+pub(crate) use themes::{palette, swatch, theme, window};
 
 use iced::{
     Border, Color, Element, Fill, Font, Theme, font,

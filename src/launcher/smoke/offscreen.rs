@@ -2,7 +2,7 @@
 use super::{Launcher, Msg, Run, State, desktop};
 use crate::style;
 use iced::{
-    Color, Renderer, Size, Task, Theme,
+    Renderer, Size, Task, Theme,
     advanced::{
         clipboard,
         graphics::Viewport,
@@ -192,7 +192,7 @@ impl Surface {
 
     fn snapshot(&mut self, app: &Launcher, id: Id) -> window::Screenshot {
         let theme = app.content_theme();
-        let palette = style::palette(&theme);
+        let window_style = style::window(&theme);
         let size = self.size(app, id);
         let mut ui = self.layout(app, id);
         // 使响应式布局、文本编辑器和滚动容器有机会更新内部状态。
@@ -201,7 +201,7 @@ impl Surface {
             &mut self.renderer,
             &theme,
             &renderer::Style {
-                text_color: palette.fg,
+                text_color: window_style.text_color,
             },
             Cursor::Unavailable,
         );
@@ -209,16 +209,11 @@ impl Surface {
         let width = (size.width * SCALE).round() as u32;
         let height = (size.height * SCALE).round() as u32;
         let physical = Size::new(width, height);
-        let bg = if cfg!(target_os = "macos") {
-            palette.bg
-        } else {
-            Color::TRANSPARENT
-        };
         // 复用 Iced 系统窗口的截图通道，包含从软件帧缓冲区到 RGBA 的红蓝通道转换。
         let rgba = iced_tiny_skia::window::compositor::screenshot(
             &mut self.renderer,
             &Viewport::with_physical_size(physical, SCALE),
-            bg,
+            window_style.background_color,
         );
         window::Screenshot::new(rgba, physical, SCALE)
     }

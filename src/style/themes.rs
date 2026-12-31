@@ -44,6 +44,19 @@ pub(crate) fn swatch(scheme: ColorScheme, dark: bool) -> Color {
     base(scheme, dark).primary
 }
 
+pub(crate) fn window(theme: &Theme) -> iced::theme::Style {
+    let mut background = theme.palette().background;
+    // iced_winit 绘制输入法预编辑时会强制底色不透明，透明窗口也要保留主题 RGB。
+    // macOS 由原生图层裁剪圆角，保留不透明底色以免边缘混入黑色。
+    if !cfg!(target_os = "macos") {
+        background.a = 0.0;
+    }
+    iced::theme::Style {
+        background_color: background,
+        text_color: theme.palette().text,
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Colors {
     pub bg: Color,
@@ -101,6 +114,25 @@ pub(crate) fn palette(theme: &Theme) -> Colors {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ime_preedit_uses_theme_colors_without_changing_window_opacity() {
+        for scheme in ColorScheme::ALL {
+            for dark in [false, true] {
+                let theme = theme(scheme, dark);
+                let style = window(&theme);
+                let mut background = style.background_color;
+                let opacity = if cfg!(target_os = "macos") { 1.0 } else { 0.0 };
+                assert_eq!(background.a, opacity);
+
+                // 模拟 iced_winit::window::Preedit::draw 恢复不透明底色。
+                background.a = 1.0;
+                assert_eq!(background, theme.palette().background);
+                assert_eq!(style.text_color, theme.palette().text);
+                assert!(style.text_color.relative_contrast(background) >= 4.5);
+            }
+        }
+    }
 
     #[test]
     fn each_scheme_keeps_text_readable_in_both_modes() {

@@ -87,18 +87,7 @@ pub(crate) fn run() -> iced::Result {
     })
     .default_font(style::FONT)
     .theme(|app: &Launcher, _| app.theme())
-    .style(|app: &Launcher, _: &Theme| {
-        let colors = style::palette(&app.content_theme());
-        iced::theme::Style {
-            // macOS 在原生图层裁剪圆角，先铺同色底，避免半透明边缘混入黑色。
-            background_color: if cfg!(target_os = "macos") {
-                colors.bg
-            } else {
-                iced::Color::TRANSPARENT
-            },
-            text_color: colors.fg,
-        }
-    })
+    .style(|app: &Launcher, _: &Theme| style::window(&app.content_theme()))
     .subscription(Launcher::subscription)
     .run();
     desktop::stop();
