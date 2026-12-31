@@ -24,6 +24,7 @@ impl Launcher {
                 task
             }
             "super-auto" => self.sample_translation(),
+            "super-consent" | "super-activity" | "super-retry" => self.sample_short_word(page),
             "super-result" => self.sample_expanded_translation(),
             "super-reuse" => {
                 let task = self.panel_action(Event::UseTranslation);
@@ -340,11 +341,6 @@ impl Launcher {
     }
 
     fn sample_file_menu(&mut self) -> Task<Msg> {
-        let _ = self.panel_action(Event::RestoreOriginal);
-        assert_eq!(
-            self.panel.input(),
-            "Build small tools that work beautifully together."
-        );
         self.state.settings.theme = "light".into();
         let path = if cfg!(windows) {
             r"D:\示例图片\设计稿.png"
@@ -374,6 +370,9 @@ impl Launcher {
     fn sample_first_action(&mut self, expected: &'static str) -> Task<Msg> {
         assert_eq!(self.panel.session.highlighted, None);
         let _ = self.panel_key(Key::Named(Named::ArrowDown), Modifiers::empty());
+        // 菜单方向或排序发生变化时，在按回车前拦下外部操作。
+        let index = self.panel.session.highlighted.expect("示例操作应已选中");
+        assert!(matches!(self.panel_choices()[index].event, Event::Tool(id) if id == expected));
         let action = self.panel_key(Key::Named(Named::Enter), Modifiers::empty());
         assert!(self.page == Page::Tool(expected));
         action

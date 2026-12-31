@@ -276,6 +276,7 @@ pub(super) enum TranslationMode {
     Automatic,
     Configured,
     Quick,
+    Web,
 }
 
 // 只有默认的网页模式才提供独立的免密钥操作。点击后仅本次使用 MyMemory。
@@ -286,12 +287,18 @@ pub(super) fn can_quick_translate(input: &str, language: Language) -> bool {
 
 impl Launcher {
     pub(super) fn translate(&mut self, mode: TranslationMode) -> Task<Msg> {
+        if self.smoke.is_some() {
+            return Task::none();
+        }
         let s = &mut self.panel.session;
         let input = s.input.clone();
         if s.translating || input.trim().is_empty() || !s.files.is_empty() {
             return Task::none();
         }
         let saved = &self.state.settings.super_panel.translator;
+        if mode == TranslationMode::Automatic && !super::automatic::allowed(saved, &input) {
+            return Task::none();
+        }
         let mut c = if mode == TranslationMode::Quick {
             if !Service::from(saved).web(saved) || !can_quick_translate(&input, s.language) {
                 return Task::none();
@@ -304,7 +311,7 @@ impl Launcher {
             saved.clone()
         };
         c.target = s.language.code().into();
-        if Service::from(&c).web(&c) {
+        if mode == TranslationMode::Web || Service::from(&c).web(&c) {
             // 只有用户主动点击网页翻译才会向外部浏览器传递文本。
             if mode == TranslationMode::Automatic {
                 return Task::none();
@@ -340,7 +347,7 @@ impl Panel {
             self.session.result_view = match self.session.result_view {
                 ResultView::Summary => ResultView::Expanded,
                 ResultView::Expanded => ResultView::Summary,
-                ResultView::Inline => return,
+                ResultView::Inline | ResultView::Consent => return,
             };
         }
     }
@@ -352,6 +359,9 @@ impl Panel {
         self.session.translating = false;
         match result {
             Ok(value) => self.session.output = Some(value),
+            Err(err) if self.session.result_view == ResultView::Summary => {
+                self.session.summary_error = Some(err);
+            }
             Err(err) => {
                 self.session.result_view = ResultView::Inline;
                 self.session.notice = Some(err);

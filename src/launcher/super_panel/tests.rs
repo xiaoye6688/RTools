@@ -16,6 +16,9 @@ fn older_settings_are_private_by_default() {
 
 #[test]
 fn only_requested_external_nonempty_text_can_trigger_automatic_translation() {
+    let should_translate = |config: &Translator, external, selected: &Result<Selection, String>| {
+        automatic::plan(config, external, selected) == automatic::Plan::Translate
+    };
     let mut c = Translator::default();
     let text = Ok(Selection::Text("example".into()));
     assert!(!should_translate(&c, true, &text));

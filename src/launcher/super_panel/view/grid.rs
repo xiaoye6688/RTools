@@ -75,7 +75,10 @@ impl Launcher {
 
     fn panel_tile(&self, index: usize, choice: Choice) -> Element<'static, Msg> {
         let selected = self.panel.session.highlighted == Some(index);
-        let translation = matches!(choice.event, Event::Translate | Event::QuickTranslate);
+        let translation = matches!(
+            choice.event,
+            Event::Translate | Event::QuickTranslate | Event::GoogleWeb
+        );
         let translating = self.panel.session.translating && translation;
         let visual = match &choice.event {
             Event::Tool(id) => self.icon(&tool_item(id), ICON),
@@ -84,7 +87,9 @@ impl Launcher {
             _ => action_icon(choice.icon),
         };
         let (label, hint) = match choice.event {
-            Event::Translate if choice.hint.is_empty() => (tr("网页翻译"), "Google"),
+            Event::Translate | Event::GoogleWeb if choice.hint.is_empty() => {
+                (tr("网页翻译"), "Google")
+            }
             Event::Reveal if self.panel.session.files.len() == 1 => (tr("文件位置"), ""),
             Event::Translate | Event::QuickTranslate => (tr("翻译"), choice.hint.as_str()),
             _ => (choice.label.as_str(), ""),

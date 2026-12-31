@@ -1,4 +1,5 @@
 //! 超级面板占用原快捷窗，先在前台应用中读取一次选区，再把焦点交给 RTools。
+mod automatic;
 mod dispatch;
 mod files;
 mod media;
@@ -63,6 +64,8 @@ pub(super) enum Event {
     Clear,
     Translate,
     QuickTranslate,
+    GoogleWeb,
+    Auto(u64, automatic::Action),
     Translated(u64, Result<String, String>),
     ToggleResult,
     UseTranslation,
@@ -96,6 +99,7 @@ impl std::fmt::Debug for Event {
 enum ResultView {
     #[default]
     Inline,
+    Consent,
     Summary,
     Expanded,
 }
@@ -111,6 +115,7 @@ struct Session {
     reading: bool,
     translating: bool,
     result_view: ResultView,
+    summary_error: Option<String>,
     output: Option<String>,
     previous: Option<reuse::Original>,
     notice: Option<String>,
@@ -159,6 +164,7 @@ impl Panel {
         self.session.reading = false;
         self.session.translating = false;
         self.session.result_view = ResultView::Inline;
+        self.session.summary_error = None;
         self.session.output = None;
         self.session.previous = None;
         self.session.notice = None;
@@ -194,25 +200,6 @@ impl Session {
     fn is_empty(&self) -> bool {
         self.input.is_empty() && self.files.is_empty()
     }
-}
-
-fn should_translate(
-    settings: &Translator,
-    external: bool,
-    selected: &Result<Selection, String>,
-) -> bool {
-    external
-        && settings.automatic
-        && !Service::from(settings).web(settings)
-        && matches!(selected, Ok(Selection::Text(text)) if text.len() <= MAX_TEXT
-            && !text.trim().is_empty() && !is_web_link(text))
-}
-
-// 链接可能携带私有查询参数。仅在用户主动点开、解析或翻译时交给对应服务。
-fn is_web_link(text: &str) -> bool {
-    text.trim().split_once("://").is_some_and(|(scheme, _)| {
-        scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http")
-    })
 }
 
 impl Launcher {
@@ -268,13 +255,16 @@ impl Launcher {
     ) -> Task<Msg> {
         let _ = self.navigate(Page::Super);
         let config = &self.state.settings.super_panel.translator;
-        let auto = self.smoke.is_none() && should_translate(config, external, &selected);
+        let start = automatic::plan(config, external, &selected);
         self.panel
             .replace(selected, Language::from_code(&config.target));
-        let request = if auto {
-            self.translate(TranslationMode::Automatic)
-        } else {
-            Task::none()
+        let request = match start {
+            automatic::Plan::Invite => {
+                self.panel.session.result_view = ResultView::Consent;
+                Task::none()
+            }
+            automatic::Plan::Translate => self.translate(TranslationMode::Automatic),
+            automatic::Plan::Skip => Task::none(),
         };
         let show = self.show();
         Task::batch([show, request, self.load_icons()])
@@ -321,6 +311,8 @@ impl Launcher {
             }
             Event::Translate => return self.translate(TranslationMode::Configured),
             Event::QuickTranslate => return self.translate(TranslationMode::Quick),
+            Event::GoogleWeb => return self.translate(TranslationMode::Web),
+            Event::Auto(rev, action) => return self.short_translation(rev, action),
             Event::Translated(rev, result) => self.panel.finish(rev, result),
             Event::ToggleResult => self.panel.toggle_result(),
             Event::Language(language) => self.panel.change_language(language),

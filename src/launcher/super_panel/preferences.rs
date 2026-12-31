@@ -246,7 +246,10 @@ impl Launcher {
             Change::Saved(result) if draft.saving => {
                 draft.saving = false;
                 match result {
-                    Ok(saved) => {
+                    Ok(mut saved) => {
+                        if !saved.automatic {
+                            saved.hide_auto_prompt = true;
+                        }
                         settings.translator = *saved;
                         self.panel.invalidate();
                         self.persist();

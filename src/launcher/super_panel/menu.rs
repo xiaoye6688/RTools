@@ -134,6 +134,9 @@ impl Session {
                 .hint(service.to_string())
         };
         choices.push(action);
+        if service == Service::Memory {
+            choices.push(Choice::new(tr("Google 网页翻译"), "open", Event::GoogleWeb));
+        }
         choices
     }
 

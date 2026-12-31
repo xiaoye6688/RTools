@@ -123,6 +123,9 @@ impl Launcher {
     }
 
     pub(super) fn reveal_selection(&mut self) -> Task<Msg> {
+        if self.smoke.is_some() {
+            return Task::none();
+        }
         let Some(first) = self.panel.session.files.first() else {
             return Task::none();
         };

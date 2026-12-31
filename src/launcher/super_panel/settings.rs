@@ -260,9 +260,9 @@ impl Draft {
             .text_size(14)
             .on_toggle_maybe((!web).then_some(|v| change(Change::Auto(v))));
         let info = if web {
-            tr("自动翻译需要密钥，免密钥可选 MyMemory。")
+            tr("Google 需要密钥。可改选 MyMemory，免密钥自动翻译短选文。")
         } else {
-            tr("主动唤起面板时，将选中文字发给所选服务。请勿选中敏感内容。")
+            tr("唤起时发送 80 字以内的单行选文，跳过链接和文件。请勿选中敏感内容。")
         };
         let test = button(
             text(if self.testing {

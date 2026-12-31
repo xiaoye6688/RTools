@@ -18,6 +18,7 @@ use rtools_desktop::{PANEL_HEADER_HEIGHT as HEADER, PanelDirection};
 use rtools_i18n::trf;
 
 const PREVIEW: u32 = 51;
+const CONSENT: u32 = 78;
 const RESULT: u32 = 99;
 const ACTION: u32 = 35;
 const NOTICE: u32 = 39;
@@ -55,6 +56,7 @@ impl Panel {
             return self.file_height(actions) + transfer;
         }
         let result = match s.result_view {
+            ResultView::Consent => CONSENT,
             ResultView::Summary => HEADER,
             ResultView::Expanded => RESULT,
             ResultView::Inline => u32::from(s.secondary_text().is_some() || s.translating) * RESULT,
@@ -129,6 +131,14 @@ impl Launcher {
         }
         // 自动翻译始终固定在底边；其余场景下让指针落在可拖动的标题栏上。
         match s.result_view {
+            ResultView::Consent => {
+                column![
+                    header,
+                    line(),
+                    scroll::list(body),
+                    self.translation_consent()
+                ]
+            }
             ResultView::Summary => column![
                 header,
                 line(),

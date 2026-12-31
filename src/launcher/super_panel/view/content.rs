@@ -1,9 +1,9 @@
 //! 选中内容、译文和与输入匹配的插件。
-use super::{ACTION, HEADER, PREVIEW, RESULT, ResultView, icon, option, wide_panel};
+use super::{ACTION, CONSENT, HEADER, PREVIEW, RESULT, ResultView, icon, option, wide_panel};
 use crate::{
     launcher::{
         Launcher, Msg,
-        super_panel::{Event, Language},
+        super_panel::{Event, Language, automatic::Action},
         views::shorten,
     },
     style::{self, glyph, line, scroll, secondary},
@@ -43,11 +43,71 @@ impl Launcher {
         container(block).width(Fill).padding([0, 12]).into()
     }
 
+    pub(super) fn translation_consent(&self) -> Element<'_, Msg> {
+        let action = |choice| Msg::Super(Event::Auto(self.panel.revision, choice));
+        let enable = button(text(tr("开启自动翻译")).size(12))
+            .style(style::primary)
+            .padding([5, 9])
+            .on_press_maybe((!self.panel.draft.saving).then(|| action(Action::Enable)));
+        let dismiss = button(text(tr("不再提示")).size(12))
+            .style(style::soft)
+            .padding([5, 6])
+            .on_press_maybe((!self.panel.draft.saving).then(|| action(Action::Dismiss)));
+        let buttons = row![
+            enable,
+            dismiss,
+            iced::widget::Space::new().width(Fill),
+            icon("settings", Msg::Super(Event::Customize))
+        ]
+        .spacing(5)
+        .align_y(Center);
+        let disclosure = text(tr(
+            "开启后，本次及以后唤起时会将短选文（≤80 字）通过网址发给 MyMemory。",
+        ))
+        .size(12)
+        .width(Fill)
+        .style(secondary);
+        let body = column![disclosure, buttons].spacing(3);
+        column![
+            line(),
+            container(body).padding([0, 11]).center_y(CONSENT - 1)
+        ]
+        .into()
+    }
+
+    fn translation_failure<'a>(&self, error: &'a str) -> Element<'a, Msg> {
+        let message = tooltip(
+            container(text(tr("翻译失败")).size(12).style(secondary)).width(Fill),
+            container(text(error).size(12)).max_width(212).padding(5),
+            tooltip::Position::Top,
+        )
+        .style(style::popup);
+        let retry = button(text(tr("重试")).size(12))
+            .style(style::soft)
+            .padding([5, 8])
+            .on_press(Msg::Super(Event::Auto(self.panel.revision, Action::Retry)));
+        let bar = row![
+            glyph("translate", 17),
+            message,
+            retry,
+            icon("settings", Msg::Super(Event::Customize))
+        ]
+        .spacing(6)
+        .align_y(Center);
+        column![line(), container(bar).padding([0, 10]).center_y(HEADER - 1)].into()
+    }
+
     pub(super) fn translation_summary(&self) -> Element<'_, Msg> {
+        if let Some(error) = &self.panel.session.summary_error {
+            return self.translation_failure(error);
+        }
         let output = self.panel.session.output.as_deref();
         let preview = output.map_or_else(
             || tr("正在翻译…").to_owned(),
-            |value| shorten(value.trim(), if wide_panel() { 34 } else { 26 }),
+            |value| {
+                let first_line = value.split_whitespace().collect::<Vec<_>>().join(" ");
+                shorten(&first_line, if wide_panel() { 34 } else { 26 })
+            },
         );
         let mut summary = row![
             glyph("translate", 17),

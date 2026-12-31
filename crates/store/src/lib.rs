@@ -75,6 +75,8 @@ pub struct Translator {
     pub service: String,
     pub target: String,
     pub automatic: bool,
+    /// 关闭自动翻译或选择“不再提示”后，短选文不再出现授权入口。
+    pub hide_auto_prompt: bool,
     pub libre_url: String,
     pub custom_url: String,
     pub ai: std::collections::BTreeMap<String, AiProfile>,
@@ -96,6 +98,7 @@ impl Default for Translator {
             service: "google".into(),
             target: "smart".into(),
             automatic: false,
+            hide_auto_prompt: false,
             libre_url: "http://127.0.0.1:5000/translate".into(),
             custom_url: String::new(),
             ai: Default::default(),
