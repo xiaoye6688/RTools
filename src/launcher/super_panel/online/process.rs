@@ -58,7 +58,7 @@ pub(super) fn command(dir: &Path) -> Result<Command, String> {
     Ok(cmd)
 }
 
-pub(super) fn run(
+pub(in crate::launcher::super_panel) fn run(
     mut cmd: Command,
     cancel: &AtomicBool,
     timeout: Duration,

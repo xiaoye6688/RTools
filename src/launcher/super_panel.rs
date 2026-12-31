@@ -69,6 +69,7 @@ pub(super) enum Event {
     Web,
     Language(Language),
     Configure(preferences::Change),
+    Dependency(media::dependencies::Action),
 }
 
 // 文本、译文和密钥都不能随 Iced 的消息调试输出。
@@ -114,6 +115,7 @@ pub(super) struct Panel {
     // 更换选区或切换译文会改变 revision，但不会重新显示浮窗。
     #[cfg(windows)]
     pub(super) opening: u64,
+    dependencies: media::dependencies::Manager,
     draft: preferences::Draft,
 }
 
@@ -126,6 +128,7 @@ impl Panel {
             revision: 0,
             #[cfg(windows)]
             opening: 0,
+            dependencies: Default::default(),
             draft: preferences::Draft::new(settings),
         }
     }
@@ -278,6 +281,7 @@ impl Launcher {
                 }
             }
             Event::Configure(change) => return self.configure_panel(change),
+            Event::Dependency(action) => return self.dependency_action(action),
             Event::Converted(ticket, result) => self.panel.finish_conversion(ticket, result),
             Event::DismissTransfer(ticket) => self.panel.dismiss_transfer(ticket),
             _ if !self.visible || self.page != Page::Super => (),

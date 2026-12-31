@@ -1,7 +1,8 @@
 //! 仅根据选中文件的后缀构造菜单，用户确认后再在后台逐个转码。
+pub(super) mod dependencies;
 mod ffmpeg;
 mod installed;
-pub(super) use installed::find_tool;
+pub(super) use dependencies::find_tool;
 #[cfg(test)]
 mod tests;
 
@@ -92,7 +93,8 @@ pub(super) fn convert(
     if cancel.load(Ordering::Acquire) {
         return Err(stopped(0));
     }
-    let bin = find_tool("ffmpeg").ok_or_else(|| tr("未找到 FFmpeg，请安装后重新启动 RTools"))?;
+    let bin =
+        find_tool("ffmpeg").ok_or_else(|| tr("未找到 FFmpeg，请在超级面板中下载或切换来源"))?;
     let mut count = 0;
     let mut failure = None;
     for source in files {

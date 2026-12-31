@@ -191,6 +191,7 @@ impl Launcher {
         let show = self.present_main();
         let content = match section {
             Section::Settings => self.refresh_auto_start(),
+            Section::Super => self.scan_dependencies(),
             Section::Plugins => self.plugin.open(target).map(Msg::Plugins),
             #[cfg(feature = "legacy-js")]
             Section::Market => self.plugin.update(plugins::Msg::Market).map(Msg::Plugins),

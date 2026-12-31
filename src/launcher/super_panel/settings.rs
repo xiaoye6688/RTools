@@ -128,32 +128,6 @@ impl Launcher {
         scroll::list(body)
     }
 
-    fn media_plugins(&self) -> Element<'_, Msg> {
-        let s = &self.state.settings.super_panel;
-        let toggle = |label, enabled, set: fn(bool) -> Change| {
-            toggler(enabled)
-                .label(label)
-                .text_size(13)
-                .spacing(7)
-                .on_toggle(move |v| change(set(v)))
-        };
-        column![
-            text(tr("可选媒体插件")).font(BOLD).size(15),
-            row![
-                toggle(tr("音视频转换 · FFmpeg"), s.ffmpeg, Change::Ffmpeg),
-                toggle(tr("视频解析 · yt-dlp"), s.yt_dlp, Change::YtDlp)
-            ]
-            .spacing(20),
-            text(tr(
-                "使用本机安装的工具。选中文件或公开链接后唤起面板，点击解析时才会访问链接。"
-            ))
-            .size(12)
-            .style(secondary),
-        ]
-        .spacing(7)
-        .into()
-    }
-
     fn favorites(&self) -> Element<'_, Msg> {
         let selected = &self.state.settings.super_panel.tools;
         let mut content = column![

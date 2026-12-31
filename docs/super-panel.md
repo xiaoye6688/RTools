@@ -41,7 +41,13 @@ Windows 的超级面板和快捷搜索共用一个浮窗，不单独显示任务
 
 ## 可选媒体插件
 
-从「我的插件 → 可选媒体插件」进入超级面板设置。两个入口默认开启，可以分别关闭。RTools 不附带或自动下载命令行工具。请从 [FFmpeg](https://ffmpeg.org/download.html) 和 [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation) 的官方渠道安装需要的工具，令其在系统 PATH 中可用后重新启动 RTools。macOS 还会查找常用的 Homebrew 和 MacPorts 安装目录。
+在「我的插件 → 可选媒体插件」或「超级面板」里分别管理 FFmpeg 和 yt-dlp。开关只控制面板入口。安装包不含这两个工具，打开设置时不会执行它们或联网。
+
+- 已安装时，点「检测版本」读取并记录版本。悬停版本可查看路径。支持系统 PATH、macOS 常用的 Homebrew 和 MacPorts 路径，以及应用旁边的 `tools/`、`bin/` 和 Mac 应用包中的 `Contents/Resources/tools/`。存在多个来源时可以切换。
+- 点「检查更新」查看独立版的发布版本和大小。点「下载独立版」或「更新独立版」后，RTools 会校验下载包的 SHA-256，运行版本检测，成功后切换到新副本。下载可取消，失败后保留旧配置。不会改动系统安装或随附工具。
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases) 使用官方发布包。FFmpeg 在 Windows x64 使用 [Gyan](https://github.com/GyanD/codexffmpeg/releases)，Windows ARM64 使用 [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases)，macOS 使用 [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static/releases)。不同来源的版本和编码器可能不同，更新只对独立副本生效。
+
+### 使用媒体工具
 
 - 选中一个或多个视频，点「视频格式转换」转为 MP4、WebM 或 MOV，或点「提取音频」。选择音频文件时可转为 MP3、M4A、WAV 或 FLAC。菜单会排除整组选区已有的格式。选择目标后才开始处理，结果写到原目录，重名会自动编号。
 - 选中单条公开 HTTP(S) 视频链接，点「视频解析」才会调用 yt-dlp。查看标题、时长、格式和可用的大小信息。点选格式即开始下载到系统下载目录。只处理有权下载的内容。音视频分轨格式需要 FFmpeg。不会自动读取浏览器登录信息，不支持直播、播放列表和需要授权的内容。

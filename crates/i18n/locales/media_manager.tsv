@@ -1,0 +1,20 @@
+系统安装	系統安裝	System	システム版	시스템 버전	Système	Systemversion	Sistema
+应用随附	應用程式內附	Bundled	同梱版	내장 버전	Intégrée	App-Version	Incluida
+独立下载	獨立下載	Standalone	単体版	독립 버전	Autonome	Einzelversion	Independiente
+正在检查更新…	正在檢查更新…	Checking for updates…	更新を確認中…	업데이트 확인 중…	Recherche de mises à jour…	Updates werden gesucht…	Buscando actualizaciones…
+正在下载 · {}	正在下載 · {}	Downloading · {}	ダウンロード中 · {}	다운로드 중 · {}	Téléchargement · {}	Download · {}	Descargando · {}
+正在验证工具…	正在驗證工具…	Verifying tool…	ツールを検証中…	도구 검증 중…	Vérification de l’outil…	Tool wird geprüft…	Verificando la herramienta…
+正在检测…	正在偵測…	Detecting…	検出中…	검색 중…	Détection…	Erkennung läuft…	Detectando…
+独立副本已是最新	獨立版已是最新版本	Standalone copy is up to date	単体版は最新です	독립 버전이 최신 상태입니다	Version autonome à jour	Einzelversion ist aktuell	Versión independiente al día
+可下载版本 {}	可下載版本 {}	Version {} available	バージョン {} を入手可能	버전 {} 다운로드 가능	Version {} disponible	Version {} verfügbar	Versión {} disponible
+使用{}	使用{}	Use {}	{}を使用	{} 사용	Passer à « {} »	{} verwenden	Usar «{}»
+下载独立版	下載獨立版	Download standalone	単体版をダウンロード	독립 버전 다운로드	Télécharger la version autonome	Einzelversion laden	Descargar versión independiente
+更新独立版	更新獨立版	Update standalone	単体版を更新	독립 버전 업데이트	Mettre à jour la version autonome	Einzelversion aktualisieren	Actualizar versión independiente
+检测版本	偵測版本	Detect version	バージョンを検出	버전 확인	Détecter la version	Version ermitteln	Detectar versión
+版本待检测	版本待偵測	Version not checked	バージョン未確認	버전 미확인	Version à vérifier	Version ungeprüft	Versión sin comprobar
+未安装	未安裝	Not installed	未インストール	설치되지 않음	Non installée	Nicht installiert	Sin instalar
+可直接使用系统工具。独立下载后自动切换，不会覆盖系统安装。悬停版本可查看路径。	可直接使用系統工具。下載獨立版後會自動切換，不會覆寫系統安裝。將游標停在版本上可查看路徑。	Use system tools or download a standalone copy. RTools switches to it automatically and leaves the system installation intact. Hover over the version to see its path.	システム版をそのまま使えます。単体版をダウンロードすると、システム版を上書きせずに自動で切り替わります。バージョンにカーソルを合わせるとパスが表示されます。	시스템 도구를 그대로 사용할 수 있습니다. 독립 버전을 다운로드하면 시스템 설치본을 덮어쓰지 않고 자동으로 전환합니다. 버전 위에 마우스를 올리면 경로가 표시됩니다.	Utilisez les outils du système ou téléchargez la version autonome. RTools bascule automatiquement vers celle-ci sans écraser la version système. Survolez la version pour voir son chemin.	Systemtools sind direkt nutzbar. Nach dem Download wechselt RTools automatisch zur Einzelversion. Die Systemversion bleibt erhalten. Zeige mit der Maus auf die Version, um den Pfad zu sehen.	Puedes usar las herramientas del sistema. Al descargar la versión independiente, RTools cambia a ella sin sobrescribir la del sistema. Pasa el cursor sobre la versión para ver la ruta.
+无法保存工具版本，已保留原配置	無法儲存工具版本，已保留原設定	Couldn’t save the tool version. Previous settings were kept.	ツールのバージョンを保存できません。以前の設定を保持しました。	도구 버전을 저장하지 못했습니다. 기존 설정을 유지했습니다.	Impossible d’enregistrer la version de l’outil. Les réglages précédents ont été conservés.	Die Tool-Version konnte nicht gespeichert werden. Die bisherigen Einstellungen bleiben erhalten.	No se pudo guardar la versión de la herramienta. Se conservó la configuración anterior.
+无法读取版本，请检查工具是否可用	無法讀取版本，請確認工具能否正常執行	Couldn’t read the version. Check that the tool runs correctly.	バージョンを取得できません。ツールが正常に動作するか確認してください。	버전을 읽을 수 없습니다. 도구가 정상적으로 실행되는지 확인하세요.	Impossible de lire la version. Vérifiez que l’outil fonctionne.	Version konnte nicht gelesen werden. Prüfe, ob das Tool funktioniert.	No se pudo leer la versión. Comprueba que la herramienta funcione.
+未找到工具，请下载或重新检测	找不到工具，請下載或重新偵測	Tool not found. Download it or try detecting it again.	ツールが見つかりません。ダウンロードするか、もう一度検出してください。	도구를 찾을 수 없습니다. 다운로드하거나 다시 검색하세요.	Outil introuvable. Téléchargez-le ou relancez la détection.	Tool nicht gefunden. Lade es herunter oder starte die Erkennung erneut.	No se encontró la herramienta. Descárgala o vuelve a buscarla.
+工具文件已变更，请重新下载	工具檔案已變更，請重新下載	The tool file has changed. Download it again.	ツールのファイルが変更されています。再度ダウンロードしてください。	도구 파일이 변경되었습니다. 다시 다운로드하세요.	Le fichier de l’outil a changé. Téléchargez-le à nouveau.	Die Programmdatei wurde geändert. Lade sie erneut herunter.	El archivo de la herramienta ha cambiado. Vuelve a descargarlo.

@@ -1,6 +1,6 @@
 //! 只在用户显式点击后调用本机 yt-dlp。选区匹配不联网、不查询 DNS，也不执行程序。
 mod formats;
-mod process;
+pub(super) mod process;
 #[cfg(test)]
 mod tests;
 
@@ -16,11 +16,11 @@ use tempfile::TempPath;
 use url::{Host, Url};
 
 const INVALID: &str = "请选择单条公开的 HTTP 或 HTTPS 视频链接";
-const MISSING: &str = "未找到 yt-dlp，请安装后重新启动 RTools";
+const MISSING: &str = "未找到 yt-dlp，请在超级面板中下载或切换来源";
 const LOOKUP: &str = "无法解析此视频，请检查公开访问权限、网络和 yt-dlp 版本";
 const DOWNLOAD: &str = "视频下载失败，请重新解析并检查网络与可用空间";
 const SAVE: &str = "无法写入系统下载目录，请检查权限和可用空间";
-const FFMPEG: &str = "未找到 FFmpeg，请安装后重新启动 RTools";
+const FFMPEG: &str = "未找到 FFmpeg，请在超级面板中下载或切换来源";
 
 #[derive(Clone)]
 pub(in crate::launcher) struct Info {

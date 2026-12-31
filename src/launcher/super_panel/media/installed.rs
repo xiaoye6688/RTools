@@ -18,7 +18,19 @@ pub(super) fn local(path: &Path) -> bool {
     path.is_absolute()
 }
 
-pub(in super::super) fn find_tool(name: &str) -> Option<PathBuf> {
+/// 随附版本只查固定的应用目录，不接受工作目录、插件目录或外部指定文件名。
+pub(super) fn bundled(filename: &str) -> Option<PathBuf> {
+    let exe = env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let paths = [dir.join("tools"), dir.join("bin")];
+    let dirs = paths.into_iter();
+    #[cfg(target_os = "macos")]
+    let dirs = dirs.chain(std::iter::once(dir.parent()?.join("Resources/tools")));
+    dirs.map(|dir| dir.join(filename))
+        .find(|path| local(path) && path.symlink_metadata().is_ok_and(|meta| meta.is_file()))
+}
+
+pub(super) fn find_on_path(name: &str) -> Option<PathBuf> {
     if !matches!(name, "ffmpeg" | "yt-dlp") {
         return None;
     }
@@ -63,7 +75,7 @@ mod tests {
         let name = format!("ffmpeg{}", env::consts::EXE_SUFFIX);
         std::fs::write(root.path().join(name), []).unwrap();
         let candidates = [PathBuf::from("."), root.path().to_owned()];
-        assert!(find_tool("../ffmpeg").is_none());
+        assert!(find_on_path("../ffmpeg").is_none());
         assert!(
             locate(
                 "ffmpeg",
