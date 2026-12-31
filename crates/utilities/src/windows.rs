@@ -15,6 +15,8 @@ use windows_sys::Win32::{
 
 use super::{gib, logical_cores};
 
+mod folder;
+pub(super) use folder::choose_search_folder;
 mod manifest;
 mod screen;
 mod startup;

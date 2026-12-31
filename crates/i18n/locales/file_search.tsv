@@ -1,0 +1,23 @@
+本地文件索引	本機檔案索引	Local file index	ローカルファイル索引	로컬 파일 색인	Index local des fichiers	Lokaler Dateiindex	Índice de archivos local
+桌面、文档、下载与自选目录，支持拼音	桌面、文件、下載與自選資料夾，支援拼音	Desktop, Documents, Downloads and chosen folders · Pinyin supported	デスクトップ・書類・ダウンロード・指定フォルダ。ピンイン対応	바탕 화면, 문서, 다운로드 및 선택한 폴더 · 병음 지원	Bureau, Documents, Téléchargements et dossiers choisis · Pinyin	Desktop, Dokumente, Downloads und gewählte Ordner · Pinyin	Escritorio, Documentos, Descargas y carpetas elegidas · Pinyin
+搜索范围	搜尋範圍	Search scope	検索範囲	검색 범위	Emplacements	Suchbereich	Alcance
+使用独立安装的 Everything，可关闭本地索引	使用獨立安裝的 Everything，可關閉本機索引	Use a separate Everything installation, even with local indexing off	別途インストールした Everything を使用。ローカル索引は不要	별도로 설치한 Everything 사용 · 로컬 색인 없이 사용 가능	Utiliser Everything installé séparément, même sans index local	Separat installiertes Everything auch ohne lokalen Index nutzen	Usa Everything por separado, incluso sin índice local
+已检测到 Everything	已偵測到 Everything	Everything detected	Everything を検出しました	Everything 감지됨	Everything détecté	Everything erkannt	Everything detectado
+请先启动 Everything，查询时自动连接	請先啟動 Everything，查詢時自動連線	Start Everything to connect on the next search	Everything を起動すると検索時に自動接続します	Everything을 시작하면 검색 시 자동 연결됩니다	Lancez Everything pour la prochaine recherche	Everything starten, die nächste Suche verbindet sich	Inicia Everything para la próxima búsqueda
+检测	偵測	Detect	検出	감지	Détecter	Erkennen	Detectar
+官网下载	官網下載	Download page	公式サイト	공식 다운로드	Site officiel	Downloadseite	Descarga oficial
+Everything 不可用时查询系统索引	Everything 無法使用時查詢系統索引	Use the system index if Everything is unavailable	Everything が使えない場合にシステム索引を使用	Everything을 사용할 수 없을 때 시스템 색인 사용	Utiliser l’index système si Everything est indisponible	Systemindex verwenden, wenn Everything nicht verfügbar ist	Usar el índice del sistema si Everything no está disponible
+按文件名查询系统索引，无需额外建库	依檔名查詢系統索引，無需額外建庫	Find names in the system index without building a second index	既存のシステム索引でファイル名を検索	기존 시스템 색인에서 파일 이름 검색	Rechercher par nom dans l’index système	Dateinamen im bestehenden Systemindex suchen	Buscar por nombre en el índice del sistema
+自选目录用于本地索引，排除目录对所有文件搜索源生效。	自選目錄用於本機索引，排除目錄對所有檔案搜尋來源生效。	Added folders extend the local index. Exclusions apply to all file sources.	追加はローカル索引のみ、除外はすべてのファイル検索に適用されます。	폴더 추가는 로컬 색인에만, 제외는 모든 파일 검색에 적용됩니다.	Les ajouts étendent l’index local. Les exclusions s’appliquent à toutes les sources.	Ordner ergänzen den lokalen Index. Ausschlüsse gelten für alle Dateiquellen.	Las carpetas amplían el índice local. Las exclusiones se aplican a todas las fuentes.
+添加文件夹	新增資料夾	Add folder	フォルダを追加	폴더 추가	Ajouter un dossier	Ordner hinzufügen	Añadir carpeta
+排除文件夹	排除資料夾	Exclude folder	フォルダを除外	폴더 제외	Exclure un dossier	Ordner ausschließen	Excluir carpeta
+缓存本地索引	快取本機索引	Cache local index	ローカル索引をキャッシュ	로컬 색인 캐시	Mettre l’index local en cache	Lokalen Index speichern	Guardar índice local
+在本机明文保存文件名、路径和属性，关闭即清除	在本機以明文儲存檔名、路徑與屬性，關閉即清除	Names, paths and attributes are stored as plain text locally. Turn off to clear.	名前、パス、属性を端末に平文保存。オフで削除します	이름, 경로, 속성을 로컬에 일반 텍스트로 저장하며 끄면 삭제합니다	Noms, chemins et attributs en clair sur cet appareil. Désactivez pour effacer.	Namen, Pfade und Attribute lokal im Klartext. Ausschalten zum Löschen.	Nombres, rutas y atributos locales en texto plano. Desactiva para borrar.
+请选择本机文件夹，不支持整盘或链接	請選擇本機資料夾，不支援整個磁碟或連結	Choose a local folder. Drives and links are unsupported.	ドライブ全体やリンクを除くローカルフォルダを選択してください	드라이브 전체나 링크가 아닌 로컬 폴더를 선택하세요	Choisissez un dossier local, sans lecteur entier ni lien.	Lokalen Ordner wählen. Keine ganzen Laufwerke oder Links.	Elige una carpeta local. No se admiten unidades enteras ni enlaces.
+无法清除索引缓存	無法清除索引快取	Could not clear the index cache	索引キャッシュを削除できません	색인 캐시를 지울 수 없습니다	Impossible de vider le cache d’index	Indexcache konnte nicht gelöscht werden	No se pudo borrar la caché
+此目录已添加或排除	此目錄已新增或排除	This folder is already added or excluded	このフォルダは追加または除外済みです	이미 추가하거나 제외한 폴더입니다	Ce dossier est déjà ajouté ou exclu	Dieser Ordner wurde bereits hinzugefügt oder ausgeschlossen	Esta carpeta ya se añadió o excluyó
+每组最多添加 16 个目录	每組最多新增 16 個目錄	Up to 16 folders per list	各リストは最大16件です	목록당 폴더 최대 16개	16 dossiers maximum par liste	Maximal 16 Ordner pro Liste	Hasta 16 carpetas por lista
+选择文件夹	選擇資料夾	Choose a folder	フォルダを選択	폴더 선택	Choisir un dossier	Ordner wählen	Elegir carpeta
+ · 缓存	 · 快取	 · Cached	 · キャッシュ	 · 캐시	 · En cache	 · Cache	 · Caché
+仅查询外部索引	僅查詢外部索引	External indexes only	外部索引のみ	외부 색인만 사용	Index externes uniquement	Nur externe Indizes	Solo índices externos
+文件搜索已关闭	檔案搜尋已關閉	File search off	ファイル検索はオフです	파일 검색 꺼짐	Recherche de fichiers désactivée	Dateisuche deaktiviert	Búsqueda de archivos desactivada

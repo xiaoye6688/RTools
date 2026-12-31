@@ -1,7 +1,8 @@
 mod manifest;
 mod startup;
 pub(super) use manifest::{
-    choose_background_image, choose_plugin_files, choose_plugin_manifest, choose_settings_file,
+    choose_background_image, choose_plugin_files, choose_plugin_manifest, choose_search_folder,
+    choose_settings_file,
 };
 pub(super) use startup::write_auto_start;
 pub use startup::{auto_start_status, open_login_settings};

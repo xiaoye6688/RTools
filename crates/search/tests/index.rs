@@ -175,3 +175,91 @@ fn precomputed_keys_allow_cross_field_multiword_matches() {
     assert!(SearchQuery::new("code 微软").score(&key).is_some());
     assert!(SearchQuery::new("微信 code").score(&key).is_none());
 }
+
+#[test]
+fn disk_cache_is_opt_in_scoped_and_excludes_deleted_hits() {
+    let fixture = Fixture::new();
+    let cache_dir = Fixture::new();
+    let cache = cache_dir.0.join("files.cache");
+    let path = fixture.write("账簿/第一季度报告.pdf", b"never store document contents");
+    let other = fixture.write("账簿/第二季度报告.pdf", b"");
+    fixture.write("排除项/private.pdf", b"");
+    let excluded = vec![fixture.0.join("排除项")];
+    let start = || {
+        FileIndex::configured(
+            vec![fixture.0.clone()],
+            excluded.clone(),
+            Some(cache.clone()),
+        )
+    };
+    let index = start();
+    wait_for(&index);
+    assert_eq!(index.count(), 3);
+    assert!(!index.from_cache());
+    drop(index);
+
+    let text = fs::read_to_string(&cache).unwrap();
+    assert!(!text.contains("private.pdf") && !text.contains("never store"));
+    fs::remove_file(&path).unwrap();
+    let index = start();
+    wait_for(&index);
+    assert!(index.from_cache());
+    assert_eq!(index.search("报告 ext:pdf", 10), [other]);
+    wait_for(&index);
+    assert!(!index.from_cache());
+    assert_eq!(index.count(), 2);
+    drop(index);
+
+    let index = FileIndex::configured(vec![fixture.0.clone()], vec![], Some(cache.clone()));
+    wait_for(&index);
+    assert!(!index.from_cache());
+    assert_eq!(names(&index, "ext:pdf").len(), 2);
+    index.stop();
+    assert!(!index.refresh());
+    FileIndex::clear_cache(&cache).unwrap();
+    assert!(!cache.exists());
+}
+
+#[test]
+fn bad_cache_rows_and_escaped_paths_fall_back_to_scan() {
+    let fixture = Fixture::new();
+    let cache_dir = Fixture::new();
+    let cache = cache_dir.0.join("files.cache");
+    fixture.write("a.txt", b"");
+    let start = || FileIndex::configured(vec![fixture.0.clone()], vec![], Some(cache.clone()));
+    let index = start();
+    wait_for(&index);
+    drop(index);
+    let good = fs::read_to_string(&cache).unwrap();
+    for invalid in [
+        "broken".into(),
+        good.replace("a.txt", "../escape.txt"),
+        good[..good.len() - 4].into(),
+    ] {
+        fs::write(&cache, invalid).unwrap();
+        let index = start();
+        wait_for(&index);
+        assert!(!index.from_cache());
+        assert_eq!(names(&index, "ext:txt"), ["a.txt"]);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn active_search_picks_up_changes_without_a_polling_worker() {
+    let fixture = Fixture::new();
+    fixture.write("folder/old.txt", b"");
+    let index = FileIndex::start(vec![fixture.0.clone()]);
+    wait_for(&index);
+    let new = fixture.write("folder/new.txt", b"new");
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while !index.refresh_changed() {
+        assert!(
+            Instant::now() < deadline,
+            "directory notification not received"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
+    wait_for(&index);
+    assert_eq!(index.search("new", 1), [new]);
+}

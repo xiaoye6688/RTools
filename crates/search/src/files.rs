@@ -1,52 +1,112 @@
+//! 只索引名称与属性。查询读取快照，重建不阻塞已有查询。
+mod cache;
+mod scan;
+pub(crate) mod scope;
+mod watch;
+
 use crate::filter::Filter;
 use crate::matcher::{TextKey, normalise};
+use scope::Exclusions;
+pub use scope::{allowed_folder, default_roots};
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, VecDeque};
-use std::fs::{self, Metadata};
-use std::path::PathBuf;
+use std::collections::BinaryHeap;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock, Weak};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use watch::Watch;
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(60);
 const PAGE_SIZE: usize = 512;
 const MAX_ITEMS: usize = 150_000;
+const MAX_BYTES: usize = 32 * 1024 * 1024;
 
-/// Prefer OS-known folders (including redirected Windows Documents/Desktop)
-/// over assuming an English directory layout. Never fall back to indexing a drive.
-pub fn default_roots() -> Vec<PathBuf> {
-    let home = dirs::home_dir();
-    [
-        (dirs::desktop_dir(), "Desktop"),
-        (dirs::document_dir(), "Documents"),
-        (dirs::download_dir(), "Downloads"),
-    ]
-    .into_iter()
-    .filter_map(|(known, fallback)| known.or_else(|| home.as_ref().map(|h| h.join(fallback))))
-    .collect()
+#[derive(Debug)]
+pub(crate) struct Folder {
+    pub path: PathBuf,
+    pub lower: Box<str>,
+}
+
+impl Folder {
+    pub fn new(path: &Path) -> Arc<Self> {
+        Arc::new(Self {
+            path: path.into(),
+            lower: normalise(&path.to_string_lossy()).into(),
+        })
+    }
 }
 
 #[derive(Debug)]
-pub(super) struct Entry {
-    path: PathBuf,
+pub(crate) struct Entry {
+    pub file: Box<OsStr>,
     pub name: TextKey,
-    pub parent: Arc<str>,
+    pub folder: Arc<Folder>,
     pub directory: bool,
     pub size: u64,
     pub modified: u64,
+}
+
+impl Entry {
+    pub fn new(
+        folder: &Arc<Folder>,
+        file: &OsStr,
+        directory: bool,
+        size: u64,
+        modified: u64,
+    ) -> Self {
+        Self {
+            file: file.into(),
+            name: TextKey::new(&file.to_string_lossy()),
+            folder: folder.clone(),
+            directory,
+            size,
+            modified,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
 struct Snapshot {
     pages: Vec<Arc<[Entry]>>,
     count: usize,
+    bytes: usize,
     truncated: bool,
     refresh_at: Option<Instant>,
+    cached: bool,
+}
+
+impl Snapshot {
+    fn push(&mut self, page: &mut Vec<Entry>, entry: Entry) -> bool {
+        let bytes = size_of::<Entry>()
+            + entry.file.len()
+            + entry.name.bytes()
+            + if Arc::strong_count(&entry.folder) == 2 {
+                size_of::<Folder>() + entry.folder.path.as_os_str().len() + entry.folder.lower.len()
+            } else {
+                0
+            };
+        if self.count >= MAX_ITEMS || self.bytes + bytes > MAX_BYTES {
+            self.truncated = true;
+            return false;
+        }
+        self.bytes += bytes;
+        self.count += 1;
+        page.push(entry);
+        if page.len() == PAGE_SIZE {
+            self.pages.push(std::mem::take(page).into());
+        }
+        true
+    }
 }
 
 #[derive(Debug)]
 struct Shared {
     roots: Vec<PathBuf>,
+    omitted: Vec<PathBuf>,
+    cache: Option<PathBuf>,
+    watch: Mutex<Option<Watch>>,
+    stopped: AtomicBool,
     current: RwLock<Arc<Snapshot>>,
     scanning: AtomicBool,
 }
@@ -65,44 +125,88 @@ impl Shared {
     }
 }
 
-/// Concurrent in-memory index. Dropping the last handle stops outstanding scans.
-/// No directory listing or full pathname is serialized to disk.
+/// Last handle dropped cancels a scan. Disk caching is strictly opt-in.
 #[derive(Clone, Debug)]
 pub struct FileIndex(Arc<Shared>);
 
 impl FileIndex {
-    /// Start a breadth-first scan of the selected absolute directories.
+    /// Create a memory-only index for the given directories.
     pub fn start(roots: Vec<PathBuf>) -> Self {
+        Self::configured(roots, Vec::new(), None)
+    }
+
+    /// Start in the background. A cache file, if provided, must be dedicated
+    /// to this index. It contains local file names and attributes in plain text.
+    pub fn configured(roots: Vec<PathBuf>, omitted: Vec<PathBuf>, cache: Option<PathBuf>) -> Self {
         let index = Self(Arc::new(Shared {
             roots,
+            omitted,
+            cache,
+            watch: Mutex::default(),
+            stopped: AtomicBool::new(false),
             current: RwLock::default(),
             scanning: AtomicBool::new(false),
         }));
-        index.refresh();
+        index.spawn(true);
         index
     }
 
-    /// Refresh in the background. While rebuilding, searches keep using the previous
-    /// snapshot. Concurrent refresh requests are coalesced.
+    /// Prevent stale workers from publishing a cache after a settings change.
+    pub fn stop(&self) {
+        self.0.stopped.store(true, Ordering::Release);
+    }
+
+    /// Delete a dedicated local cache, serialized with atomic replacements.
+    pub fn clear_cache(path: &Path) -> std::io::Result<()> {
+        cache::clear(path)
+    }
+
+    /// Rebuild while previous results remain available.
     pub fn refresh(&self) -> bool {
-        if self.0.scanning.swap(true, Ordering::AcqRel) {
+        self.spawn(false)
+    }
+
+    fn spawn(&self, startup: bool) -> bool {
+        if self.0.stopped.load(Ordering::Acquire) || self.0.scanning.swap(true, Ordering::AcqRel) {
             return false;
         }
         let state = Arc::downgrade(&self.0);
-        let roots = self.0.roots.clone();
-        let initial = self.count() == 0;
         if std::thread::Builder::new()
             .name("rtools-file-index".into())
-            .spawn(move || {
-                let scan = Scan(state);
-                scan.run(roots, initial);
-            })
+            .spawn(move || scan::Scan(state).run(startup))
             .is_err()
         {
             self.0.scanning.store(false, Ordering::Release);
             return false;
         }
         true
+    }
+
+    /// Consume queued notifications only during an active query.
+    pub fn refresh_changed(&self) -> bool {
+        if self.is_scanning() {
+            return false;
+        }
+        let snapshot = self.0.snapshot();
+        let now = Instant::now();
+        if snapshot
+            .refresh_at
+            .is_some_and(|due| due > now + REFRESH_INTERVAL - Duration::from_secs(2))
+        {
+            return false;
+        }
+        let changed = self
+            .0
+            .watch
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+            .is_some_and(Watch::changed);
+        changed && self.refresh()
+    }
+
+    pub fn from_cache(&self) -> bool {
+        self.0.snapshot().cached
     }
 
     pub fn count(&self) -> usize {
@@ -129,205 +233,52 @@ impl FileIndex {
         let Some(filter) = Filter::parse(query, seconds(SystemTime::now())) else {
             return Vec::new();
         };
-        let scanning = self.is_scanning();
         let snapshot = self.0.snapshot();
-        if !scanning && snapshot.refresh_at.is_none_or(|due| Instant::now() >= due) {
+        if snapshot.refresh_at.is_none_or(|due| Instant::now() >= due) {
             self.refresh();
+        } else {
+            self.refresh_changed();
         }
-        // Only keep the top matches, not a second copy of the index.
-        let mut heap = BinaryHeap::new();
-        for page in &snapshot.pages {
-            for entry in page.iter() {
-                let Some(score) = filter.score(entry) else {
-                    continue;
-                };
-                let rank = (score, entry.directory, entry.modified, Reverse(&entry.path));
-                if heap.len() < limit {
-                    heap.push(Reverse(rank));
-                } else if let Some(mut lowest) = heap.peek_mut()
-                    && rank > lowest.0
-                {
-                    *lowest = Reverse(rank);
-                }
-            }
+        let entries = snapshot.pages.iter().flat_map(|page| page.iter());
+        let mut results = ranked(entries, &filter, limit);
+        if snapshot.cached {
+            let mut drives = scope::Drives::default();
+            results.retain(|path| scope::current_item(path, &self.0.roots, &mut drives).is_some());
         }
-        heap.into_sorted_vec()
-            .into_iter()
-            .map(|Reverse((_, _, _, Reverse(path)))| path.clone())
-            .collect()
+        results
     }
 }
 
-fn seconds(time: SystemTime) -> u64 {
+pub(crate) fn ranked<'a>(
+    entries: impl Iterator<Item = &'a Entry>,
+    filter: &Filter,
+    limit: usize,
+) -> Vec<PathBuf> {
+    let mut heap = BinaryHeap::new();
+    for entry in entries {
+        let Some(score) = filter.score(entry) else {
+            continue;
+        };
+        let path = (&entry.folder.path, &entry.file);
+        let rank = (score, entry.directory, entry.modified, Reverse(path));
+        if heap.len() < limit {
+            heap.push(Reverse(rank));
+        } else if let Some(mut lowest) = heap.peek_mut()
+            && rank > lowest.0
+        {
+            *lowest = Reverse(rank);
+        }
+    }
+    heap.into_sorted_vec()
+        .into_iter()
+        .map(|Reverse((_, _, _, Reverse((dir, file))))| dir.join(file.as_ref()))
+        .collect()
+}
+
+pub(crate) fn seconds(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
-}
-
-struct Scan(Weak<Shared>);
-
-impl Drop for Scan {
-    fn drop(&mut self) {
-        if let Some(state) = self.0.upgrade() {
-            state.scanning.store(false, Ordering::Release);
-        }
-    }
-}
-
-impl Scan {
-    fn run(&self, roots: Vec<PathBuf>, initial: bool) {
-        let mut queue = VecDeque::from(valid_roots(roots));
-        let mut page = Vec::with_capacity(PAGE_SIZE);
-        let mut snapshot = Snapshot::default();
-        'scan: while let Some(dir) = queue.pop_front() {
-            if self.0.strong_count() == 0 {
-                return;
-            }
-            // The queued directory may have become a link since it was enumerated.
-            if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir() && !excluded(&m)) {
-                continue;
-            }
-            let Ok(items) = fs::read_dir(&dir) else {
-                continue;
-            };
-            let parent: Arc<str> = normalise(&dir.to_string_lossy()).into();
-            for item in items.flatten() {
-                if self.0.strong_count() == 0 {
-                    return;
-                }
-                if snapshot.count == MAX_ITEMS {
-                    snapshot.truncated = true;
-                    break 'scan;
-                }
-                let name = item.file_name();
-                let label = name.to_string_lossy();
-                if label.starts_with('.') || label.starts_with("~$") {
-                    continue;
-                }
-                // DirEntry::metadata does not follow symlinks. Also reject other
-                // Windows reparse points, including directory junctions.
-                let Ok(meta) = item.metadata() else { continue };
-                if excluded(&meta) || !(meta.is_dir() || meta.is_file()) {
-                    continue;
-                }
-                if meta.is_dir() && noisy_directory(&label) {
-                    continue;
-                }
-                let path = item.path();
-                if meta.is_dir() {
-                    queue.push_back(path.clone());
-                }
-                page.push(Entry {
-                    path,
-                    name: TextKey::new(&label),
-                    directory: meta.is_dir(),
-                    parent: Arc::clone(&parent),
-                    modified: meta.modified().map(seconds).unwrap_or(0),
-                    size: if meta.is_file() { meta.len() } else { 0 },
-                });
-                snapshot.count += 1;
-                if page.len() == PAGE_SIZE {
-                    snapshot
-                        .pages
-                        .push(std::mem::replace(&mut page, Vec::with_capacity(PAGE_SIZE)).into());
-                    if initial && let Some(state) = self.0.upgrade() {
-                        state.publish(&snapshot);
-                    }
-                }
-            }
-        }
-        if !page.is_empty() {
-            snapshot.pages.push(page.into());
-        }
-        if let Some(state) = self.0.upgrade() {
-            snapshot.refresh_at = Some(Instant::now() + REFRESH_INTERVAL);
-            state.publish(&snapshot);
-        }
-    }
-}
-
-fn noisy_directory(label: &str) -> bool {
-    matches!(
-        label.to_ascii_lowercase().as_str(),
-        "appdata"
-            | "library"
-            | "node_modules"
-            | "__pycache__"
-            | "target"
-            | "cache"
-            | "caches"
-            | "code cache"
-            | "gpucache"
-            | "tmp"
-            | "temp"
-            | "system volume information"
-            | "$recycle.bin"
-            | "recycler"
-            | "bower_components"
-    )
-}
-
-fn is_link(metadata: &Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const REPARSE_POINT: u32 = 0x400;
-        if metadata.file_attributes() & REPARSE_POINT != 0 {
-            return true;
-        }
-    }
-    metadata.file_type().is_symlink()
-}
-
-fn excluded(metadata: &Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const HIDDEN_OR_SYSTEM: u32 = 0x2 | 0x4;
-        if metadata.file_attributes() & HIDDEN_OR_SYSTEM != 0 {
-            return true;
-        }
-    }
-    is_link(metadata)
-}
-
-fn valid_roots(mut roots: Vec<PathBuf>) -> Vec<PathBuf> {
-    roots.sort_by_key(|p| p.components().count());
-    let mut accepted = Vec::new();
-    let mut seen: Vec<PathBuf> = Vec::new();
-    for root in roots {
-        if !root.is_absolute()
-            || root.parent().is_none()
-            || root
-                .components()
-                .any(|c| c == std::path::Component::ParentDir)
-        {
-            continue;
-        }
-        // Never trigger network authentication by enumerating UNC paths.
-        #[cfg(windows)]
-        if !matches!(root.components().next(), Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))
-        {
-            continue;
-        }
-        // Reject a link also when a requested root lies *under* a junction.
-        if root
-            .ancestors()
-            .any(|p| !fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && !is_link(&m)))
-        {
-            continue;
-        }
-        #[cfg(windows)]
-        let key = PathBuf::from(root.to_string_lossy().to_lowercase());
-        #[cfg(not(windows))]
-        let key = root.clone();
-        if seen.iter().any(|other| key.starts_with(other)) {
-            continue;
-        }
-        seen.push(key);
-        accepted.push(root);
-    }
-    accepted
 }
 
 #[cfg(test)]
@@ -338,6 +289,10 @@ mod tests {
     fn search_refreshes_expired_snapshots_only() {
         let index = FileIndex(Arc::new(Shared {
             roots: Vec::new(),
+            omitted: vec![],
+            cache: None,
+            watch: Mutex::default(),
+            stopped: AtomicBool::new(false),
             current: RwLock::default(),
             scanning: AtomicBool::new(false),
         }));

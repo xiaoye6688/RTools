@@ -22,6 +22,7 @@ use std::{path::PathBuf, sync::mpsc};
 enum Filter {
     Manifest,
     Settings,
+    Folder,
     Image,
     Files(Vec<String>),
 }
@@ -35,6 +36,7 @@ impl Filter {
             return true;
         }
         match self {
+            Self::Folder => false,
             Self::Manifest => url
                 .to_file_path()
                 .is_some_and(|path| crate::is_plugin_source(&path)),
@@ -101,6 +103,10 @@ pub(crate) fn choose_plugin_manifest() -> Result<Option<PathBuf>, String> {
     Ok(choose(Filter::Manifest)?.pop())
 }
 
+pub(crate) fn choose_search_folder() -> Result<Option<PathBuf>, String> {
+    Ok(choose(Filter::Folder)?.pop())
+}
+
 pub(crate) fn choose_settings_file() -> Result<Option<PathBuf>, String> {
     Ok(choose(Filter::Settings)?.pop())
 }
@@ -115,11 +121,13 @@ pub(crate) fn choose_plugin_files(extensions: &[String]) -> Result<Vec<PathBuf>,
 
 fn choose(filter: Filter) -> Result<Vec<PathBuf>, String> {
     if MainThreadMarker::new().is_some() {
-        return Err(tr(if matches!(filter, Filter::Image | Filter::Settings) {
-            "系统未能显示文件选择窗口"
-        } else {
-            "请在后台线程调用插件选择器"
-        })
+        return Err(tr(
+            if matches!(filter, Filter::Image | Filter::Settings | Filter::Folder) {
+                "系统未能显示文件选择窗口"
+            } else {
+                "请在后台线程调用插件选择器"
+            },
+        )
         .into());
     }
     let (reply, receive) = mpsc::sync_channel(1);
@@ -132,6 +140,7 @@ fn choose(filter: Filter) -> Result<Vec<PathBuf>, String> {
         let panel = NSOpenPanel::openPanel(mtm);
         let multiple = matches!(filter, Filter::Files(_));
         let message = match &filter {
+            Filter::Folder => tr("选择文件夹"),
             Filter::Settings => tr("导入配置文件"),
             Filter::Image => tr("请选择 PNG 或 JPEG 图片"),
             Filter::Files(_) => tr("选择要交给插件的本地文件"),
@@ -139,8 +148,8 @@ fn choose(filter: Filter) -> Result<Vec<PathBuf>, String> {
         };
         panel.setMessage(Some(&NSString::from_str(message)));
         panel.setPrompt(Some(&NSString::from_str(tr("选择"))));
-        panel.setCanChooseFiles(true);
-        panel.setCanChooseDirectories(false);
+        panel.setCanChooseFiles(!matches!(filter, Filter::Folder));
+        panel.setCanChooseDirectories(matches!(filter, Filter::Folder));
         panel.setCanCreateDirectories(false);
         panel.setCanDownloadUbiquitousContents(false);
         panel.setAllowsMultipleSelection(multiple);

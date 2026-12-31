@@ -181,8 +181,9 @@ impl Launcher {
         self.restore_selection(selected);
         self.revision += 1;
         let query = self.query.trim();
-        self.loading_files =
-            self.is_launcher() && self.index.is_some() && query.len() >= 2 && query.len() <= 512;
+        self.loading_files = self.is_launcher()
+            && (self.index.is_some() || self.external_search().enabled())
+            && (2..=512).contains(&query.len());
         self.awaiting_index =
             self.loading_files && self.index.as_ref().is_some_and(FileIndex::is_scanning);
         let lookup = if self.loading_files {

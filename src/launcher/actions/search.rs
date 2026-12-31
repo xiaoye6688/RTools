@@ -30,9 +30,10 @@ impl Launcher {
     }
 
     pub(super) fn fetch_files(&mut self, rev: u64) -> Task<Msg> {
-        if rev == self.revision
-            && let Some(index) = self.index.clone()
-        {
+        if rev != self.revision {
+            return Task::none();
+        }
+        if let Some(index) = self.index.clone() {
             let query = self.query.clone();
             return Task::perform(
                 async move {
@@ -44,17 +45,23 @@ impl Launcher {
             );
         }
 
-        Task::none()
+        self.files_loaded(rev, Vec::new())
     }
 
     pub(super) fn files_loaded(&mut self, rev: u64, files: Vec<PathBuf>) -> Task<Msg> {
         if rev == self.revision {
-            self.loading_files = false;
+            let external = self.external_search().enabled();
+            self.loading_files = external;
             self.awaiting_index |= self.index.as_ref().is_some_and(FileIndex::is_scanning);
             let selected = self.result_selection_target();
             library::add_files(&mut self.items, files);
             self.restore_selection(selected);
-            return self.load_icons();
+            let icons = self.load_icons();
+            return if external {
+                Task::batch([icons, self.queue_external(rev)])
+            } else {
+                icons
+            };
         }
 
         Task::none()
@@ -181,10 +188,12 @@ impl Launcher {
             && self.is_launcher()
             && self.searching()
             && !self.loading_files
-            && self.awaiting_index
-            && !self.index.as_ref().is_some_and(FileIndex::is_scanning)
+            && let Some(index) = &self.index
         {
-            return self.refresh();
+            if self.awaiting_index && !index.is_scanning() {
+                return self.refresh();
+            }
+            self.awaiting_index |= index.refresh_changed();
         }
 
         Task::none()

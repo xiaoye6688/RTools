@@ -111,10 +111,10 @@ fn letter_mask(s: &str) -> u64 {
 
 #[derive(Clone, Debug)]
 pub(super) struct TextKey {
-    pub lower: Box<str>,
-    // Full pinyin with Latin parts preserved, or the compact Latin spelling.
-    joined: Box<str>,
-    initial: Box<str>,
+    // All three strings share one allocation. Offsets are UTF-8 boundaries.
+    data: Box<str>,
+    joined_at: usize,
+    initials_at: usize,
     mask: u64,
 }
 
@@ -156,12 +156,25 @@ impl TextKey {
             initial.clear();
         }
         let mask = letter_mask(&lower) | letter_mask(&joined) | letter_mask(&initial);
+        let joined_at = lower.len();
+        let initials_at = joined_at + joined.len();
+        let mut data = lower;
+        data.push_str(&joined);
+        data.push_str(&initial);
         Self {
-            lower: lower.into_boxed_str(),
-            joined: joined.into_boxed_str(),
-            initial: initial.into_boxed_str(),
+            data: data.into_boxed_str(),
+            joined_at,
+            initials_at,
             mask,
         }
+    }
+
+    pub fn lower(&self) -> &str {
+        &self.data[..self.joined_at]
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.data.len()
     }
 
     pub fn matches(&self, word: &Word) -> Option<i64> {
@@ -169,7 +182,7 @@ impl TextKey {
             return None;
         }
         let q = word.text.as_str();
-        let s = self.lower.as_ref();
+        let s = self.lower();
         if q == s {
             return Some(1600);
         }
@@ -184,15 +197,17 @@ impl TextKey {
             (if boundary { 1050 } else { 890 }) - length_penalty(s)
         });
         if q.is_ascii() {
-            if self.joined.as_ref() == q {
+            let joined = &self.data[self.joined_at..self.initials_at];
+            let initial = &self.data[self.initials_at..];
+            if joined == q {
                 return Some(1330);
             }
-            if self.initial.as_ref() == q {
+            if initial == q {
                 return Some(1160);
             }
-            if self.joined.starts_with(q) || self.initial.starts_with(q) {
+            if joined.starts_with(q) || initial.starts_with(q) {
                 best = best.max(Some(1020 - length_penalty(s)));
-            } else if q.len() > 1 && (self.initial.contains(q) || self.joined.contains(q)) {
+            } else if q.len() > 1 && (initial.contains(q) || joined.contains(q)) {
                 best = best.max(Some(775 - length_penalty(s)));
             }
         }

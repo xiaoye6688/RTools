@@ -8,7 +8,6 @@ use iced::widget::image::Handle;
 use iced::{Size, Subscription, Task, Theme, event, keyboard, window};
 use rtools_clipboard::History;
 use rtools_desktop as desktop;
-use rtools_search::FileIndex;
 use rtools_store::State;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, mpsc};
@@ -113,10 +112,6 @@ pub(super) fn scan() -> Task<Msg> {
     )
 }
 
-pub(super) fn new_index() -> FileIndex {
-    FileIndex::start(rtools_search::default_roots())
-}
-
 pub(super) fn new_history() -> History {
     History::new(rtools_store::data_dir().join("clipboard"))
 }
@@ -188,7 +183,8 @@ impl Launcher {
         if smoke.is_some() {
             smoke::prepare(&mut state);
         }
-        let index = (state.settings.file_search && smoke.is_none()).then(new_index);
+        let index = (state.settings.file_search && smoke.is_none())
+            .then(|| super::file_search::new_index(&state.settings));
         let history = state.settings.clipboard.then(new_history);
         let offscreen = smoke.as_ref().is_some_and(smoke::Run::offscreen);
         let (icon_queue, icons) = icon_workers(offscreen);
@@ -231,6 +227,7 @@ impl Launcher {
             plugin,
             history,
             index,
+            file_ui: Default::default(),
             smoke,
             background,
             notice,
@@ -354,6 +351,11 @@ impl Launcher {
             events
         };
         if self.history.is_some()
+            || (cfg!(windows)
+                && self.visible
+                && self.is_launcher()
+                && self.searching()
+                && self.index.is_some())
             || (self.awaiting_index || self.index.as_ref().is_some_and(|i| i.is_scanning()))
                 && (self.visible
                     || (self.main_window.is_some() && self.section == Section::Settings))

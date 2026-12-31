@@ -125,13 +125,17 @@ impl Launcher {
                 i.count(),
                 if i.is_scanning() {
                     tr(" · 更新中")
+                } else if i.from_cache() {
+                    tr(" · 缓存")
                 } else if i.truncated() {
                     tr(" · 达到上限")
                 } else {
                     ""
                 }
             ),
-            None => tr("未开启").to_string(),
+            None if s.file_search => trf!("已索引 {} 项{}", 0, ""),
+            None if s.searches_files() => tr("仅查询外部索引").to_owned(),
+            None => tr("文件搜索已关闭").to_owned(),
         };
         let form = column![
             language_row(&s.language),
@@ -147,12 +151,7 @@ impl Launcher {
             self.hotkey_settings(),
             line(),
             self.auto_start_row(),
-            option(
-                "文件搜索",
-                "仅索引桌面、文档和下载目录的文件名与属性",
-                s.file_search,
-                OptionKey::Files
-            ),
+            self.file_settings(),
             option(
                 "剪贴板历史",
                 if cfg!(windows) {
@@ -204,7 +203,7 @@ impl Launcher {
         ]
         .spacing(1)
         .padding([0, 4]);
-        scroll::list(form)
+        scroll::named("main-settings", form)
     }
 
     fn auto_start_row(&self) -> Element<'_, Msg> {

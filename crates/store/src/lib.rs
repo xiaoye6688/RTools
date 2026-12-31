@@ -12,7 +12,9 @@ use tempfile::NamedTempFile;
 
 mod background;
 mod legacy;
+mod search;
 pub use background::{Background, Backgrounds, Surface};
+pub use search::SearchSources;
 
 /// The launcher can show a subset; older entries are retained for the expanded view.
 pub const MAX_RECENT: usize = 100;
@@ -138,6 +140,7 @@ pub struct Settings {
     /// 界面语言的 BCP 47 标签。system 每次启动都重新读取当前用户的显示语言。
     pub language: String,
     pub file_search: bool,
+    pub search_sources: SearchSources,
     pub clipboard: bool,
     pub check_app_updates: bool,
     /// 用户明确跳过的应用版本，不影响后续版本的提醒。
@@ -162,6 +165,7 @@ impl Default for Settings {
             backgrounds: Backgrounds::default(),
             language: "system".into(),
             file_search: true,
+            search_sources: SearchSources::default(),
             clipboard: false,
             check_app_updates: true,
             skipped_app_version: None,

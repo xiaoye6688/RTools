@@ -128,6 +128,10 @@ Windows 在触发时保存[前台窗口标识](../crates/desktop/src/selection/w
 
 ### 给搜索结果加一种匹配方式
 
+[本地索引](../crates/search/src/files.rs)只读文件名与元数据，默认扫描桌面、文档和下载。自选和排除目录各最多 16 个，扫描限制为 15 万项和 32 MiB 估算数据量，重建期间保留上一份快照。Windows 使用目录通知，查询活跃时合并变化；各平台均保留 60 秒后按查询刷新。可选的本机明文缓存最多 16 MiB，最长保留 7 天的快照用于启动，首次搜索会验证结果并在后台重建。关闭本地索引或缓存时删除缓存。
+
+[外部索引](../crates/search/src/providers.rs)独立启用，只转发短文件名检索词。Windows 优先查询已运行的 Everything，未连接时按开关使用 Windows Search。macOS 使用 Spotlight 的 mdfind，参数中会短暂出现检索词。外部候选仍受本地过滤和排除规则约束，来源的范围和分词会影响召回。扩展结果在本地结果之后补入，过期请求丢弃。目录和开关不参与设置同步。
+
 先在 `crates/search` 验证匹配和排序。涉及应用名称和路径时先核对 `crates/catalog` 的扫描结果。启动器在 [actions/search.rs](../src/launcher/actions/search.rs) 处理查询、索引和图标消息，在 [library.rs](../src/launcher/library.rs) 合并结果。键盘、绘制和右键菜单共用结果下标。测试要覆盖原名、别名、空结果和旧异步响应。
 
 ### 增加一个输入文本、输出文本的工具

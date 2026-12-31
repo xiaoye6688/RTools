@@ -116,6 +116,7 @@ fn caption(page: &str) -> (&str, &str) {
         "ocr" => ("截图与识别", "图片文字识别"),
         "ocr-result" => ("截图与识别", "文字识别结果"),
         "image" | "image-reuse" => ("截图与识别", "图片处理"),
+        "file-sources" => ("设置", "文件搜索来源与范围"),
         "settings" => ("设置", "应用设置"),
         "about" => ("设置", "关于 RTools"),
         "webdav" => ("设置", "WebDAV 设置同步"),

@@ -304,7 +304,7 @@ impl Library {
         let plain_query = result.is_empty();
         result.extend(self.ranked_results(state, search, seen));
         if plain_query {
-            Match::insert(&mut result, search, state.settings.file_search);
+            Match::insert(&mut result, search, state.settings.searches_files());
         }
         result
     }

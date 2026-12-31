@@ -67,7 +67,10 @@ pub(in crate::launcher) fn add_files(items: &mut Vec<Item>, files: Vec<PathBuf>)
         .position(|item| Match::parse(&item.target).is_some());
     let appended = items.len();
     for item in files.into_iter().filter_map(file_item) {
-        if !items.iter().any(|i| i.target == item.target) {
+        if !items.iter().any(|i| {
+            i.target == item.target
+                || (cfg!(windows) && i.target.eq_ignore_ascii_case(&item.target))
+        }) {
             items.push(item);
         }
     }

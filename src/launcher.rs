@@ -5,6 +5,7 @@ mod actions;
 mod auto_start;
 mod background;
 mod context_menu;
+mod file_search;
 mod hotkeys;
 mod hub;
 mod library;
@@ -73,7 +74,6 @@ enum Page {
 
 #[derive(Clone, Copy, Debug)]
 enum OptionKey {
-    Files,
     Clipboard,
     Appearance(&'static str),
     Scheme(rtools_store::ColorScheme),
@@ -111,6 +111,7 @@ enum Msg {
     Apps(Vec<Entry>),
     Icon(String, Option<Handle>),
     Query(String),
+    FileSearch(file_search::Event),
     Fetch(u64),
     Files(u64, Vec<PathBuf>),
     Drop(PathBuf),
@@ -186,6 +187,7 @@ struct Launcher {
     saving: u64,
     dirty: bool,
     index: Option<FileIndex>,
+    file_ui: file_search::Panel,
     menu: Option<context_menu::Menu>,
     pin_editor: Option<pin_editor::Editor>,
     pin_drag: Option<(usize, bool)>,

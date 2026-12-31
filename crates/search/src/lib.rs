@@ -6,6 +6,9 @@
 mod files;
 mod filter;
 mod matcher;
+mod providers;
 
-pub use files::{FileIndex, default_roots};
+pub use providers::{External, everything_running};
+
+pub use files::{FileIndex, allowed_folder, default_roots};
 pub use matcher::{SearchKey, SearchQuery, score, usage_bonus};

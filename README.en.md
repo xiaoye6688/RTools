@@ -39,6 +39,8 @@ Double-click RTools to open the Workspace and manage plugins and settings. These
 
 Type an app name, pinyin initials or a filename. Use the arrow keys to select a result and Enter to open it. Right-click a result to pin it to Home. Press Esc to hide the search bar.
 
+Adjust the local index in **Settings**. You can also use a running copy of Everything or Windows Search on Windows, or Spotlight on Mac. Try `report ext:pdf`.
+
 If a shortcut conflicts with another app, change it in **Settings** in the main window. You can also enable double-tapping Alt or Option to open Quick search. Double-tapping Option on Mac requires Input Monitoring permission.
 
 ### Super Panel and translation

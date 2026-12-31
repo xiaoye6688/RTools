@@ -70,6 +70,17 @@ pub fn set_auto_start(enabled: bool) -> Result<AutoStartStatus, String> {
     Ok(status)
 }
 
+/// 从工作线程选择一个本地目录，取消返回 None。由调用方校验可访问性与范围。
+pub fn choose_search_folder() -> Result<Option<PathBuf>, String> {
+    let _dialog = FILE_DIALOG
+        .try_lock()
+        .map_err(|_| tr("文件选择窗口已打开，请先完成选择"))?;
+    #[cfg(any(windows, target_os = "macos"))]
+    return platform::choose_search_folder();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    Err(tr("系统未能显示文件选择窗口").into())
+}
+
 /// 从工作线程调用原生文件选择器。只返回清单或本地安装包路径，不导入或执行插件。
 /// 取消返回 Ok(None)。对话框已打开、系统调用失败或选择无效时返回错误。
 pub fn choose_plugin_manifest() -> Result<Option<PathBuf>, String> {

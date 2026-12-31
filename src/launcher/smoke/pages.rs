@@ -58,6 +58,7 @@ pub(super) const PAGES: &[&str] = &[
     "workspace",
     "workspace-menu",
     "settings",
+    "file-sources",
     "about",
     "webdav",
     "webdav-preview",

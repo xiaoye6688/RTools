@@ -57,6 +57,32 @@ impl Filter {
         Some(Self(branches))
     }
 
+    // Build one literal candidate lookup; evaluate the complete expression locally.
+    pub fn candidate(&self) -> Option<&str> {
+        let [branch] = self.0.as_slice() else {
+            return None;
+        };
+        branch
+            .iter()
+            .filter(|c| !c.negative)
+            .filter_map(|c| match &c.test {
+                Test::Smart(word) => Some(word.text.as_str()),
+                Test::Exact(s) | Test::Literal(s) | Test::Prefix(s) | Test::Suffix(s) => {
+                    Some(s.as_str())
+                }
+                Test::Extensions(exts) if exts.len() == 1 => Some(exts[0].as_str()),
+                _ => None,
+            })
+            .filter(|s| {
+                s.len() >= 2
+                    && s.len() <= 96
+                    && s.chars()
+                        .all(|c| c.is_alphanumeric() || " -_().".contains(c))
+                    && s.chars().any(char::is_alphanumeric)
+            })
+            .max_by_key(|s| s.len())
+    }
+
     pub fn score(&self, entry: &Entry) -> Option<i64> {
         self.0
             .iter()
@@ -131,7 +157,7 @@ impl Test {
     }
 
     fn score(&self, entry: &Entry) -> Option<i64> {
-        let name = entry.name.lower.as_ref();
+        let name = entry.name.lower();
         let extension = || name.rsplit_once('.').map(|(_, ext)| ext);
         match self {
             Self::Directory(dir) => (*dir == entry.directory).then_some(0),
@@ -143,11 +169,11 @@ impl Test {
                 exts.iter().any(|v| v == ext).then_some(0)
             }
             Self::Path(fragment) => {
-                if entry.parent.contains(fragment) || name.contains(fragment) {
+                if entry.folder.lower.contains(fragment) || name.contains(fragment) {
                     return Some(40);
                 }
                 let (dir, file) = fragment.rsplit_once('/')?;
-                (entry.parent.ends_with(dir) && name.starts_with(file)).then_some(70)
+                (entry.folder.lower.ends_with(dir) && name.starts_with(file)).then_some(70)
             }
             Self::Size(min, max) => {
                 (!entry.directory && (*min..=*max).contains(&entry.size)).then_some(0)
@@ -159,7 +185,7 @@ impl Test {
             Self::Literal(text) => name.contains(text).then_some(1000),
             Self::Pattern(glob) => {
                 if glob.contains('/') {
-                    wildcard(glob, &format!("{}/{name}", entry.parent)).then_some(600)
+                    wildcard(glob, &format!("{}/{name}", entry.folder.lower)).then_some(600)
                 } else {
                     wildcard(glob, name).then_some(800)
                 }
@@ -169,7 +195,7 @@ impl Test {
                     return Some(980);
                 }
                 entry.name.matches(word).or_else(|| {
-                    (word.text.len() >= 3 && entry.parent.contains(&word.text)).then_some(60)
+                    (word.text.len() >= 3 && entry.folder.lower.contains(&word.text)).then_some(60)
                 })
             }
         }

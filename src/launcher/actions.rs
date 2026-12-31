@@ -4,7 +4,7 @@ mod search;
 mod tool_keys;
 
 use super::library::{COLUMNS, Shelf, tool_item};
-use super::startup::{new_history, new_index, scan};
+use super::startup::{new_history, scan};
 use super::{Launcher, Msg, OptionKey, Page, Section, library, search_title, smoke};
 use crate::{history, monitor, pictures, toolkit};
 use iced::keyboard::{Key, key::Named};
@@ -85,6 +85,7 @@ impl Launcher {
             Msg::Apps(apps) => self.apps_loaded(apps),
             Msg::Icon(target, handle) => self.icon_loaded(target, handle),
             Msg::Query(query) => self.query_changed(query),
+            Msg::FileSearch(event) => self.file_event(event),
             Msg::Fetch(rev) => self.fetch_files(rev),
             Msg::Files(rev, files) => self.files_loaded(rev, files),
             Msg::Drop(path) => self.file_dropped(path),
@@ -409,10 +410,6 @@ impl Launcher {
                 self.clips.reset();
                 settings.clipboard = !settings.clipboard;
                 self.history = settings.clipboard.then(new_history);
-            }
-            OptionKey::Files => {
-                settings.file_search = !settings.file_search;
-                self.index = settings.file_search.then(new_index);
             }
             OptionKey::Reindex => {
                 if let Some(index) = &self.index {

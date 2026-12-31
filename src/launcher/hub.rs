@@ -103,7 +103,7 @@ impl Launcher {
                     self.background_event(background::Event::Done)
                 }
                 Event::Window(Window::Focused) if self.section == Section::Settings => {
-                    self.refresh_auto_start()
+                    self.refresh_settings_status()
                 }
                 Event::Keyboard(KeyPressed {
                     key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
@@ -209,7 +209,7 @@ impl Launcher {
         self.section = section;
         let show = self.present_main();
         let content = match section {
-            Section::Settings => self.refresh_auto_start(),
+            Section::Settings => self.refresh_settings_status(),
             Section::Super => self.scan_dependencies(),
             Section::Plugins => self.plugin.open(target).map(Msg::Plugins),
             #[cfg(feature = "legacy-js")]
