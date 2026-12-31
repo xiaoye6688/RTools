@@ -17,7 +17,7 @@ fn text_file(path: &Path) -> bool {
     extension_is(path, TEXT)
 }
 
-fn single_zip(files: &[PathBuf]) -> bool {
+pub(super) fn single_zip(files: &[PathBuf]) -> bool {
     matches!(files, [file] if extension_is(file, &["zip"]))
 }
 
@@ -29,17 +29,11 @@ fn file_tools(files: &[PathBuf]) -> Vec<(&'static str, &'static str)> {
     }
     match files {
         [] => return actions,
-        [image] if extension_is(image, &["png", "jpg", "jpeg"]) => {
-            let convert = if extension_is(image, &["png"]) {
-                tr("转为 JPG")
-            } else {
-                tr("转为 PNG")
-            };
-            actions.extend([
-                ("image", convert),
-                ("ocr", tr("提取文字")),
-                ("qr-code", tr("识别二维码")),
-            ]);
+        [image] if crate::pictures::can_convert(image) => {
+            actions.extend([("image", tr("图片格式转换")), ("ocr", tr("提取文字"))]);
+            if extension_is(image, &["png", "jpg", "jpeg"]) {
+                actions.push(("qr-code", tr("识别二维码")));
+            }
         }
         [file] if text_file(file) => {
             if extension_is(file, &["json"]) {
@@ -51,11 +45,7 @@ fn file_tools(files: &[PathBuf]) -> Vec<(&'static str, &'static str)> {
             ]);
         }
         [a, b] if text_file(a) && text_file(b) => actions.push(("file-compare", tr("文本对比"))),
-        [_, _, ..]
-            if files
-                .iter()
-                .all(|p| extension_is(p, &["png", "jpg", "jpeg"])) =>
-        {
+        [_, _, ..] if files.iter().all(|p| crate::pictures::can_convert(p)) => {
             actions.push(("image", tr("批量转换图片")));
         }
         _ => {}
@@ -294,19 +284,20 @@ mod tests {
     }
 
     #[test]
-    fn single_image_prioritizes_the_other_format() {
+    fn image_menu_offers_only_supported_operations() {
         assert_eq!(
             actions(&["设计稿.PNG"]),
             [
-                ("image", "转为 JPG"),
+                ("image", "图片格式转换"),
                 ("ocr", "提取文字"),
                 ("qr-code", "识别二维码"),
                 ("archive", "压缩为 ZIP"),
             ]
         );
-        for name in ["photo.jpg", "photo.JpEg"] {
-            assert_eq!(actions(&[name])[0], ("image", "转为 PNG"));
+        for name in ["photo.jpg", "photo.JpEg", "image.WebP", "photo.BMP"] {
+            assert_eq!(actions(&[name])[0], ("image", "图片格式转换"));
         }
+        assert!(!actions(&["a.webp"]).iter().any(|a| a.0 == "qr-code"));
     }
 
     #[test]

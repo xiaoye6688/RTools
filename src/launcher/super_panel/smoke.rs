@@ -75,6 +75,18 @@ impl Launcher {
                 task
             }
             "super-format" => self.sample_first_action("json-format"),
+            "super-document" | "super-hashes" | "super-video" | "super-audio" | "super-url" => {
+                self.sample_file_actions(page)
+            }
+            "super-formats" => {
+                self.panel.file_page(super::files::Page::Inspecting);
+                let task = self.panel_action(Event::Inspected(
+                    self.panel.revision,
+                    Ok(super::online::sample_info()),
+                ));
+                assert_eq!(self.panel_choices().len(), 3);
+                task
+            }
             "super-empty" => self.present_panel(Ok(Selection::Empty), false),
             "super-empty-up" | "super-compact" | "super-compact-dark" | "super-grid-key"
             | "super-unconfigured" => self.sample_shortcuts(page),
@@ -214,6 +226,117 @@ impl Launcher {
         let task = self.panel_action(Event::ToggleResult);
         assert!(self.panel_size().1 > before.1);
         task
+    }
+
+    fn sample_file_actions(&mut self, page: &str) -> Task<Msg> {
+        use super::files::Action;
+        let english = rtools_i18n::language().starts_with("en");
+        let file = |name: &str| {
+            let base = if cfg!(windows) {
+                r"D:\示例"
+            } else {
+                "/Users/Demo"
+            };
+            Ok(Selection::Files(vec![
+                std::path::Path::new(base).join(name),
+            ]))
+        };
+        match page {
+            "super-document" => {
+                self.state.settings.theme = "dark".into();
+                let task = self.present_panel(
+                    file(if english {
+                        "Guide.pdf"
+                    } else {
+                        "产品说明.pdf"
+                    }),
+                    false,
+                );
+                let _ = self.panel_key(Key::Named(Named::ArrowDown), Modifiers::empty());
+                let _ = self.panel_key(Key::Named(Named::ArrowDown), Modifiers::empty());
+                assert_eq!(self.panel.session.highlighted, Some(1));
+                assert!(matches!(
+                    self.panel_choices()[1].event,
+                    Event::File(_, Action::Hash)
+                ));
+                task
+            }
+            "super-hashes" => {
+                // 使用相同扩展名，防止菜单因切换为图片而重新排列。
+                let dir = &self.smoke.as_ref().unwrap().dir;
+                let fixture = dir.join("sample.pdf");
+                #[cfg(target_os = "macos")]
+                let fixture = dir
+                    .canonicalize()
+                    .unwrap()
+                    .join(fixture.file_name().unwrap());
+                std::fs::File::create_new(&fixture)
+                    .unwrap()
+                    .write_all(b"abc")
+                    .unwrap();
+                let display = std::mem::replace(&mut self.panel.session.files[0], fixture);
+                let task = self.panel_key(Key::Named(Named::Enter), Modifiers::empty());
+                self.panel.session.files[0] = display;
+                task
+            }
+            "super-video" => {
+                assert!(
+                    self.panel
+                        .digest_text(0)
+                        .is_some_and(|s| s.starts_with("ba7816bf"))
+                );
+                self.state.settings.theme = "light".into();
+                self.state.settings.super_panel.ffmpeg = true;
+                let task = self.present_panel(
+                    file(if english {
+                        "Travel.mp4"
+                    } else {
+                        "旅行短片.mp4"
+                    }),
+                    false,
+                );
+                self.state.settings.super_panel.ffmpeg = false;
+                assert!(
+                    !self
+                        .panel_choices()
+                        .iter()
+                        .any(|c| matches!(c.event, Event::File(_, Action::Video | Action::Audio)))
+                );
+                self.state.settings.super_panel.ffmpeg = true;
+                assert!(matches!(
+                    self.panel_choices()[0].event,
+                    Event::File(_, Action::Video)
+                ));
+                task
+            }
+            "super-audio" => {
+                let task = self.file_action(Action::Audio);
+                assert_eq!(self.panel_choices().len(), 4);
+                task
+            }
+            "super-url" => {
+                self.state.settings.super_panel.yt_dlp = true;
+                let task = self.present_panel(
+                    Ok(Selection::Text("https://example.org/watch?v=demo".into())),
+                    false,
+                );
+                self.state.settings.super_panel.yt_dlp = false;
+                assert!(
+                    !self
+                        .panel_choices()
+                        .iter()
+                        .any(|c| matches!(c.event, Event::File(_, Action::Inspect)))
+                );
+                self.state.settings.super_panel.yt_dlp = true;
+                assert!(
+                    self.panel_choices()
+                        .iter()
+                        .any(|c| matches!(c.event, Event::File(_, Action::Inspect)))
+                );
+                task
+            }
+            _ => unreachable!(),
+        }
     }
 
     fn sample_file_menu(&mut self) -> Task<Msg> {

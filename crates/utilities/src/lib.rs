@@ -35,7 +35,7 @@ pub use platform::open_login_settings;
 pub use platform::{auto_start_status, system_info};
 pub use selected_files::{
     MAX_INPUT_BYTES, MAX_INPUT_FILES, choose_background_image, choose_plugin_files,
-    read_background_image, read_selected_file, selected_file_size,
+    open_selected_file, read_background_image, read_selected_file, selected_file_size,
 };
 
 use rtools_i18n::{tr, trf};

@@ -9,7 +9,7 @@ mod view;
 
 use crate::task::blocking;
 use files::{Preview, clean_path, export, load, suggested_output};
-pub(crate) use files::{decode, read_file, validate_input_size};
+pub(crate) use files::{can_convert, decode, read_file, validate_input_size};
 use iced::Task;
 use image::ImageFormat;
 use rtools_i18n::{tr, trf};
@@ -78,7 +78,7 @@ async fn recognize(source: Arc<Vec<u8>>) -> Result<String, String> {
         let _guard = ENGINE
             .try_lock()
             .map_err(|_| tr("上一张图片还在识别，请稍后重试"))?;
-        rtools_ocr::recognize(&source)
+        rtools_ocr::recognize(&files::ocr_input(&source)?)
     });
     tokio::time::timeout(Duration::from_secs(60), job)
         .await
@@ -209,10 +209,8 @@ impl Panel {
             self.notice = tr("请先填写文件名").into();
             return;
         }
-        let extension = match format {
-            ImageFormat::Png => "png",
-            ImageFormat::Jpeg => "jpg",
-            _ => return,
+        let Some(extension) = files::extension(format) else {
+            return;
         };
         path.set_extension(extension);
         self.out = path.to_string_lossy().into_owned();

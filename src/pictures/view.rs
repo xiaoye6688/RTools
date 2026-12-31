@@ -1,4 +1,7 @@
-use super::{Job, Msg, Panel, clean_path, files::target_size};
+use super::{
+    Job, Msg, Panel, clean_path,
+    files::{can_convert, flatten_alpha, target_size},
+};
 use crate::style::{self, BOLD, card, pill, scroll, secondary};
 use iced::{
     Center, Element, Fill, Theme,
@@ -24,7 +27,7 @@ impl Panel {
         let load = idle && !self.path.trim().is_empty();
         let clear = idle && (self.preview.is_some() || !self.path.is_empty());
         let input = row![
-            text_input(tr("拖入 PNG、JPEG，或粘贴完整文件路径"), &self.path)
+            text_input(tr("拖入图片，或粘贴完整文件路径"), &self.path)
                 .size(14)
                 .padding(9)
                 .style(style::field)
@@ -114,8 +117,10 @@ impl Panel {
             column![
                 style::glyph("file", 32),
                 text(tr("拖入图片或使用区域截图")).size(14).style(secondary),
-                text(tr("PNG / JPEG · 最大 32 MiB"))
+                text(tr("PNG / JPEG / WebP / BMP · 最大 32 MiB"))
                     .size(12)
+                    .align_x(Center)
+                    .wrapping(text::Wrapping::WordOrGlyph)
                     .style(secondary)
             ]
             .spacing(8)
@@ -164,9 +169,9 @@ impl Panel {
         let selected = ImageFormat::from_path(&path).ok();
         let hint = if self.preview.is_none() {
             tr("载入后可选择格式")
-        } else if selected == Some(ImageFormat::Jpeg) {
+        } else if selected.is_some_and(flatten_alpha) {
             tr("透明区域将填白")
-        } else if selected == Some(ImageFormat::Png) {
+        } else if can_convert(&path) {
             tr("保留透明背景")
         } else {
             tr("请选择格式")
@@ -182,9 +187,12 @@ impl Panel {
         let export = ready && self.max_edge().is_some() && !self.out.trim().is_empty();
         column![
             row![
-                text(tr("格式")).size(14).font(BOLD),
                 format_picker(selected, ready),
-                text(hint).style(secondary).size(13),
+                text(hint)
+                    .width(Fill)
+                    .style(secondary)
+                    .size(12)
+                    .wrapping(text::Wrapping::WordOrGlyph),
             ]
             .spacing(10)
             .align_y(Center),
@@ -225,14 +233,16 @@ impl Panel {
 pub(super) fn format_picker(selected: Option<ImageFormat>, ready: bool) -> Element<'static, Msg> {
     let format = |value, label: &'static str| {
         button(text(label).size(13))
-            .padding([5, 12])
+            .padding([5, 8])
             .style(style::selectable(selected == Some(value)))
             .on_press_maybe(ready.then_some(Msg::Format(value)))
     };
     container(
         row![
             format(ImageFormat::Png, "PNG"),
-            format(ImageFormat::Jpeg, "JPG")
+            format(ImageFormat::Jpeg, "JPG"),
+            format(ImageFormat::WebP, "WebP"),
+            format(ImageFormat::Bmp, "BMP")
         ]
         .spacing(3),
     )

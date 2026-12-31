@@ -48,7 +48,7 @@ iced = { version = "0.14.0", default-features = false, features = ["advanced", "
 # 复用 Iced 已经使用的任务与软件渲染后端，让自检不必创建系统窗口。
 iced_runtime = "0.14"
 iced_tiny_skia = { version = "0.14", default-features = false }
-image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg"] }
+image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg", "webp", "bmp"] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 wry = { version = "0.58.2", default-features = false, optional = true }

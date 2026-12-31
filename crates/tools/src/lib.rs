@@ -6,6 +6,7 @@ use rtools_i18n::tr;
 mod calculator;
 mod codec;
 mod color;
+mod file_hash;
 mod json;
 mod numerals;
 mod qr;
@@ -13,6 +14,7 @@ mod timestamp;
 mod units;
 pub use calculator::calculate;
 pub use color::color_rgba;
+pub use file_hash::{FileHashes, file_hashes};
 pub use qr::{QR_MAX_EDGE, qr_png, qr_png_for, read_qr_png_or_jpeg};
 pub use timestamp::{TimeSummary, timestamp_summary};
 

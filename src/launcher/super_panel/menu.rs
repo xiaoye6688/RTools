@@ -1,4 +1,5 @@
 //! 鼠标、键盘共用同一组操作。生成菜单时只使用当前会话，不读取文件和剪贴板。
+use super::files::{Action, Page};
 use super::{
     COLUMNS, Event, Item, Language, Launcher, MAX_TOOLS, Msg, Named, Panel, Service, Session, Task,
     Translator, dispatch, tool_item, translation,
@@ -14,7 +15,7 @@ pub(super) struct Choice {
 }
 
 impl Choice {
-    fn new(label: impl Into<String>, icon: &'static str, event: Event) -> Self {
+    pub(super) fn new(label: impl Into<String>, icon: &'static str, event: Event) -> Self {
         Self {
             label: label.into(),
             icon,
@@ -23,7 +24,7 @@ impl Choice {
         }
     }
 
-    fn hint(mut self, hint: impl Into<String>) -> Self {
+    pub(super) fn hint(mut self, hint: impl Into<String>) -> Self {
         self.hint = hint.into();
         self
     }
@@ -36,15 +37,24 @@ impl Choice {
 impl Panel {
     pub(super) fn choices(&self, config: &Translator, plugins: Vec<Item>) -> Vec<Choice> {
         let session = &self.session;
+        if session.file_page.is_detail() {
+            return self.detail_choices();
+        }
         if session.files.is_empty() {
             return session.text_choices(config);
         }
-        let mut actions: Vec<_> = session
-            .file_tools()
-            .into_iter()
-            .map(|(id, label)| Choice::tool(id, label))
-            .collect();
+        let mut actions = Vec::new();
+        let mut archive = None;
+        for (id, label) in session.file_tools() {
+            if id == "archive" && (session.with_folder || !dispatch::single_zip(&session.files)) {
+                archive = Some(Choice::tool(id, label));
+            } else {
+                actions.push(Choice::tool(id, label));
+            }
+        }
+        actions.push(self.file_choice(tr("加入「本地启动」"), "pin", Action::Add));
         if !session.with_folder {
+            actions.push(self.file_choice(tr("文件 Hash"), "hash", Action::Hash));
             actions.extend(plugins.into_iter().map(|item| {
                 let label = shorten(&item.name, 32);
                 Choice::new(label, "grid", Event::Plugin(item, self.revision)).hint(tr("插件"))
@@ -55,6 +65,8 @@ impl Panel {
             "copy",
             Event::Copy(false),
         ));
+        actions.push(self.file_choice(tr("提取文件名称"), "file", Action::Names));
+        actions.extend(archive);
         let reveal = if session.files.len() == 1 {
             tr("打开所在文件夹")
         } else {
@@ -154,6 +166,19 @@ impl Launcher {
         let plugins = Vec::new();
         let config = &self.state.settings.super_panel;
         let mut actions = self.panel.choices(&config.translator, plugins);
+        if self.panel.uses_list() {
+            if config.ffmpeg && matches!(self.panel.session.file_page, Page::List) {
+                self.panel.media_choices(&mut actions);
+            }
+            return actions;
+        }
+        if config.yt_dlp && super::online::accepts(self.panel.input().trim()) {
+            actions.insert(
+                1.min(actions.len()),
+                self.panel
+                    .file_choice(tr("视频解析"), "video", Action::Inspect),
+            );
+        }
         // 选区操作优先，常用工具和首页固定项不再重复占格。
         for tool in config
             .tools
@@ -198,7 +223,12 @@ impl Launcher {
                 return self.panel_action(choice.event);
             }
         } else {
-            session.move_highlight(actions.len(), key, upwards);
+            if self.panel.uses_list() {
+                return self.panel.file_list_key(actions.len(), key);
+            }
+            self.panel
+                .session
+                .move_highlight(actions.len(), key, upwards);
             return self.panel.scroll_to_action(actions.len());
         }
         Task::none()
@@ -328,9 +358,7 @@ mod tests {
         assert_eq!(*revision, panel.revision);
         assert!(!panel.session.is_empty());
         for _ in 0..=index {
-            panel
-                .session
-                .move_highlight(choices.len(), Named::ArrowRight, false);
+            let _ = panel.file_list_key(choices.len(), Named::ArrowDown);
         }
         assert_eq!(panel.session.highlighted, Some(index));
         for selected in [
@@ -371,24 +399,18 @@ mod tests {
         );
         assert_eq!(panel.body_height(12), panel.body_height(choices.len()));
         for index in 0..choices.len() {
-            panel
-                .session
-                .move_highlight(choices.len(), Named::ArrowRight, false);
+            let _ = panel.file_list_key(choices.len(), Named::ArrowDown);
             assert_eq!(panel.session.highlighted, Some(index));
         }
-        panel
-            .session
-            .move_highlight(choices.len(), Named::ArrowRight, false);
+        let _ = panel.file_list_key(choices.len(), Named::ArrowDown);
         assert_eq!(panel.session.highlighted, Some(0));
-        for _ in 0..3 {
-            panel
-                .session
-                .move_highlight(choices.len(), Named::ArrowLeft, false);
+        for _ in 0..5 {
+            let _ = panel.file_list_key(choices.len(), Named::ArrowUp);
         }
         let last = panel.session.highlighted.unwrap();
-        assert!(
-            matches!(&choices[last].event, Event::Plugin(item, _) if item.target == "plugin:image-59")
-        );
-        let _ = panel.scroll_to_action(choices.len());
+        assert!(matches!(
+            &choices[last].event,
+            Event::Plugin(item, _) if item.target == "plugin:image-59"
+        ));
     }
 }

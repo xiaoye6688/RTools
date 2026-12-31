@@ -44,6 +44,8 @@ pub struct Todo {
 pub struct SuperSettings {
     pub gesture: String,
     pub tools: Vec<String>,
+    pub ffmpeg: bool,
+    pub yt_dlp: bool,
     pub translator: Translator,
 }
 
@@ -51,6 +53,8 @@ impl Default for SuperSettings {
     fn default() -> Self {
         Self {
             gesture: "middle".into(),
+            ffmpeg: true,
+            yt_dlp: true,
             tools: [
                 "screenshot",
                 "ocr",

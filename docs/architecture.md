@@ -110,6 +110,8 @@ Windows 在触发时保存[前台窗口标识](../crates/desktop/src/selection/w
 
 [选区读取](../crates/desktop/src/selection.rs)在快捷窗激活前执行。文件视图优先采用系统确认的选中项，编辑框仍读取文本。结果进入[面板会话](../src/launcher/super_panel.rs)。[面板定位](../crates/desktop/src/panel_placement.rs)在当前显示器工作区内对齐指针，按上方或下方空间确定方向，内容变化时保留靠近指针的一边。自动翻译在底部显示一行可展开的预览。[选区菜单](../src/launcher/super_panel/menu.rs)合并匹配操作、常用工具和固定项，[三列网格](../src/launcher/super_panel/view/grid.rs)与方向键共用同一份索引。文字只读，空选区直接显示工具。[操作分发](../src/launcher/super_panel/dispatch.rs)根据选区数量和扩展名推荐工具，选定操作后再由图片、文本或归档工具处理文件。翻译在后台按协议和地址查找[系统凭据](../crates/utilities/src/credentials.rs)，再交给翻译库。更换选区、隐藏窗口和切换配置时丢弃旧请求的回复。
 
+[文件列表](../src/launcher/super_panel/view/files.rs)只显示与选区匹配的操作。[文件操作](../src/launcher/super_panel/files.rs)将本地启动接到已有的固定列表。文件 Hash 与视频解析绑定选区，收起时取消。[本机转码](../src/launcher/super_panel/media.rs)和[视频链接](../src/launcher/super_panel/online.rs)通过独立开关启用，使用用户已安装的工具。已确认的转码或下载由独立任务持有取消标志，完成后才将临时文件保存到目标目录。
+
 [批量图片转换](../src/pictures/batch.rs)先生成输出清单，用户确认后复用[图片读写](../src/pictures/files.rs)逐张处理。只有当前任务的完成消息可以启动下一张，退出该页时丢弃剩余队列。
 
 快捷搜索的[结果布局](../src/launcher/library/results.rs)统一管理首屏分组、快捷操作与分页。[图标网格](../src/launcher/views/results.rs)按布局绘制。文件和应用的路径仅在悬停时显示。

@@ -106,7 +106,11 @@ With nothing selected, the three-column grid shows favorite tools and items pinn
 
 ![Default Super Panel grid](docs/panel-en.png)
 
-Select text or files before opening the panel to see a read-only preview and relevant actions such as translation, file comparison, or image conversion. The back arrow clears the selection. On Mac, reading the selection requires Accessibility permission. You can also press Ctrl / ⌘ + V to paste text or drop files onto the panel.
+Select text to translate or transform it. With files selected, the panel lists relevant actions. Copy paths or names, calculate hashes, add files to quick launch, or convert PNG, JPG, WebP and BMP images. On Mac, reading the selection requires Accessibility permission. You can also paste text with Ctrl / ⌘ + V or drop files onto the empty panel.
+
+Under **Super Panel → Optional media plugins**, switch FFmpeg and yt-dlp on or off independently. Install the tools separately. Select a video to convert it or extract audio, or select a public link and choose **Inspect video** to see available formats. Downloads start only after you choose a format.
+
+![File actions](docs/panel-files-en.png)　![Video actions](docs/panel-video-en.png)
 
 By default, choose the translation action marked **MyMemory** to translate a short passage inside the panel, or choose **Web translation** to open Google Translate in your browser. Auto-translate is off by default. Once you enable it and save, select text and open the panel to see a one-line translation at the bottom. Click the line to expand it or use the copy button to copy the full translation. In the main window’s Super Panel settings, you can also configure Google Cloud Translation Basic, LibreTranslate, Custom JSON, OpenAI-compatible APIs, Responses, Claude, Gemini, or a local Ollama instance. See the [guide to API setup and translating selected text](docs/super-panel.md).
 

@@ -1,5 +1,8 @@
 use super::{files::*, *};
 use std::io::Cursor;
+
+mod formats;
+
 #[test]
 fn old_ocr_result_cannot_replace_a_new_capture() {
     let mut panel = Panel::default();
@@ -81,6 +84,8 @@ fn selected_image_suggests_the_other_format_without_writing_files() {
         ("图片.PnG", "图片-export.jpg"),
         ("图片.JPG", "图片-export.png"),
         ("图片.JpEg", "图片-export.png"),
+        ("图片.WebP", "图片-export.png"),
+        ("图片.BMP", "图片-export.png"),
     ] {
         let path = directory.path().join(name);
         let mut panel = Panel::default();

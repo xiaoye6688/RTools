@@ -96,3 +96,26 @@ fn stale_results_never_advance_a_replaced_or_closed_batch() {
     assert!(panel.batch.is_none() && panel.job.is_none());
     assert!(!dir.join("B-export.jpg").exists());
 }
+
+#[test]
+fn mixed_images_can_change_to_either_new_format_before_export() {
+    let directory = tempfile::tempdir().unwrap();
+    let dir = directory.path();
+    let mut panel = Panel::default();
+    let _ = panel.convert_batch(vec![picture(dir, "a.webp"), picture(dir, "a.bmp")]);
+    assert_eq!(panel.batch.as_ref().unwrap().target, ImageFormat::Png);
+    for format in [ImageFormat::WebP, ImageFormat::Bmp] {
+        let _ = panel.update(Msg::Format(format));
+        let batch = panel.batch.as_ref().unwrap();
+        assert_eq!(batch.target, format);
+        assert_ne!(batch.entries[0].output, batch.entries[1].output);
+        for entry in &batch.entries {
+            assert!(!entry.output.exists());
+            entry.convert().unwrap();
+            assert_eq!(
+                image::guess_format(&fs::read(&entry.output).unwrap()).unwrap(),
+                format
+            );
+        }
+    }
+}

@@ -1,0 +1,25 @@
+无法添加此文件到本地启动	無法加入此檔案至本機啟動	Cannot add this file to quick launch	このファイルをクイック起動に追加できません	이 파일을 빠른 실행에 추가할 수 없습니다	Impossible d’ajouter ce fichier au lancement rapide	Diese Datei kann nicht zum Schnellstart hinzugefügt werden	No se puede añadir el archivo al inicio rápido
+加入「本地启动」	加入「本機啟動」	Add to quick launch	クイック起動に追加	빠른 실행에 추가	Ajouter au lancement rapide	Zum Schnellstart hinzufügen	Añadir al inicio rápido
+已在本地启动中	已在本機啟動中	Already in quick launch	追加済みです	이미 빠른 실행에 있습니다	Déjà dans le lancement rapide	Bereits im Schnellstart	Ya está en el inicio rápido
+已加入本地启动，可在首页「已固定」中打开	已加入本機啟動，可在首頁「已釘選」中開啟	Added to quick launch. Open it from Pinned on Home.	ホームのピン留めに追加しました	홈의 고정 목록에 추가됨	Ajouté aux éléments épinglés de l’accueil	Auf der Startseite angeheftet	Añadido a los elementos fijados en Inicio
+文件 Hash	檔案雜湊	File hashes	ファイルハッシュ	파일 해시	Empreintes de fichiers	Datei-Hashes	Hashes de archivos
+提取文件名称	擷取檔案名稱	Copy file names	ファイル名をコピー	파일 이름 복사	Copier les noms de fichiers	Dateinamen kopieren	Copiar nombres de archivo
+文件读取失败	檔案讀取失敗	Cannot read the file	ファイルを読み込めません	파일을 읽을 수 없습니다	Lecture du fichier impossible	Datei konnte nicht gelesen werden	No se puede leer el archivo
+正在计算文件 Hash…	正在計算檔案雜湊…	Calculating hashes…	ハッシュを計算中…	해시 계산 중…	Calcul des empreintes…	Hashes werden berechnet…	Calculando hashes…
+点击复制校验值，多选时附带文件名	按一下複製校驗值，多選時附上檔名	Click to copy. Multiple results include file names.	クリックでコピー。複数の場合はファイル名付き	클릭하여 복사합니다. 여러 파일은 이름도 포함됩니다	Cliquez pour copier avec les noms en cas de sélection multiple	Klicken zum Kopieren, bei Mehrfachauswahl mit Dateinamen	Pulsa para copiar. Para varios archivos se incluyen los nombres
+图片格式转换	圖片格式轉換	Convert image	画像形式を変換	이미지 변환	Convertir l’image	Bild umwandeln	Convertir imagen
+视频格式转换	影片格式轉換	Convert video	動画形式を変換	동영상 변환	Convertir la vidéo	Video umwandeln	Convertir vídeo
+音频格式转换	音訊格式轉換	Convert audio	音声形式を変換	오디오 변환	Convertir l’audio	Audio umwandeln	Convertir audio
+提取音频	擷取音訊	Extract audio	音声を抽出	오디오 추출	Extraire l’audio	Audio extrahieren	Extraer audio
+转为 {}	轉為 {}	Convert to {}	{} に変換	{} 형식으로 변환	Convertir en {}	In {} umwandeln	Convertir a {}
+正在转换音视频…	正在轉換影音…	Converting media…	メディアを変換中…	미디어 변환 중…	Conversion en cours…	Medien werden umgewandelt…	Convirtiendo medios…
+选择格式后在原目录生成新文件	選擇格式後在原目錄產生新檔案	Saves a new file in the same folder.	形式を選ぶと同じフォルダに新規保存します	형식 선택 시 원본 폴더에 새 파일 저장	Choisissez le format du nouveau fichier dans le dossier source	Format für neue Datei im Quellordner wählen	Elige el formato para crear un archivo en la carpeta original
+可选媒体插件	選用媒體外掛	Optional media plugins	オプションのメディアプラグイン	선택적 미디어 플러그인	Extensions média facultatives	Optionale Medien-Plugins	Complementos multimedia opcionales
+音视频转换 · FFmpeg	影音轉換 · FFmpeg	Media conversion · FFmpeg	メディア変換 · FFmpeg	미디어 변환 · FFmpeg	Conversion · FFmpeg	Konvertierung · FFmpeg	Conversión · FFmpeg
+视频解析 · yt-dlp	影片解析 · yt-dlp	Video links · yt-dlp	動画リンク解析 · yt-dlp	동영상 분석 · yt-dlp	Liens vidéo · yt-dlp	Videolinks · yt-dlp	Enlaces de vídeo · yt-dlp
+使用本机安装的工具。选中文件或公开链接后唤起面板，点击解析时才会访问链接。	使用本機安裝的工具。選取檔案或公開連結後喚起面板，按下解析才會存取連結。	Uses locally installed tools. Select files or a public link and open the panel. Only analyzing a link contacts the site.	インストール済みのツールを使用します。ファイルや公開リンクを選択しパネルを開きます。解析を押すとサイトに接続します。	설치한 도구를 사용합니다. 파일이나 공개 링크를 선택한 후 패널을 여세요. 분석 시 사이트에 접속합니다.	Utilise les outils installés. Ouvrez le panneau sur un fichier ou un lien public. Seule l’analyse ouvre la connexion.	Nutzt installierte Programme. Dateien oder öffentlichen Link auswählen und Panel öffnen. Erst zum Analysieren wird die Website aufgerufen.	Usa las herramientas instaladas. Abre el panel tras seleccionar archivos o un enlace público. El sitio se consulta al analizar el enlace.
+视频解析	影片解析	Inspect video	動画を解析	동영상 분석	Analyser la vidéo	Video analysieren	Analizar vídeo
+正在解析视频…	正在解析影片…	Inspecting video…	動画を解析中…	동영상 분석 중…	Analyse de la vidéo…	Video wird analysiert…	Analizando vídeo…
+选择格式下载到「下载」目录	選擇格式下載至「下載」目錄	Choose a format to save to Downloads	形式を選択してダウンロードに保存	형식을 선택하여 다운로드 폴더에 저장	Choisissez le format à télécharger	Format zum Speichern in Downloads auswählen	Elige el formato para guardar en Descargas
+正在下载视频…	正在下載影片…	Downloading video…	動画をダウンロード中…	동영상 다운로드 중…	Téléchargement de la vidéo…	Video wird heruntergeladen…	Descargando vídeo…
+请先等待当前任务结束或取消	請先等待目前工作結束或取消	Wait for the current job or cancel it first	現在の処理が完了するまで待つかキャンセルしてください	현재 작업이 끝날 때까지 기다리거나 취소하세요	Attendez la fin de la tâche ou annulez-la	Aktuellen Auftrag abwarten oder abbrechen	Espera a que termine la tarea o cancélala

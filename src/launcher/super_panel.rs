@@ -1,6 +1,9 @@
 //! 超级面板占用原快捷窗，先在前台应用中读取一次选区，再把焦点交给 RTools。
 mod dispatch;
+mod files;
+mod media;
 mod menu;
+mod online;
 mod preferences;
 mod reuse;
 mod settings;
@@ -55,6 +58,11 @@ pub(super) enum Event {
     UseTranslation,
     RestoreOriginal,
     Copy(bool),
+    File(u64, files::Action),
+    Hashed(u64, Result<Vec<rtools_tools::FileHashes>, String>),
+    Inspected(u64, Result<online::Info, String>),
+    Converted(u64, Result<String, String>),
+    DismissTransfer(u64),
     Tool(&'static str),
     Plugin(Item, u64),
     Reveal,
@@ -86,6 +94,7 @@ struct Session {
     highlighted: Option<usize>,
     files: Vec<PathBuf>,
     with_folder: bool,
+    file_page: files::Page,
     language: Language,
     reading: bool,
     translating: bool,
@@ -99,6 +108,8 @@ struct Session {
 pub(super) struct Panel {
     pub(super) direction: desktop::PanelDirection,
     session: Session,
+    // 转码在收起浮窗后继续。回到超级面板仍可取消或查看结果。
+    transfer: Option<files::Transfer>,
     revision: u64,
     // 更换选区或切换译文会改变 revision，但不会重新显示浮窗。
     #[cfg(windows)]
@@ -111,6 +122,7 @@ impl Panel {
         Self {
             direction: desktop::PanelDirection::default(),
             session: Session::default(),
+            transfer: None,
             revision: 0,
             #[cfg(windows)]
             opening: 0,
@@ -129,6 +141,7 @@ impl Panel {
     fn invalidate(&mut self) {
         self.revision = self.revision.wrapping_add(1);
         self.session.cancelled.store(true, Ordering::Release);
+        self.session.file_page = files::Page::default();
         self.session.reading = false;
         self.session.translating = false;
         self.session.result_view = ResultView::Inline;
@@ -177,7 +190,15 @@ fn should_translate(
     external
         && settings.automatic
         && !Service::from(settings).web(settings)
-        && matches!(selected, Ok(Selection::Text(text)) if text.len() <= MAX_TEXT && !text.trim().is_empty())
+        && matches!(selected, Ok(Selection::Text(text)) if text.len() <= MAX_TEXT
+            && !text.trim().is_empty() && !is_web_link(text))
+}
+
+// 链接可能携带私有查询参数。仅在用户主动点开、解析或翻译时交给对应服务。
+fn is_web_link(text: &str) -> bool {
+    text.trim().split_once("://").is_some_and(|(scheme, _)| {
+        scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http")
+    })
 }
 
 impl Launcher {
@@ -257,7 +278,15 @@ impl Launcher {
                 }
             }
             Event::Configure(change) => return self.configure_panel(change),
+            Event::Converted(ticket, result) => self.panel.finish_conversion(ticket, result),
+            Event::DismissTransfer(ticket) => self.panel.dismiss_transfer(ticket),
             _ if !self.visible || self.page != Page::Super => (),
+            Event::File(rev, action) if rev == self.panel.revision => {
+                return self.file_action(action);
+            }
+            Event::File(..) => (),
+            Event::Hashed(rev, result) => self.panel.finish_hash(rev, result),
+            Event::Inspected(rev, result) => self.panel.finish_inspection(rev, result),
             Event::Pin(item) => return self.launch(item),
             Event::Customize => return self.open_section(Section::Super, None),
             Event::Clear => {
@@ -293,6 +322,9 @@ impl Launcher {
 
     pub(super) fn panel_key(&mut self, key: Key, mods: Modifiers) -> Task<Msg> {
         match key.as_ref() {
+            Key::Named(Named::Escape) if self.panel.session.file_page.is_detail() => {
+                return self.file_action(files::Action::Back);
+            }
             Key::Named(Named::Escape) => self.hide(),
             Key::Named(Named::Enter) if mods.command() => {
                 return self.panel_action(Event::Translate);

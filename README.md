@@ -106,7 +106,11 @@ RTools 使用 Rust、Iced 和系统原生接口。日常搜索、内置工具和
 
 ![超级面板的默认工具网格](docs/panel.png)
 
-选中文字或文件后再唤起面板，可在只读预览下方选择翻译、文本对比或图片转换等操作。点左上角的返回箭头清除选区。在 Mac 上，读取选区需要辅助功能权限。也可以在面板内按 Ctrl / ⌘ + V 粘贴文字，或直接拖入文件。
+选中文字时可以翻译或处理文本。选中文件时，面板显示匹配的操作列表，可复制路径、提取文件名称、计算文件 Hash、加入本地启动，或转换 PNG、JPG、WebP 和 BMP 图片。在 Mac 上，读取选区需要辅助功能权限。也可在空面板按 Ctrl / ⌘ + V 粘贴文字或直接拖入文件。
+
+在「超级面板 → 可选媒体插件」分别开关 FFmpeg 转码和 yt-dlp 视频解析。需本机另行安装对应工具。选中视频可转格式或提取音频，选中公开网址后点「视频解析」可查看可用格式。详见[文件与媒体操作](docs/super-panel.md#可选媒体插件)。
+
+![选中文件后的超级面板](docs/panel-files.png)　![视频文件操作](docs/panel-video.png)
 
 默认设置下，短句可点标有 MyMemory 的翻译项在面板内查看译文，也可点「网页翻译」在浏览器中打开 Google 翻译。自动翻译默认关闭。开启并保存后，选中文字再唤起面板，底部会显示一行译文。点击可展开全文，右侧复制按钮可复制完整译文。主窗口的「超级面板」还可配置 Google Cloud Translation Basic、LibreTranslate、自定义 JSON、OpenAI 兼容、Responses、Claude、Gemini 和本机 Ollama。详见[接口配置和划词翻译指南](docs/super-panel.md)。
 
@@ -256,7 +260,7 @@ cargo clippy --locked -p rtools --all-targets --no-default-features -- -D warnin
 - `--smoke-market` 在标准版加载随附目录、安装「标签去重」并打开卸载确认页。全程离线，不执行该插件。
 - `--smoke-utools` 在标准版模拟拖入并确认导入随附的「文本小助手」，通过快捷搜索打开并运行，检查结果和明暗主题。
 - `--smoke-ocr` 将 192 × 60 的「专注计时」合成样例传给截图回调，用本机中文模型验证结果，再切换到图片转换。生成 `ocr-result.png` 和 `image-reuse.png`。
-- `--smoke-panel` 单独检查原文、底部单行译文、展开和复用、图片转换、双文件对比、JSON 格式化、空选区、长按中键和翻译设置。离屏模式还会生成向上展开、默认工具、键盘选择和未配置工具的预览。可用 `RTOOLS_SMOKE_LANGUAGE` 指定界面语言。Windows 检查模拟的外部点击通知，显式使用 `--smoke-visible` 时额外验证浮窗任务栏样式。使用固定样例，不读取真实选区、密钥或调用翻译服务。
+- `--smoke-panel` 单独检查原文、底部单行译文、展开和复用、图片转换、文件 Hash、音视频格式菜单、链接解析入口、双文件对比、JSON 格式化、空选区、长按中键和翻译设置。离屏模式还会生成向上展开、默认工具、键盘选择和未配置工具的预览。可用 `RTOOLS_SMOKE_LANGUAGE` 指定界面语言。Windows 检查模拟的外部点击通知，显式使用 `--smoke-visible` 时额外验证浮窗任务栏样式。使用固定样例，不读取真实选区、密钥或调用翻译服务。
 - Windows 可另外运行 `cargo test --locked -p rtools-desktop native_edit_selection -- --ignored`。它短暂显示自己的原生输入框，由另一进程核对选中文字、空光标和密码框。运行期间请保持测试窗口在前台。
 - Windows 鼠标交互测试使用 `cargo test --locked -p rtools-desktop native_panel_outside_click -- --ignored`。请在未设置 `RTOOLS_NO_HOTKEYS` 的终端运行，依次点击测试窗内的方框和右侧空白处。测试检查只有第二次点击发出关闭通知，且原窗口仍能收到点击。
 

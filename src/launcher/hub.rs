@@ -302,6 +302,9 @@ impl Launcher {
         ]
         .align_y(Center)
         .spacing(12);
+        if self.section == Section::Plugins && self.plugin.active_item().is_none() {
+            heading = heading.push(pill(tr("可选媒体插件"), Msg::Section(Section::Super)));
+        }
         if self.section == Section::Plugins
             && let Some(item) = self.plugin.active_item()
         {

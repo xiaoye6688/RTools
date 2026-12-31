@@ -12,6 +12,8 @@ use models::Picker;
 pub(in crate::launcher) enum Change {
     Gesture(&'static str),
     Favorite(&'static str),
+    Ffmpeg(bool),
+    YtDlp(bool),
     Provider(Service),
     Language(Language),
     Endpoint(String),
@@ -233,6 +235,14 @@ impl Launcher {
         let settings = &mut self.state.settings.super_panel;
         let draft = &mut self.panel.draft;
         match change {
+            Change::Ffmpeg(value) => {
+                settings.ffmpeg = value;
+                self.persist();
+            }
+            Change::YtDlp(value) => {
+                settings.yt_dlp = value;
+                self.persist();
+            }
             Change::Saved(result) if draft.saving => {
                 draft.saving = false;
                 match result {

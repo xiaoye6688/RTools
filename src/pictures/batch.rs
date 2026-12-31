@@ -121,7 +121,7 @@ impl Batch {
     }
 
     pub(super) fn view(&self, idle: bool) -> Element<'_, Msg> {
-        let hint = if self.target == ImageFormat::Jpeg {
+        let hint = if files::flatten_alpha(self.target) {
             tr("透明区域将填白")
         } else {
             tr("保留透明背景")
@@ -132,7 +132,10 @@ impl Batch {
             row![
                 text(title).font(BOLD).size(16),
                 space().width(Fill),
-                text(hint).size(13).style(secondary),
+                text(hint)
+                    .size(13)
+                    .style(secondary)
+                    .wrapping(text::Wrapping::WordOrGlyph),
                 format_picker(Some(self.target), idle)
             ]
             .align_y(Center)
@@ -172,13 +175,12 @@ impl Panel {
             return Task::none();
         }
         for path in &files {
-            match ImageFormat::from_path(path) {
-                Ok(ImageFormat::Png) if path.is_absolute() => (),
-                Ok(ImageFormat::Jpeg) if path.is_absolute() => target = ImageFormat::Png,
-                _ => {
-                    self.notice = tr("请提供 PNG、JPEG 图片的完整路径").into();
-                    return Task::none();
-                }
+            if !path.is_absolute() || !files::can_convert(path) {
+                self.notice = tr("请提供 PNG、JPEG、WebP 或 BMP 图片的完整路径").into();
+                return Task::none();
+            }
+            if !matches!(ImageFormat::from_path(path), Ok(ImageFormat::Png)) {
+                target = ImageFormat::Png;
             }
         }
         self.batch = Some(Batch::plan(files, target));
@@ -196,9 +198,7 @@ impl Panel {
                 batch.results.push(result);
             }
             _ if self.job.is_some() => return Task::none(),
-            Msg::Format(target @ (ImageFormat::Jpeg | ImageFormat::Png))
-                if batch.target != target =>
-            {
+            Msg::Format(target) if batch.target != target && files::extension(target).is_some() => {
                 let paths = batch
                     .entries
                     .iter()

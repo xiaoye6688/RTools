@@ -114,6 +114,12 @@ pub fn selected_file_size(path: &Path) -> Result<u64, String> {
     open_local(path, u64::MAX, TOO_LARGE).map(|(_, meta)| meta.len())
 }
 
+/// 供内置工具在工作线程流式读取用户选中的本地文件。返回只读句柄，不读取文件内容。
+/// 非普通文件、链接或路径验证失败时返回错误。插件输入仍走有总量限制的 read_selected_file。
+pub fn open_selected_file(path: &Path) -> Result<fs::File, String> {
+    open_local(path, u64::MAX, TOO_LARGE).map(|(file, _)| file)
+}
+
 fn open_local(path: &Path, limit: u64, too_large: &str) -> Result<(fs::File, Metadata), String> {
     let meta = validate(path)?;
     if meta.len() > limit {
@@ -332,6 +338,9 @@ mod tests {
         assert_eq!(fs::read(&file).unwrap(), [0, 1, 0, 255]);
         let oversized = fs::File::create(&file).unwrap();
         oversized.set_len(MAX_INPUT_BYTES as u64 + 1).unwrap();
+        let handle = open_selected_file(&file).unwrap();
+        assert_eq!(handle.metadata().unwrap().len(), MAX_INPUT_BYTES as u64 + 1);
+        assert!(open_selected_file(file.parent().unwrap()).is_err());
         assert_eq!(
             read_selected_file(&file, usize::MAX).unwrap_err(),
             TOO_LARGE

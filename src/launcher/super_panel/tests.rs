@@ -27,6 +27,7 @@ fn only_requested_external_nonempty_text_can_trigger_automatic_translation() {
     for selected in [
         Ok(Selection::Text(" \n".into())),
         Ok(Selection::Text("a".repeat(MAX_TEXT + 1))),
+        Ok(Selection::Text(" HtTpS://example.org/demo ".into())),
         Ok(Selection::Empty),
         Ok(Selection::WithFolder(vec!["folder".into()])),
         Ok(Selection::Files(vec!["test.txt".into()])),
@@ -62,7 +63,9 @@ fn automatic_result_fits_one_row_until_expanded_and_clears_with_selection() {
     );
     panel.finish(revision, Ok("late".into()));
     assert!(panel.session.output.is_none());
-    assert_eq!(panel.body_height(4), base);
+    let file_height = panel.body_height(4);
+    panel.finish(revision, Ok("late again".into()));
+    assert_eq!(panel.body_height(4), file_height);
 }
 
 #[test]
