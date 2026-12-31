@@ -63,6 +63,7 @@ cargo run --locked -p rtools -- --smoke-test --smoke-capture
 | `screenshot.png`、`qr-read.png`、`qr-back.png` | 识别合成二维码、返回原图，切换工具后释放图片 |
 | `clipboard*.png` | 用合成记录检查主题、收藏筛选和图片预览，不读取真实剪贴板 |
 | `monitor*.png` | 模拟进程列表的滚动、筛选、右键菜单和确认框，不结束真实进程 |
+| `about.png` | 展开关于卡片，验证项目链接和构建信息的布局，不启动浏览器 |
 | `startup-*.png`、`hotkey-*.png` | 模拟启动项与按键冲突，不改动系统配置 |
 | `update-*.png` | 模拟限流、下载与提醒状态，不访问 GitHub 或打开安装包 |
 
@@ -83,7 +84,7 @@ cargo run --locked -p rtools -- --smoke-test --smoke-capture
 | `--smoke-market` | 标准版离线加载随附目录、安装样例并打开卸载确认页，不执行插件 |
 | `--smoke-utools` | 标准版导入随附的 uTools 文本样例，从快捷搜索打开并执行 |
 
-可将 `RTOOLS_SMOKE_LANGUAGE` 设为 `zh-CN` 或 `en` 生成相应语言的主题、超级面板和剪贴板预览。
+可将 `RTOOLS_SMOKE_LANGUAGE` 设为 `zh-CN`、`en` 或其他已支持的语言代码，生成对应语言的主题、超级面板、剪贴板、设置及插件导入预览。
 
 ## 需要前台窗口的测试
 

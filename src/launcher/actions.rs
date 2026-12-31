@@ -134,6 +134,7 @@ impl Launcher {
             Msg::AutoStart(event) => self.auto_start_event(event),
             Msg::Background(event) => self.background_event(event),
             Msg::AppUpdate(event) => self.app_update(event),
+            Msg::About(event) => self.about.handle(event, self.smoke.is_some()),
             Msg::Save(seq) => {
                 if seq == self.saving {
                     self.flush()

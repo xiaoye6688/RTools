@@ -6,6 +6,7 @@ use rtools_utilities::AutoStartStatus as Status;
 
 impl Launcher {
     pub(super) fn smoke_open_settings(&mut self) -> Task<Msg> {
+        self.select_sample_language();
         let main = self.main_window.expect("主窗口已打开");
         assert!(!self.visible && main != self.window);
         let _ = self.update(Msg::Window(

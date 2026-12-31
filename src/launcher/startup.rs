@@ -217,6 +217,7 @@ impl Launcher {
             auto_start: Default::default(),
             editing_key: None,
             updates: Default::default(),
+            about: Default::default(),
             panel: super::super_panel::Panel::new(&state.settings.super_panel.translator),
             pictures: Default::default(),
             productivity: Default::default(),

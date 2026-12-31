@@ -1,5 +1,6 @@
 //! 应用状态与消息。各工具持有自己的面板，窗口协调和消息分发由此处负责。
 
+mod about;
 mod actions;
 mod auto_start;
 mod background;
@@ -136,6 +137,7 @@ enum Msg {
     AutoStart(auto_start::Event),
     Background(background::Event),
     AppUpdate(updates::Event),
+    About(about::Event),
     Save(u64),
     Tick,
     Organizer(organizer::Msg),
@@ -159,6 +161,7 @@ struct Launcher {
     auto_start: auto_start::AutoStart,
     editing_key: Option<hotkeys::Editor>,
     updates: updates::Updates,
+    about: about::Dialog,
     panel: super_panel::Panel,
     pictures: pictures::Panel,
     productivity: productivity::Panel,

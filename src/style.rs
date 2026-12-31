@@ -198,6 +198,7 @@ pub fn glyph<'a>(name: &str, size: u32) -> svg::Svg<'a> {
     let path = match name {
         "recent" => "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v5l4 2",
         "check" => "M5 12l4 4 10-10",
+        "info" => "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 11v5M12 7.5v.3",
         "search" => "M21 21l-5.3-5.3M18 10a8 8 0 1 1-16 0a8 8 0 1 1 16 0",
         "pin" => "M9 3h6m-5 0-1 8-3 3v1h12v-1l-3-3-1-8m-2 12v6",
         "hash" => "M10 3 6 21M18 3l-4 18M4 9h17M3 15h17",

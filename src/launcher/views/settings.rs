@@ -191,6 +191,7 @@ impl Launcher {
                         })
                     ),
                     pill(tr("插件中心"), Msg::Section(Section::Plugins)),
+                    pill(tr("关于 RTools"), crate::launcher::about::open()),
                     space(),
                     action(tr("退出程序"), Msg::Quit)
                 ]

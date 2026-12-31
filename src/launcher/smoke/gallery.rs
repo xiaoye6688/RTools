@@ -117,6 +117,7 @@ fn caption(page: &str) -> (&str, &str) {
         "ocr-result" => ("截图与识别", "文字识别结果"),
         "image" | "image-reuse" => ("截图与识别", "图片处理"),
         "settings" => ("设置", "应用设置"),
+        "about" => ("设置", "关于 RTools"),
         "hotkey-editor" => ("快捷键", "编辑快捷键"),
         "hotkey-conflict" => ("快捷键", "组合键冲突提示"),
         "hotkey-custom" => ("快捷键", "自定义快捷键"),

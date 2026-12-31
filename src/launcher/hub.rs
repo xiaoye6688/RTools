@@ -67,6 +67,21 @@ impl Launcher {
             }
         }
         if Some(id) == self.main_window {
+            if self.about.visible() {
+                return match event {
+                    Event::Window(Window::CloseRequested) => self.close_main(),
+                    Event::Keyboard(KeyPressed {
+                        key: Key::Named(iced::keyboard::key::Named::Escape),
+                        ..
+                    }) => self.handle(super::about::close()),
+                    Event::Keyboard(KeyPressed {
+                        key: Key::Character(c),
+                        modifiers,
+                        ..
+                    }) if modifiers.command() && c == "w" => self.close_main(),
+                    _ => Task::none(),
+                };
+            }
             return match event {
                 Event::Keyboard(pressed @ KeyPressed { .. }) if self.editing_key.is_some() => {
                     self.record_hotkey(pressed)
@@ -165,6 +180,7 @@ impl Launcher {
     pub(super) fn close_main(&mut self) -> Task<Msg> {
         self.background_ui.editing = None;
         self.editing_key = None;
+        self.about.dismiss();
         self.updates.leave_settings();
         self.panel
             .reset_draft(&self.state.settings.super_panel.translator);
@@ -182,6 +198,7 @@ impl Launcher {
     pub(super) fn open_section(&mut self, section: Section, target: Option<&str>) -> Task<Msg> {
         self.background_ui.editing = None;
         self.editing_key = None;
+        self.about.dismiss();
         if self.section != section {
             self.updates.leave_settings();
             self.panel
@@ -272,7 +289,7 @@ impl Launcher {
                 links,
                 Space::new().height(Fill),
                 line(),
-                version,
+                row![version, super::about::info_button()].align_y(Center),
             ]
             .spacing(18),
         )
@@ -356,11 +373,11 @@ impl Launcher {
         ]
         .width(Fill)
         .height(Fill);
-        container(self.with_background(rtools_store::Surface::Main, main))
+        let body = container(self.with_background(rtools_store::Surface::Main, main))
             .width(Fill)
             .height(Fill)
-            .style(|theme| container::Style::default().background(palette(theme).bg))
-            .into()
+            .style(|theme| container::Style::default().background(palette(theme).bg));
+        self.about.overlay(body.into())
     }
 
     fn workspace(&self) -> Element<'_, Msg> {

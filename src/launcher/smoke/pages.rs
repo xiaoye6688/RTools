@@ -58,6 +58,7 @@ pub(super) const PAGES: &[&str] = &[
     "workspace",
     "workspace-menu",
     "settings",
+    "about",
     "hotkey-editor",
     "hotkey-conflict",
     "hotkey-custom",

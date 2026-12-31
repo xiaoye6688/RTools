@@ -14,6 +14,8 @@ impl Launcher {
         assert!(self.smoke.is_some() && self.section == Section::Settings);
         match page {
             "hotkey-editor" => {
+                let _ = self.update(crate::launcher::about::close());
+                assert!(!self.about.visible());
                 let _ = self.edit_hotkey(Event::Begin(Target::Search));
                 let key = Key::Character("k".into());
                 self.update(Msg::Window(
