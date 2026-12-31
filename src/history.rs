@@ -1,11 +1,13 @@
 //! 本地剪贴板历史。监听状态由主程序控制，打开面板不会自行开始记录。
+mod cards;
+mod preview;
 mod view;
 
 use iced::{
     Task,
     widget::{operation, scrollable},
 };
-use rtools_clipboard::{Entry, History, Kind};
+use rtools_clipboard::{Entry, History, Kind, SavedImage};
 use rtools_i18n::tr;
 use std::path::PathBuf;
 
@@ -41,11 +43,15 @@ pub enum Msg {
     CopyPaths(u64),
     Pin(u64),
     Preview(u64),
+    Loaded(u64, u64, Result<preview::Content, String>),
+    KeepImage(u64),
+    ImageSaved(u64, u64, Result<SavedImage, String>),
     AskRemove(u64),
     ConfirmRemove(u64),
     AskClear,
     Cancel,
     ConfirmClear,
+    ClearUnpinned,
 }
 
 // 记录的顺序会随系统剪贴板变化。预览和确认始终绑定记录 ID。
@@ -64,6 +70,9 @@ pub struct Panel {
     filter: Filter,
     selection: Selection,
     feedback: Option<String>,
+    preview: Option<Result<preview::Content, String>>,
+    generation: u64,
+    saving: bool,
 }
 
 impl Panel {
@@ -88,18 +97,70 @@ impl Panel {
         }
     }
 
+    /// 切换记录开关时释放预览数据，使旧后台结果失效。
+    pub(crate) fn reset(&mut self) {
+        *self = Self {
+            generation: self.generation.wrapping_add(1),
+            ..Self::default()
+        };
+    }
+
     pub fn open(&mut self) -> Task<Msg> {
-        *self = Self::default();
+        self.reset();
         focus_start()
+    }
+
+    /// 离屏预览需等后台解码完成后再取图。
+    pub(crate) fn image_preview_ready(&self) -> bool {
+        matches!(self.preview, Some(Ok(preview::Content::Image(_))))
+    }
+
+    fn accepts_result(&self, history: &History, id: u64, generation: u64) -> bool {
+        self.generation == generation
+            && self.selection == Selection::Preview(id)
+            && history.entries().iter().any(|entry| entry.id == id)
     }
 
     pub fn update(&mut self, msg: Msg, history: Option<&mut History>) -> Task<Msg> {
         let Some(history) = history else {
             return Task::none();
         };
-        self.feedback = None;
-        let selection = std::mem::take(&mut self.selection);
+        // 异步回调和复制操作保留当前选择。其他交互使旧请求失效。
+        let selection = self.selection;
+        if !matches!(
+            msg,
+            Msg::Loaded(..)
+                | Msg::ImageSaved(..)
+                | Msg::KeepImage(_)
+                | Msg::Copy(_)
+                | Msg::CopyPaths(_)
+        ) {
+            self.generation = self.generation.wrapping_add(1);
+            self.selection = Selection::None;
+            self.preview = None;
+            self.saving = false;
+            self.feedback = None;
+        }
         match msg {
+            Msg::Loaded(id, generation, result) => {
+                if self.accepts_result(history, id, generation) {
+                    self.preview = Some(result);
+                }
+                return Task::none();
+            }
+            Msg::ImageSaved(id, generation, result) => {
+                if self.saving && self.accepts_result(history, id, generation) {
+                    self.saving = false;
+                    self.feedback = Some(
+                        match result.and_then(|image| history.keep_image(id, image)) {
+                            Ok(()) => tr("已保留图片副本").to_owned(),
+                            Err(error) => error,
+                        },
+                    );
+                }
+                return Task::none();
+            }
+            Msg::KeepImage(id) => return self.keep_image(history, id),
             Msg::Enable => return self.open(),
             Msg::Search(query) => {
                 self.query = query;
@@ -113,38 +174,27 @@ impl Panel {
                 self.filter = filter;
                 return focus_start();
             }
-            Msg::Copy(id) => {
-                if selection == Selection::Preview(id) {
-                    self.selection = selection;
+            Msg::Copy(id)
+                if matches!(selection, Selection::None | Selection::Remove(_))
+                    || selection == Selection::Preview(id) =>
+            {
+                if matches!(selection, Selection::Remove(_)) {
+                    self.selection = Selection::None;
                 }
-                self.feedback = Some(match history.copy(id) {
-                    Ok(()) => tr("已复制到系统剪贴板").into(),
-                    Err(error) => error,
-                });
+                self.feedback = Some(history.copy_feedback(id).unwrap_or_else(|error| error));
+                return operation::focus(SEARCH);
             }
-            Msg::CopyPaths(id) if selection == Selection::Preview(id) => {
-                self.selection = selection;
-                let paths = history
-                    .entries()
-                    .iter()
-                    .find(|e| e.id == id)
-                    .and_then(Entry::files);
-                let copied = paths
-                    .ok_or_else(|| tr("文件记录已失效").to_string())
-                    .and_then(path_lines)
-                    .and_then(|value| rtools_clipboard::copy_text(&value));
-                self.feedback = Some(match copied {
-                    Ok(()) => tr("已复制文件路径").into(),
-                    Err(error) => error,
-                });
+            Msg::CopyPaths(id) if selection == Selection::Preview(id) && !history.is_sample() => {
+                self.feedback = Some(copy_paths(history, id).unwrap_or_else(|error| error));
+                return operation::focus(SEARCH);
             }
             Msg::Pin(id) => {
                 if history.toggle_pin(id) {
                     self.feedback = Some(
                         if history.entries().iter().any(|e| e.id == id && e.pinned) {
-                            tr("已固定").into()
+                            tr("已收藏").into()
                         } else {
-                            tr("已取消固定").into()
+                            tr("已取消收藏").into()
                         },
                     );
                     return focus_start();
@@ -156,6 +206,7 @@ impl Panel {
                 return Task::batch([
                     operation::focus(SEARCH),
                     operation::snap_to(PREVIEW, scrollable::RelativeOffset::START),
+                    preview::load(history, id, self.generation),
                 ]);
             }
             Msg::AskRemove(id) => self.selection = Selection::Remove(id),
@@ -170,17 +221,40 @@ impl Panel {
             Msg::Cancel => return operation::focus(SEARCH),
             Msg::ConfirmClear if selection == Selection::Clear => {
                 history.clear();
-                *self = Self::default();
+                let focus = self.open();
                 self.feedback = Some(tr("已清空本地历史，系统剪贴板内容未变").into());
-                return focus_start();
+                return focus;
             }
-            Msg::ConfirmClear | Msg::ConfirmRemove(_) | Msg::CopyPaths(_) => {}
+            Msg::ClearUnpinned if selection == Selection::Clear => {
+                let changed = history.clear_unpinned();
+                let focus = self.open();
+                if changed {
+                    self.feedback = Some(tr("已清空未收藏的记录").into());
+                }
+                return focus;
+            }
+            Msg::ConfirmClear
+            | Msg::ClearUnpinned
+            | Msg::ConfirmRemove(_)
+            | Msg::CopyPaths(_)
+            | Msg::Copy(_) => {}
         }
         Task::none()
     }
 }
 
 // “复制路径”只在文件预览中显式触发。默认复制仍保留系统文件列表类型。
+fn copy_paths(history: &History, id: u64) -> Result<String, String> {
+    let paths = history
+        .entries()
+        .iter()
+        .find(|e| e.id == id)
+        .and_then(Entry::files)
+        .ok_or_else(|| tr("文件记录已失效").to_string())?;
+    rtools_clipboard::copy_text(&path_lines(paths)?)?;
+    Ok(tr("已复制文件路径").into())
+}
+
 fn path_lines(paths: &[PathBuf]) -> Result<String, String> {
     paths
         .iter()
@@ -200,75 +274,4 @@ fn focus_start() -> Task<Msg> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn file_paths_as_text_keep_spaces_and_order_without_a_trailing_newline() {
-        let paths = [
-            PathBuf::from("中文 文件.txt"),
-            PathBuf::from("b.txt"),
-            PathBuf::from("已固定"),
-        ];
-        assert_eq!(path_lines(&paths).unwrap(), "中文 文件.txt\nb.txt\n已固定");
-    }
-
-    // History::new 只打开临时数据目录。这里不调用 poll 或复制接口。
-    #[test]
-    fn clearing_search_keeps_filter_and_disarms_stale_actions() {
-        let tmp = tempfile::tempdir().unwrap();
-        let mut history = History::new(tmp.path().to_owned());
-        let mut panel = Panel::default();
-        let _ = panel.update(Msg::Filter(Filter::Pinned), Some(&mut history));
-        let _ = panel.update(Msg::Search("示例".into()), Some(&mut history));
-        let _ = panel.update(Msg::AskRemove(31), Some(&mut history));
-        assert!(panel.selection == Selection::Remove(31));
-        let _ = panel.update(Msg::ClearSearch, Some(&mut history));
-        assert!(panel.query.is_empty());
-        assert_eq!(panel.filter, Filter::Pinned);
-        let _ = panel.update(Msg::ConfirmRemove(31), Some(&mut history));
-        assert!(panel.feedback.is_none());
-        let preview = panel.update(Msg::Preview(22), Some(&mut history));
-        assert_eq!(preview.units(), 2, "需要同时恢复回车焦点和滚动位置");
-        let _ = panel.update(Msg::Filter(Filter::All), Some(&mut history));
-        assert!(panel.selection == Selection::None);
-    }
-
-    #[test]
-    fn back_closes_preview_before_clearing_search_and_filter() {
-        let tmp = tempfile::tempdir().unwrap();
-        let mut history = History::new(tmp.path().to_owned());
-        let mut panel = Panel::default();
-        for message in [
-            Msg::Filter(Filter::Pinned),
-            Msg::Search("关键词".into()),
-            Msg::Preview(87),
-        ] {
-            let _ = panel.update(message, Some(&mut history));
-        }
-        assert!(panel.preview_copy(&history).is_none());
-        let _ = panel.update(panel.back_action().unwrap(), Some(&mut history));
-        assert_eq!(panel.query, "关键词");
-        let _ = panel.update(panel.back_action().unwrap(), Some(&mut history));
-        assert!(panel.query.is_empty() && panel.filter == Filter::Pinned);
-        let _ = panel.update(panel.back_action().unwrap(), Some(&mut history));
-        assert!(panel.filter == Filter::All && panel.back_action().is_none());
-    }
-
-    #[test]
-    fn removal_requires_the_same_id_and_a_missing_entry_reports_failure() {
-        let tmp = tempfile::tempdir().unwrap();
-        let mut history = History::new(tmp.path().to_owned());
-        let mut panel = Panel::default();
-        let _ = panel.update(Msg::AskRemove(31), Some(&mut history));
-        let _ = panel.update(Msg::ConfirmRemove(32), Some(&mut history));
-        assert!(panel.feedback.is_none());
-        let _ = panel.update(Msg::AskClear, Some(&mut history));
-        let _ = panel.update(Msg::Cancel, Some(&mut history));
-        let _ = panel.update(Msg::ConfirmClear, Some(&mut history));
-        assert!(panel.feedback.is_none());
-        let _ = panel.update(Msg::AskRemove(31), Some(&mut history));
-        let _ = panel.update(Msg::ConfirmRemove(31), Some(&mut history));
-        assert_eq!(panel.feedback.as_deref(), Some("这条记录已失效"));
-    }
-}
+mod tests;

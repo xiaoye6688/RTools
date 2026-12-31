@@ -179,9 +179,13 @@ When the title bar shows a copy shortcut, press Ctrl / ⌘ + Shift + C to copy t
 | Screenshot, Image to text, Convert images | Capture a region or the full screen, then extract text, convert the image, or scan a QR code. The recognition result stays available when you switch between OCR and conversion for the same image. |
 | ZIP archives | Keep separate input and output paths for compression and extraction. Pass the result of one operation to the other. RTools asks for confirmation before writing a new file or directory. |
 | Notes, Tasks, Calendar, Focus timer | Undo the last deletion in Notes or Tasks. Enter event times as `930`, `0930`, or `9:30`. Set separate durations for focus sessions and breaks. |
-| Clipboard history, Snippets, Emoji | Preview text and file paths, then copy the full text, files, or paths as needed. Save and copy snippets. Filter emoji by category and keyword together. |
+| Clipboard history, Snippets, Emoji | Filter by type or favorites. Preview text, images and files. Keep a separate image copy of a single PNG or JPEG. Save and copy snippets. Filter emoji by category and keyword together. |
 
 See the [tool reference](crates/tools/README.md) for input examples and limits.
+
+**Clipboard history** lets you filter by type or favorites. Click an item to preview it and press Enter to copy it. Missing files are marked and skipped when you copy a group. File entries store paths by default. To keep a separate copy of a single PNG or JPEG, open the preview and choose **Keep an image copy**. You can keep favorites when clearing history.
+
+![Clipboard history with filters, previews and favorites](docs/clipboard-en.png)
 
 **Encode/decode** defaults to Base64 and also supports URL, Hex, and Unicode. Switching between **Encode** and **Decode** keeps your format and input. Click **Reverse** to run the inverse operation on the result. Hash, HMAC, and UUID each have their own controls.
 

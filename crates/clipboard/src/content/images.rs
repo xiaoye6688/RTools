@@ -70,6 +70,26 @@ pub(crate) fn decode_png(data: &[u8]) -> Result<ImageData<'static>, String> {
     decode_image(data, ImageFormat::Png).ok_or_else(|| tr("图片无效或过大").into())
 }
 
+pub(crate) fn file_image(bytes: &[u8]) -> Option<Content> {
+    if bytes.len() > MAX_PNG {
+        return None;
+    }
+    let decoded = match image::guess_format(bytes).ok()? {
+        ImageFormat::Png => {
+            let decoder =
+                image::codecs::png::PngDecoder::with_limits(Cursor::new(bytes), image_limits())
+                    .ok()?;
+            if decoder.is_apng().ok()? {
+                return None;
+            }
+            decode_pixels(decoder)?
+        }
+        ImageFormat::Jpeg => decode_image(bytes, ImageFormat::Jpeg)?,
+        _ => return None,
+    };
+    encode_image(decoded)
+}
+
 fn image_limits() -> Limits {
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE as u32);
@@ -98,10 +118,15 @@ fn decode_pixels(mut decoder: impl ImageDecoder) -> Option<ImageData<'static>> {
         return None;
     }
     decoder.set_limits(image_limits()).ok()?;
-    let rgba = DynamicImage::from_decoder(decoder).ok()?.into_rgba8();
+    let orientation = decoder.orientation().ok();
+    let mut image = DynamicImage::from_decoder(decoder).ok()?;
+    if let Some(orientation) = orientation {
+        image.apply_orientation(orientation);
+    }
+    let rgba = image.into_rgba8();
     Some(ImageData {
-        width,
-        height,
+        width: rgba.width() as usize,
+        height: rgba.height() as usize,
         bytes: rgba.into_raw().into(),
     })
 }

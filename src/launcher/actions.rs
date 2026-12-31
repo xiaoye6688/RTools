@@ -392,6 +392,7 @@ impl Launcher {
                 };
             }
             OptionKey::Clipboard => {
+                self.clips.reset();
                 settings.clipboard = !settings.clipboard;
                 self.history = settings.clipboard.then(new_history);
             }

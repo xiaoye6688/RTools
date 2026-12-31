@@ -1,14 +1,19 @@
 //! Opt-in clipboard history. Creating a History never reads the system clipboard.
 //! Only poll while the setting is enabled; drop it to stop collection.
 mod content;
+mod pictures;
 mod platform;
+mod sample;
 mod storage;
 
 use content::Content;
 pub use content::{Entry, Kind, copy_png, copy_rgba, copy_text, read_text};
+pub use pictures::SavedImage;
 use rtools_i18n::{tr, trf};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_ENTRIES: usize = 300;
 const MAX_BYTES: usize = 32 * 1024 * 1024;
@@ -19,7 +24,7 @@ pub struct History {
     next_id: u64,
     sequence: Option<u64>,
     capture: Option<JoinHandle<platform::Read>>,
-    storage: storage::Store,
+    storage: Option<storage::Store>,
     error: Option<String>,
 }
 
@@ -33,13 +38,18 @@ impl History {
             next_id,
             sequence: None,
             capture: None,
-            storage,
+            storage: Some(storage),
             error,
         }
     }
 
     pub fn entries(&self) -> &[Entry] {
         &self.entries
+    }
+
+    /// 离屏自检样本不具备文件与剪贴板操作权限。
+    pub fn is_sample(&self) -> bool {
+        self.storage.is_none()
     }
 
     pub fn last_error(&self) -> Option<&str> {
@@ -51,7 +61,10 @@ impl History {
     /// both run off the UI thread, with at most one pending capture.
     pub fn poll(&mut self) -> bool {
         let mut changed = false;
-        if let Some(err) = self.storage.failure() {
+        let Some(storage) = &self.storage else {
+            return false;
+        };
+        if let Some(err) = storage.failure() {
             self.error = Some(err);
             changed = true;
         }
@@ -107,6 +120,12 @@ impl History {
 
     /// Restore through the native format, never a stringified file list or image placeholder.
     pub fn copy(&self, id: u64) -> Result<(), String> {
+        self.copy_feedback(id).map(drop)
+    }
+
+    /// 用户要求复制后才写系统剪贴板。部分文件失效时报告成功数和跳过数。
+    /// 全部失效或写入失败时返回错误，样本历史禁止访问系统剪贴板。
+    pub fn copy_feedback(&self, id: u64) -> Result<String, String> {
         self.entries
             .iter()
             .find(|entry| entry.id == id)
@@ -146,8 +165,21 @@ impl History {
         self.sequence = None;
         let had_data = !self.entries.is_empty();
         self.entries.clear();
-        self.error = self.storage.clear().err();
+        self.error = self.storage.as_mut().and_then(|store| store.clear().err());
         had_data
+    }
+
+    /// 只清除未收藏的记录，保留收藏、原文件和系统剪贴板。
+    pub fn clear_unpinned(&mut self) -> bool {
+        self.capture = None;
+        self.sequence = None;
+        let pins = self.pinned_len();
+        if pins == self.entries.len() {
+            return false;
+        }
+        self.entries.truncate(pins);
+        self.persist();
+        true
     }
 
     fn pinned_len(&self) -> usize {
@@ -155,16 +187,23 @@ impl History {
     }
 
     fn record(&mut self, value: Content) -> bool {
+        self.record_at(Arc::new(value), now())
+    }
+
+    fn record_at(&mut self, value: Arc<Content>, copied_at: Option<u64>) -> bool {
         if !value.acceptable() {
             return false;
         }
         let pins = self.pinned_len();
         if let Some(idx) = self.entries.iter().position(|entry| entry.same_as(&value)) {
-            if idx <= pins {
+            if idx <= pins && self.entries[idx].copied_at == copied_at {
                 return false;
             }
-            let existing = self.entries.remove(idx);
-            self.entries.insert(pins, existing);
+            self.entries[idx].copied_at = copied_at;
+            if idx > pins {
+                let existing = self.entries.remove(idx);
+                self.entries.insert(pins, existing);
+            }
         } else {
             let cost = value.cost();
             let mut total = self.entries.iter().map(Entry::cost).sum::<usize>() + cost;
@@ -174,7 +213,8 @@ impl History {
             while total > MAX_BYTES || self.entries.len() >= MAX_ENTRIES {
                 total -= self.entries.pop().unwrap().cost();
             }
-            self.entries.insert(pins, Entry::new(self.next_id, value));
+            self.entries
+                .insert(pins, Entry::captured(self.next_id, value, copied_at));
             self.next_id += 1;
         }
         self.persist();
@@ -182,8 +222,17 @@ impl History {
     }
 
     fn persist(&mut self) {
-        self.error = self.storage.save(&self.entries).err();
+        if let Some(store) = &mut self.storage {
+            self.error = store.save(&self.entries).err();
+        }
     }
+}
+
+fn now() -> Option<u64> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_secs())
 }
 
 #[cfg(test)]

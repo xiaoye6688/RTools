@@ -171,7 +171,9 @@ impl Launcher {
     }
 
     pub(super) fn tick(&mut self) -> Task<Msg> {
-        if let Some(history) = self.history.as_mut() {
+        if self.smoke.is_none()
+            && let Some(history) = self.history.as_mut()
+        {
             history.poll();
         }
         // Refresh a query submitted before the initial index was ready.

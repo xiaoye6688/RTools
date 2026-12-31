@@ -86,7 +86,7 @@ src/
 | [desktop](../crates/desktop/src/lib.rs) | 单实例、托盘、热键、鼠标手势、系统窗口、前台选区、进程结束和当前 Wi-Fi 访问 |
 | [utilities](../crates/utilities/src/lib.rs) | 截图、取色、系统信息、自启和系统凭据 |
 | [translate](../crates/translate/src/lib.rs) | 地址校验、语种推断、普通和 AI 翻译协议、模型列表获取与分页、HTTP 请求和响应解析 |
-| [clipboard](../crates/clipboard/src/lib.rs) | 剪贴板数据、格式转换与历史管理 |
+| [clipboard](../crates/clipboard/src/lib.rs) | 剪贴板历史、时间与收藏、失效文件回放、显式图片副本和隔离样本 |
 | [ocr](../crates/ocr/src/lib.rs) | 图片解码限制与平台文字识别 |
 | [market](../crates/market/src/lib.rs) | 独立目录、随附示例、安装校验、升级与中断恢复 |
 | [plugins](../crates/plugins/src/lib.rs) | RTools 声明式 JS 与 uTools 文本插件的发现、预检、执行及存储，ZIP 和 UPX 解析 |

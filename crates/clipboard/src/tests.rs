@@ -1,10 +1,12 @@
 //! Synthetic inputs only. Never inspect the desktop clipboard or call History::poll here.
+mod replay;
+
 use super::*;
 use crate::content::{MAX_FILES, MAX_PNG, MAX_TEXT, decode_png, encode_image};
 use std::fs;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-struct Sandbox(PathBuf);
+pub(crate) struct Sandbox(pub(crate) PathBuf);
 
 #[test]
 fn invalid_screen_crops_fail_before_accessing_the_clipboard() {
@@ -14,7 +16,7 @@ fn invalid_screen_crops_fail_before_accessing_the_clipboard() {
 }
 
 impl Sandbox {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         static ID: AtomicUsize = AtomicUsize::new(0);
         let suffix = ID.fetch_add(1, Ordering::Relaxed);
         let nanos = std::time::SystemTime::now()
@@ -92,9 +94,11 @@ fn pins_are_stable_and_recopy_moves_an_existing_item() {
     assert!(history.record(text("第二条")));
     assert!(history.record(text("第三条")));
     assert!(history.toggle_pin(1));
-    assert!(!history.record(text("第一条")));
+    let first = history.entries()[0].copied_at;
+    assert!(!history.record_at(Arc::new(text("第一条")), first));
     assert!(history.record(text("第二条")));
-    assert!(!history.record(text("第二条")));
+    let second = history.entries()[1].copied_at;
+    assert!(!history.record_at(Arc::new(text("第二条")), second));
     let ids = |h: &History| h.entries().iter().map(|e| e.id).collect::<Vec<_>>();
     assert_eq!(ids(&history), vec![1, 2, 3]);
     assert!(history.toggle_pin(3));

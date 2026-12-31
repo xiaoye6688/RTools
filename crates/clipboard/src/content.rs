@@ -1,4 +1,7 @@
 mod images;
+mod replay;
+#[cfg(test)]
+pub(crate) use replay::restore_files;
 
 use arboard::Clipboard;
 #[cfg(windows)]
@@ -6,7 +9,7 @@ pub(crate) use images::decode_dib;
 #[cfg(target_os = "macos")]
 pub(crate) use images::decode_image;
 use images::thumbnail_dimensions;
-pub(crate) use images::{decode_png, dimensions_allowed, encode_image};
+pub(crate) use images::{decode_png, dimensions_allowed, encode_image, file_image};
 use rtools_i18n::{tr, trf};
 
 use std::{
@@ -35,6 +38,11 @@ pub struct Entry {
     #[cfg_attr(windows, serde(skip))]
     pub text: String,
     pub pinned: bool,
+    /// 最近一次复制的 Unix 秒数；旧记录时间未知时为 None。
+    #[cfg_attr(windows, serde(skip))]
+    pub copied_at: Option<u64>,
+    #[cfg_attr(windows, serde(skip))]
+    pub(crate) sample: bool,
     data: Arc<Content>,
 }
 
@@ -51,11 +59,17 @@ impl fmt::Debug for Entry {
 
 impl Entry {
     pub(crate) fn new(id: u64, value: Content) -> Self {
+        Self::captured(id, Arc::new(value), None)
+    }
+
+    pub(crate) fn captured(id: u64, value: Arc<Content>, copied_at: Option<u64>) -> Self {
         Self {
             id,
             text: value.caption(),
             pinned: false,
-            data: Arc::new(value),
+            copied_at,
+            sample: false,
+            data: value,
         }
     }
 
@@ -129,23 +143,6 @@ impl Entry {
             Some(paths)
         } else {
             None
-        }
-    }
-
-    pub(crate) fn restore(&self) -> Result<(), String> {
-        match &*self.data {
-            Content::Text(value) => copy_text(value),
-            Content::Image { png, .. } => copy_png(png),
-            Content::Files(files) => {
-                // Preserve an Explorer/Finder copy. Never turn it into a move, or a pasted command.
-                if files.iter().any(|p| !p.exists()) {
-                    return Err(tr("部分文件已移动或无权访问，未更改剪贴板").into());
-                }
-                clipboard()?
-                    .set()
-                    .file_list(files)
-                    .map_err(|_| tr("复制文件列表失败").into())
-            }
         }
     }
 

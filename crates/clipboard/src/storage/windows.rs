@@ -23,6 +23,7 @@ use windows_sys::Win32::{
 
 pub(crate) const FILE_NAME: &str = "clipboard-v1.bin";
 const MAX_ARCHIVE: usize = MAX_BYTES + 4 * 1024 * 1024;
+const TIMESTAMPS: &[u8] = b"RTools-time-v1";
 const READ_FAILURE: &str = "无法读取加密剪贴板历史，已保留原文件。清空历史后可重新保存";
 const WRITE_FAILURE: &str = "无法保存加密剪贴板历史，请检查数据目录权限";
 const NO_WORKER: &str = "剪贴板存储任务不可用，本次更改未保存";
@@ -117,9 +118,21 @@ fn load(path: &Path) -> Result<Vec<Entry>, ()> {
         .read_to_end(&mut bytes)
         .map_err(|_| ())?;
     let payload = protect(&bytes, false)?;
-    let mut entries: Vec<Entry> = postcard::from_bytes(&payload).map_err(|_| ())?;
+    let (mut entries, extra): (Vec<Entry>, _) =
+        postcard::take_from_bytes(&payload).map_err(|_| ())?;
     if entries.len() > MAX_ENTRIES || entries.iter().map(Entry::cost).sum::<usize>() > MAX_BYTES {
         return Err(());
+    }
+    // 旧版只有 Vec<Entry>。时间表追加在同一个加密载荷末尾，不更改条目原有编码。
+    if !extra.is_empty() {
+        let times = extra.strip_prefix(TIMESTAMPS).ok_or(())?;
+        if times.len() != entries.len() * 8 {
+            return Err(());
+        }
+        for (entry, value) in entries.iter_mut().zip(times.as_chunks::<8>().0) {
+            let seconds = u64::from_le_bytes(*value);
+            entry.copied_at = (seconds != 0).then_some(seconds);
+        }
     }
     let mut ids = HashSet::new();
     let mut pins = 0;
@@ -145,7 +158,11 @@ fn save(path: &Path, entries: &[Entry]) -> Result<(), ()> {
             Err(_) => Err(()),
         };
     }
-    let payload = postcard::to_allocvec(entries).map_err(|_| ())?;
+    let mut payload = postcard::to_allocvec(entries).map_err(|_| ())?;
+    payload.extend_from_slice(TIMESTAMPS);
+    for entry in entries {
+        payload.extend_from_slice(&entry.copied_at.unwrap_or(0).to_le_bytes());
+    }
     let encrypted = protect(&payload, true)?;
     fs::create_dir_all(path.parent().ok_or(())?).map_err(|_| ())?;
     let nonce = SystemTime::now()
@@ -212,4 +229,32 @@ fn protect(input: &[u8], encrypt: bool) -> Result<Vec<u8>, ()> {
         LocalFree(output.pbData.cast());
         result.ok_or(())
     }
+}
+
+#[test]
+fn legacy_encrypted_entries_load_without_fabricating_times() {
+    use crate::{content::Content, tests::Sandbox};
+    let dir = Sandbox::new();
+    let path = dir.0.join(FILE_NAME);
+    // v1 按 ID、固定状态、内容依次序列化，不包含标题或时间。
+    let legacy = vec![
+        (7_u64, true, Content::Text("保留收藏".into())),
+        (3_u64, false, Content::Text("旧记录".into())),
+    ];
+    let original = postcard::to_allocvec(&legacy).unwrap();
+    fs::write(&path, protect(&original, true).unwrap()).unwrap();
+    let mut entries = load(&path).unwrap();
+    assert_eq!(entries.len(), 2);
+    assert!(entries[0].pinned && entries[0].copied_at.is_none());
+    entries[0].copied_at = Some(1000);
+    save(&path, &entries).unwrap();
+    let decrypted = protect(&fs::read(&path).unwrap(), false).unwrap();
+    assert!(decrypted.starts_with(&original));
+    let loaded = load(&path).unwrap();
+    assert_eq!((loaded[0].id, loaded[0].copied_at), (7, Some(1000)));
+    assert_eq!(loaded[1].copied_at, None);
+    assert_eq!(loaded[1].full_text(), Some("旧记录"));
+    let damaged = &decrypted[..decrypted.len() - 1];
+    fs::write(&path, protect(damaged, true).unwrap()).unwrap();
+    assert!(load(&path).is_err());
 }

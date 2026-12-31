@@ -141,6 +141,14 @@ impl Launcher {
             Step::Capture => window::screenshot(id).map(|frame| Msg::Smoke(Step::Frame(frame))),
             Step::Frame(frame) => {
                 run.save_frame(&frame).expect("保存自检截图");
+                if run.pages[run.frame] == "clipboard-image" {
+                    if self.offscreen {
+                        assert!(self.clips.image_preview_ready(), "剪贴板样本图片应已加载");
+                    }
+                    self.history = None;
+                    self.clips = Default::default();
+                    rtools_i18n::select(&self.state.settings.language);
+                }
                 if run.pages[run.frame] == "monitor-filtered" {
                     self.monitor = Default::default();
                     self.state.settings.theme = "light".into();
@@ -279,11 +287,7 @@ impl Launcher {
             Some(page) if tools::CONVERSIONS.contains(&page) => {
                 return self.smoke_conversion(page);
             }
-            Some("clipboard") => {
-                let work = self.open_tool("clipboard", None);
-                assert!(self.tools.screenshot_bytes().is_none());
-                work
-            }
+            Some(page) if page.starts_with("clipboard") => self.smoke_clipboard(page),
             Some("system-info") => {
                 // 不调度读取系统信息的异步任务，直接送入固定样本。
                 let _ = self.open_tool("system-info", None);
@@ -342,6 +346,44 @@ impl Launcher {
             }
         };
         Task::batch([action, self.smoke_after(360, Step::Capture)])
+    }
+
+    fn smoke_clipboard(&mut self, page: &str) -> Task<Msg> {
+        use crate::history::{Filter, Msg as Clip};
+        use rtools_clipboard::{History, Kind};
+
+        let msg = match page {
+            "clipboard" => {
+                if let Ok(code) = std::env::var("RTOOLS_SMOKE_LANGUAGE") {
+                    rtools_i18n::select(rtools_i18n::preference_code(&code));
+                }
+                self.history = Some(History::sample());
+                let work = self.open_tool("clipboard", None);
+                assert!(self.tools.screenshot_bytes().is_none());
+                return work;
+            }
+            "clipboard-dark" => {
+                self.state.settings.theme = "dark".into();
+                return Task::none();
+            }
+            "clipboard-starred" => {
+                self.state.settings.theme = "light".into();
+                Clip::Filter(Filter::Pinned)
+            }
+            _ => {
+                let _ = self.update(Msg::History(Clip::Filter(Filter::Type(Kind::Image))));
+                let image = self
+                    .history
+                    .as_ref()
+                    .unwrap()
+                    .entries()
+                    .iter()
+                    .find(|entry| entry.kind() == Kind::Image)
+                    .expect("自检样本含图片");
+                Clip::Preview(image.id)
+            }
+        };
+        self.update(Msg::History(msg))
     }
 
     fn show_smoke_menu(&mut self, page: &str) -> Task<Msg> {
