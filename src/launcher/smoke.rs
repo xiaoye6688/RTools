@@ -299,9 +299,9 @@ impl Launcher {
             Some(page) if page.starts_with("monitor") => return self.smoke_monitor(page),
             Some("archive-unpack") => self.update(Msg::Archives(crate::archives::Msg::Mode(true))),
             Some("workspace") => self.update(Msg::Native(desktop::Event::Main)),
-            Some(page @ ("settings" | "about" | "webdav" | "webdav-preview")) => {
-                self.smoke_settings(page)
-            }
+            Some(
+                page @ ("settings" | "about" | "webdav" | "webdav-preview" | "settings-import"),
+            ) => self.smoke_settings(page),
             Some(page) if page.starts_with("hotkey-") => self.smoke_hotkeys(page),
             Some(page) if page.starts_with("startup-") => self.smoke_auto_start(page),
             Some(page) if page.starts_with("update-") => self.show_update_sample(page),

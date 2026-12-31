@@ -18,7 +18,9 @@ use super::{gib, logical_cores};
 mod manifest;
 mod screen;
 mod startup;
-pub(super) use manifest::{choose_background_image, choose_plugin_files, choose_plugin_manifest};
+pub(super) use manifest::{
+    choose_background_image, choose_plugin_files, choose_plugin_manifest, choose_settings_file,
+};
 pub(super) use screen::{capture, capture_frame, pick_color};
 
 pub use startup::auto_start_status;

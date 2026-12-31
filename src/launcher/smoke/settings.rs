@@ -31,6 +31,7 @@ impl Launcher {
                 self.update(Msg::WebDav(Event::Expand(true)))
             }
             "webdav-preview" => self.update(Msg::WebDav(Event::PreviewSample)),
+            "settings-import" => self.update(Msg::WebDav(Event::ImportSample)),
             _ => unreachable!("仅处理设置页样例"),
         }
     }

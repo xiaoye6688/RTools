@@ -52,7 +52,7 @@ Select text or files, then press the panel shortcut or click the middle mouse bu
 
 ## Documentation
 
-- **Using RTools** · [Tool reference](crates/tools/README.md) · [Language packs](docs/languages.md) · [WebDAV settings sync](docs/settings-sync.md) · [Clipboard history](crates/clipboard/README.md) · [Data import and recovery](crates/store/README.md)
+- **Using RTools** · [Tool reference](crates/tools/README.md) · [Language packs](docs/languages.md) · [Local settings files and WebDAV sync](docs/settings-sync.md) · [Clipboard history](crates/clipboard/README.md) · [Data import and recovery](crates/store/README.md)
 - **Plugins** · [Plugin Store](crates/market/README.md) · [Import uTools plugins](crates/plugins/README.md#导入-utools-插件) · [Local development](docs/local-plugins.md) · [WASM API](crates/wasm/README.md)
 - **Contributing** · [Submit a plugin](marketplace/README.md) · [Review process](docs/marketplace-review.md) · [Architecture](docs/architecture.md) · [Development guidelines](AGENTS.md)
 

@@ -120,6 +120,7 @@ fn caption(page: &str) -> (&str, &str) {
         "about" => ("设置", "关于 RTools"),
         "webdav" => ("设置", "WebDAV 设置同步"),
         "webdav-preview" => ("设置", "下载设置前预览"),
+        "settings-import" => ("设置", "导入本地设置前预览"),
         "hotkey-editor" => ("快捷键", "编辑快捷键"),
         "hotkey-conflict" => ("快捷键", "组合键冲突提示"),
         "hotkey-custom" => ("快捷键", "自定义快捷键"),

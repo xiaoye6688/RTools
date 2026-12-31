@@ -28,14 +28,15 @@ pub use frame::ScreenFrame;
 #[cfg(any(target_os = "macos", test))]
 mod launch_agent;
 mod save_dialog;
-pub use save_dialog::choose_screenshot_path;
+pub use save_dialog::{choose_screenshot_path, choose_settings_destination};
 mod selected_files;
 #[cfg(target_os = "macos")]
 pub use platform::open_login_settings;
 pub use platform::{auto_start_status, system_info};
 pub use selected_files::{
     MAX_INPUT_BYTES, MAX_INPUT_FILES, choose_background_image, choose_plugin_files,
-    open_selected_file, read_background_image, read_selected_file, selected_file_size,
+    choose_settings_file, open_selected_file, read_background_image, read_selected_file,
+    selected_file_size,
 };
 
 use rtools_i18n::{tr, trf};

@@ -135,6 +135,10 @@ fn cancelled_backup_keeps_previous_and_published_backup_is_restorable() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let current = Preferences::capture(&Settings::default());
+    assert!(matches!(
+        Preview::prepare(Direction::Restore, current.clone(), None),
+        Ok(Outcome::NoBackup)
+    ));
     let data = Snapshot::encode(current.clone()).unwrap();
     let pending = PendingFile::backup(root, &data).unwrap();
     assert!(local::previous(root).unwrap().is_none());
@@ -219,4 +223,110 @@ fn a_failed_restore_never_loses_the_original_backup() {
         initial
     );
     assert!(local::previous(root).unwrap().unwrap().prefs == original);
+}
+
+fn transfer_dir() -> (tempfile::TempDir, std::path::PathBuf) {
+    // 使用文件选择器会返回的绝对路径，排除系统临时目录别名与 Windows 扩展路径前缀。
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    #[cfg(windows)]
+    let base = std::path::PathBuf::from(base.to_str().unwrap().strip_prefix(r"\\?\").unwrap());
+    (dir, base)
+}
+
+fn pending(path: &std::path::Path, settings: &Settings) -> transfer::PendingExport {
+    let result = transfer::export(Some(path.into()), Preferences::capture(settings)).unwrap();
+    let Outcome::Export(export) = result else {
+        panic!("expected a pending export");
+    };
+    export
+}
+
+#[test]
+fn cancelling_either_dialog_or_leaving_settings_never_exports_anything() {
+    let (_dir, root) = transfer_dir();
+    let prefs = Preferences::capture(&Settings::default());
+    assert!(matches!(
+        transfer::export(None, prefs.clone()),
+        Ok(Outcome::Cancelled)
+    ));
+    assert!(matches!(
+        transfer::import(None, prefs),
+        Ok(Outcome::Cancelled)
+    ));
+    drop(pending(&root.join("用户设置.json"), &Settings::default()));
+    assert_eq!(std::fs::read_dir(root).unwrap().count(), 0);
+}
+
+#[test]
+fn local_json_reuses_the_cloud_snapshot_and_imports_only_the_previewed_content() {
+    let (_dir, root) = transfer_dir();
+    let file = root.join("个人偏好.JSON");
+    let exported = Settings {
+        theme: "dark".into(),
+        search_hotkey: "Ctrl+K".into(),
+        ..Settings::default()
+    };
+    let current = Settings::default();
+    let before = Preferences::capture(&current);
+    pending(&file, &exported).publish(&exported).unwrap();
+    let raw = std::fs::read(&file).unwrap();
+    assert!(!String::from_utf8_lossy(&raw).contains("Ctrl+K"));
+    assert!(Snapshot::decode(&raw).unwrap().prefs == Preferences::capture(&exported));
+    let result = transfer::import(Some(file.clone()), before.clone()).unwrap();
+    let Outcome::Preview(preview) = result else {
+        panic!("import must wait for confirmation");
+    };
+    assert!(preview.direction == Direction::Import && preview.before == before);
+    assert_eq!(preview.file_name.as_deref(), Some("个人偏好.JSON"));
+    assert!(local::previous(&root).unwrap().is_none());
+    pending(&file, &current).publish(&current).unwrap();
+    assert!(matches!(
+        transfer::import(Some(file), before),
+        Ok(Outcome::Identical)
+    ));
+    assert!(preview.other.as_ref().unwrap().prefs == Preferences::capture(&exported));
+    let mut sync = Sync {
+        preview: Some(preview),
+        ..Sync::default()
+    };
+    let _ = sync.confirm(Preferences::capture(&exported));
+    assert!(matches!(sync.report, Some(Err(_))) && !sync.busy);
+}
+
+#[test]
+fn invalid_large_and_reserved_files_cannot_be_overwritten() {
+    let (_dir, root) = transfer_dir();
+    let prefs = Preferences::capture(&Settings::default());
+    let file = root.join("broken.json");
+    for bytes in [b"{}".to_vec(), vec![0; snapshot::MAX_BYTES as usize + 1]] {
+        std::fs::write(&file, &bytes).unwrap();
+        assert!(transfer::import(Some(file.clone()), prefs.clone()).is_err());
+        assert!(transfer::export(Some(file.clone()), prefs.clone()).is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    }
+    assert!(transfer::export(Some(root.join(local::BACKUP)), prefs).is_err());
+}
+
+#[test]
+fn export_preserves_changed_destinations_and_rejects_stale_preferences() {
+    let (_dir, root) = transfer_dir();
+    let file = root.join("prefs.json");
+    let current = Settings::default();
+    let changed = Settings {
+        theme: "dark".into(),
+        ..Settings::default()
+    };
+    assert!(pending(&file, &current).publish(&changed).is_err());
+    assert!(!file.exists());
+    let first = pending(&file, &current);
+    pending(&file, &changed).publish(&changed).unwrap();
+    let original = std::fs::read(&file).unwrap();
+    assert!(first.publish(&current).is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    let replacement = pending(&file, &current);
+    let concurrent = Snapshot::encode(Preferences::capture(&current)).unwrap();
+    std::fs::write(&file, &concurrent).unwrap();
+    assert!(replacement.publish(&current).is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), concurrent);
 }

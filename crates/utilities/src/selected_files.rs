@@ -16,6 +16,27 @@ const TOO_LARGE: &str = "文件和截图合计不能超过 8 MiB";
 const INVALID: &str = "请选择本机的普通文件，不能使用目录、链接或网络位置";
 const UNAVAILABLE: &str = "无法读取所选文件，请检查文件是否仍然存在并允许访问";
 
+pub(crate) fn is_settings_file(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+}
+
+/// 在工作线程打开配置文件单选框，只返回本机 JSON 文件路径。取消返回 None。
+/// 已有文件对话框、不可访问的路径及非法文件类型返回错误。
+pub fn choose_settings_file() -> Result<Option<PathBuf>, String> {
+    let _dialog = FILE_DIALOG
+        .try_lock()
+        .map_err(|_| tr("文件选择窗口已打开，请先完成选择"))?;
+    let Some(path) = platform::choose_settings_file()? else {
+        return Ok(None);
+    };
+    if !is_settings_file(&path) {
+        return Err(tr("请选择 JSON 配置文件").into());
+    }
+    validate(&path)?;
+    Ok(Some(path))
+}
+
 pub(crate) fn is_background_image(path: &Path) -> bool {
     path.extension()
         .and_then(|s| s.to_str())
@@ -164,7 +185,18 @@ fn is_link(meta: &Metadata) -> bool {
     meta.is_symlink()
 }
 
-fn validate(path: &Path) -> Result<Metadata, String> {
+pub(crate) fn validate_destination(path: &Path) -> Result<(), String> {
+    validate_parent(path)?;
+    #[cfg(target_os = "macos")]
+    {
+        let parent = path.parent().ok_or_else(|| tr(INVALID))?;
+        let dir = fs::File::open(parent).map_err(|_| tr(UNAVAILABLE))?;
+        verify_location(&dir, parent)?;
+    }
+    Ok(())
+}
+
+fn validate_parent(path: &Path) -> Result<(), String> {
     if !path.is_absolute()
         || path.file_name().is_none()
         || path
@@ -181,17 +213,24 @@ fn validate(path: &Path) -> Result<Metadata, String> {
     }
     // 从根向下检查，先拒绝目录链接，避免访问链接指向的远程目录。
     let mut current = PathBuf::new();
-    for part in path.components() {
+    let parent = path.parent().ok_or_else(|| tr(INVALID))?;
+    for part in parent.components() {
         current.push(part);
         if matches!(part, Component::Normal(_)) {
             let meta = fs::symlink_metadata(&current).map_err(|_| tr(UNAVAILABLE))?;
-            if current == path && regular(&meta) {
-                return Ok(meta);
-            }
             if !meta.is_dir() || is_link(&meta) {
                 return Err(tr(INVALID).into());
             }
         }
+    }
+    Ok(())
+}
+
+fn validate(path: &Path) -> Result<Metadata, String> {
+    validate_parent(path)?;
+    let meta = fs::symlink_metadata(path).map_err(|_| tr(UNAVAILABLE))?;
+    if regular(&meta) {
+        return Ok(meta);
     }
     Err(tr(INVALID).into())
 }
@@ -280,6 +319,9 @@ mod tests {
 
     #[test]
     fn file_types_are_exact_case_insensitive_extensions() {
+        assert!(is_settings_file(Path::new("个人配置.JsOn")));
+        assert!(!is_settings_file(Path::new("配置.json.exe")));
+        assert!(validate_destination(Path::new("relative.json")).is_err());
         let filters = ["png".to_owned(), "jpg".to_owned()];
         assert!(matches_extension(Path::new("图片.PnG"), &filters));
         assert!(!matches_extension(Path::new("图片.png.txt"), &filters));
@@ -327,6 +369,8 @@ mod tests {
         #[cfg(windows)]
         let root = Path::new(root.to_str().unwrap().strip_prefix(r"\\?\").unwrap());
         let file = root.join("测试 文件.bin");
+        assert!(validate_destination(&root.join("导出.json")).is_ok());
+        assert!(validate_destination(&root.join("missing/导出.json")).is_err());
         let missing = read_selected_file(&file, 4).unwrap_err();
         assert!(!missing.contains("测试 文件.bin"));
         fs::write(&file, [0, 1, 0, 255]).unwrap();
@@ -370,6 +414,7 @@ mod tests {
         fs::write(root.join("input"), b"abc").unwrap();
         symlink(root.join("input"), root.join("alias")).unwrap();
         symlink(&root, root.join("sub")).unwrap();
+        assert!(validate_destination(&root.join("sub/导出.json")).is_err());
         for path in ["alias", "sub/input"] {
             assert!(read_selected_file(&root.join(path), 8).is_err());
         }

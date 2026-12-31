@@ -1,8 +1,9 @@
-//! 手动 WebDAV 设置同步。先预览差异，仅在确认后写入。离开设置即清空会话口令。
+//! WebDAV 与本地文件复用同一份设置快照。先预览差异，确认后写入。
 mod local;
 mod snapshot;
 #[cfg(test)]
 mod tests;
+mod transfer;
 mod transport;
 mod view;
 
@@ -21,6 +22,7 @@ const STALE: &str = "本机设置已变化，请重新预览";
 pub(super) enum Event {
     Expand(bool),
     PreviewSample,
+    ImportSample,
     Address(String),
     User(String),
     Password(String),
@@ -28,6 +30,8 @@ pub(super) enum Event {
     Forget,
     Upload,
     Download,
+    Export,
+    Import,
     Restore,
     Confirm,
     Cancel,
@@ -44,6 +48,9 @@ enum Outcome {
     Forgotten,
     Preview(Box<Preview>),
     Uploaded,
+    Export(transfer::PendingExport),
+    Cancelled,
+    NoBackup,
     Ready(Box<Preview>, PendingFile),
     Identical,
 }
@@ -52,6 +59,7 @@ enum Outcome {
 enum Direction {
     Upload,
     Download,
+    Import,
     Restore,
 }
 
@@ -61,6 +69,7 @@ struct Preview {
     before: Preferences,
     other: Option<Snapshot>,
     tag: Option<String>,
+    file_name: Option<String>,
 }
 
 impl Preview {
@@ -72,7 +81,7 @@ impl Preview {
         let (other, tag) = match remote {
             Some(remote) => (Some(remote.snapshot), remote.etag),
             None if direction == Direction::Upload => (None, None),
-            None if direction == Direction::Restore => return Err(tr("暂无本机备份").into()),
+            None if direction == Direction::Restore => return Ok(Outcome::NoBackup),
             None => return Err(tr(transport::MISSING).into()),
         };
         before.language_code()?;
@@ -93,6 +102,7 @@ impl Preview {
             before,
             other,
             tag,
+            file_name: None,
         })))
     }
 }
@@ -140,6 +150,29 @@ impl Sync {
 
     fn request(&mut self, event: Event, prefs: Preferences) -> Task<Msg> {
         self.preview = None;
+        // 本地操作不需要连接信息，连工作线程也不传入口令。
+        match event {
+            Event::Export => {
+                return self.run(move || {
+                    transfer::export(rtools_utilities::choose_settings_destination()?, prefs)
+                });
+            }
+            Event::Import => {
+                return self.run(move || {
+                    transfer::import(rtools_utilities::choose_settings_file()?, prefs)
+                });
+            }
+            Event::Restore => {
+                return self.run(move || {
+                    let file = local::previous(&rtools_store::data_dir())?.map(|snapshot| Remote {
+                        snapshot,
+                        etag: None,
+                    });
+                    Preview::prepare(Direction::Restore, prefs, file)
+                });
+            }
+            _ => {}
+        }
         let account = self.account.clone();
         let password = self.password.clone();
         self.run(move || {
@@ -148,13 +181,6 @@ impl Sync {
                 Event::Forget => {
                     local::forget(&root)?;
                     Ok(Outcome::Forgotten)
-                }
-                Event::Restore => {
-                    let file = local::previous(&root)?.map(|snapshot| Remote {
-                        snapshot,
-                        etag: None,
-                    });
-                    Preview::prepare(Direction::Restore, prefs, file)
                 }
                 Event::Test => {
                     Client::new(&account, &password)?.verify()?;
@@ -182,21 +208,23 @@ impl Sync {
             self.report = Some(Err(tr(STALE).into()));
             return Task::none();
         }
-        let account = self.account.clone();
-        let password = self.password.clone();
-        self.run(move || {
-            let data = Snapshot::encode(current)?;
-            if preview.direction == Direction::Upload {
+        if preview.direction == Direction::Upload {
+            let account = self.account.clone();
+            let password = self.password.clone();
+            return self.run(move || {
+                let data = Snapshot::encode(current)?;
                 Client::new(&account, &password)?.upload(&data, preview.tag.as_deref())?;
                 Ok(Outcome::Uploaded)
-            } else {
-                let file = PendingFile::backup(&rtools_store::data_dir(), &data)?;
-                Ok(Outcome::Ready(preview, file))
-            }
+            });
+        }
+        self.run(move || {
+            let data = Snapshot::encode(current)?;
+            let file = PendingFile::backup(&rtools_store::data_dir(), &data)?;
+            Ok(Outcome::Ready(preview, file))
         })
     }
 
-    fn sample(&mut self) {
+    fn sample(&mut self, direction: Direction) {
         let settings = rtools_store::Settings::default();
         let before = Preferences::capture(&settings);
         let mut sample = settings;
@@ -209,7 +237,8 @@ impl Sync {
             self.account.address = "https://dav.example.org/RTools/".into();
             self.account.user = "demo".into();
             self.preview = Some(Box::new(Preview {
-                direction: Direction::Download,
+                direction,
+                file_name: (direction == Direction::Import).then(|| "rtools-settings.json".into()),
                 before,
                 other: Some(other),
                 tag: None,
@@ -230,7 +259,8 @@ impl Launcher {
                         .run(|| local::profile(&rtools_store::data_dir()).map(Outcome::Loaded));
                 }
             }
-            Event::PreviewSample if self.smoke.is_some() => sync.sample(),
+            Event::PreviewSample if self.smoke.is_some() => sync.sample(Direction::Download),
+            Event::ImportSample if self.smoke.is_some() => sync.sample(Direction::Import),
             Event::Done(seq, result) if sync.seq == seq && sync.busy => {
                 sync.busy = false;
                 match result.0 {
@@ -238,7 +268,11 @@ impl Launcher {
                         sync.saved = true;
                         sync.account = account;
                     }
-                    Ok(Outcome::Loaded(None)) => {}
+                    Ok(Outcome::Loaded(None) | Outcome::Cancelled) => {}
+                    Ok(Outcome::NoBackup) => sync.report = Some(Ok(tr("暂无本机备份").into())),
+                    Ok(Outcome::Export(file)) => {
+                        sync.report = Some(file.publish(&self.state.settings));
+                    }
                     Ok(Outcome::Verified(profile)) => match profile.publish() {
                         Ok(()) => {
                             sync.saved = true;
@@ -282,7 +316,13 @@ impl Launcher {
             }
             Event::Cancel => sync.preview = None,
             Event::Confirm => return sync.confirm(Preferences::capture(&self.state.settings)),
-            Event::Test | Event::Upload | Event::Download | Event::Restore | Event::Forget => {
+            Event::Test
+            | Event::Upload
+            | Event::Download
+            | Event::Export
+            | Event::Import
+            | Event::Restore
+            | Event::Forget => {
                 return sync.request(event, Preferences::capture(&self.state.settings));
             }
             _ => {}
@@ -316,12 +356,11 @@ impl Launcher {
                 self.handle(Msg::Change(OptionKey::Language(language))),
             ]);
         }
-        self.webdav
-            .status(if preview.direction == Direction::Restore {
-                "已恢复备份，原设置可再次恢复"
-            } else {
-                "已应用云端设置，原设置已备份"
-            });
+        self.webdav.status(match preview.direction {
+            Direction::Restore => "已恢复备份，原设置可再次恢复",
+            Direction::Import => "已导入配置，原设置已备份",
+            Direction::Download | Direction::Upload => "已应用云端设置，原设置已备份",
+        });
         Ok(task)
     }
 }

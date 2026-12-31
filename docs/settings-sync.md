@@ -1,8 +1,16 @@
-# 使用 WebDAV 同步设置
+# 用本地文件或 WebDAV 同步设置
 
-Windows 和 macOS 的标准版、精简版都可使用。同步默认关闭，只在你点击验证、上传或下载时访问服务器。
+Windows 和 macOS 的标准版、精简版都可使用。打开「设置 → 设置同步 → 配置同步」，可直接用本地 JSON 文件迁移偏好，也可以手动上传或下载 WebDAV 副本。只有点击验证、上传或下载时才会访问服务器。
 
-## 第一次使用
+## 本地导出与导入
+
+1. 在「本地文件」一栏点击「导出本地设置」，选择保存目录和文件名。默认文件名为 `rtools-settings.json`，无需填写 WebDAV 账号。
+2. 把文件复制到另一台电脑，点击「导入配置文件」并选择该 JSON 文件。预览会显示文件名、配置保存时间和变化项。取消选择或取消预览不会改变原设置。
+3. 核对后点击「确认导入」。RTools 会先备份当前偏好，再应用预览中的内容。要撤销本次导入，可用「恢复备份」。
+
+本地文件与 WebDAV 的 `rtools-settings.json` 格式和同步范围相同，均为可读的 JSON。请使用普通本地文件，最大 16 KiB。覆盖已导出的配置时，请先在系统保存窗口确认。无法识别的文件、损坏的配置和自动备份文件会受到保护，请改用新文件名。
+
+## 通过 WebDAV 同步
 
 1. 在自己的 WebDAV 服务上建立专用目录，例如 `RTools/`。服务需支持 HTTPS 和 HTTP Basic 身份验证。优先创建仅能访问该目录的应用密码。
 2. 打开「设置 → 设置同步 → 配置同步」，填写**已存在的目录地址**、账号和应用密码。例如 `https://dav.example.org/remote.php/dav/files/demo/RTools/`。地址中不要带密码、查询参数或文件名。
@@ -26,10 +34,10 @@ Windows 和 macOS 的标准版、精简版都可使用。同步默认关闭，�
 
 - 上传会先读取云端副本。服务器已存在的文件只有在提供强 ETag、你确认覆盖并且服务器接受 `If-Match` 条件时才会替换。创建新文件使用 `If-None-Match: *`。请使用正确实现条件写入的服务器。文件被另一设备修改或锁定时，先重新预览再决定方向。
 - 预览后修改了本机偏好时，旧预览不会覆盖这些修改。同步以整组偏好为单位，不合并各设备的单项改动。
-- 下载生效前会自动备份本机同步范围内的偏好。点击「恢复备份」即可离线预览并恢复最近的一份。再次恢复可撤销上一次替换。备份文件为数据目录下的 `webdav-previous.json`，保存的地址和账号在 `webdav-account.json`。
+- 导入本地文件或下载云端设置生效前会自动备份本机同步范围内的偏好。点击「恢复备份」即可离线预览并恢复最近的一份。再次恢复可撤销上一次替换。备份文件为数据目录下的 `webdav-previous.json`，保存的地址和账号在 `webdav-account.json`。
 - 读取时遇到未知格式、未知字段或超过 16 KiB 的文件，会保留原文件。请检查地址是否指向正确目录，并确认两端 RTools 的同步格式兼容。
 - 验证失败时，请核对 WebDAV 的实际目录 URL、HTTPS 证书、账号和应用密码。浏览器中的网盘页面通常无法直接使用。RTools 不跟随服务器跳转。
 
 ## 交互参考
 
-[Zotero 的服务器验证](https://www.zotero.org/support/sync)、[Joplin 的 WebDAV 配置](https://joplinapp.org/help/apps/sync/webdav/) 和 [floccus 的单向同步选择](https://floccus.org/guides/) 提供了交互参考。RTools 使用自己的设置文件格式。
+本地文件的导出和导入参考 [VS Code 的配置文件管理](https://code.visualstudio.com/docs/configure/profiles)。[Zotero 的服务器验证](https://www.zotero.org/support/sync)、[Joplin 的 WebDAV 配置](https://joplinapp.org/help/apps/sync/webdav/) 和 [floccus 的单向同步选择](https://floccus.org/guides/) 提供了交互参考。RTools 使用自己的设置文件格式。

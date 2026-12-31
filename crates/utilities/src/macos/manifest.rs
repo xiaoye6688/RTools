@@ -21,6 +21,7 @@ use std::{path::PathBuf, sync::mpsc};
 
 enum Filter {
     Manifest,
+    Settings,
     Image,
     Files(Vec<String>),
 }
@@ -37,6 +38,9 @@ impl Filter {
             Self::Manifest => url
                 .to_file_path()
                 .is_some_and(|path| crate::is_plugin_source(&path)),
+            Self::Settings => url
+                .to_file_path()
+                .is_some_and(|path| crate::selected_files::is_settings_file(&path)),
             Self::Image => url
                 .to_file_path()
                 .is_some_and(|path| is_background_image(&path)),
@@ -97,6 +101,10 @@ pub(crate) fn choose_plugin_manifest() -> Result<Option<PathBuf>, String> {
     Ok(choose(Filter::Manifest)?.pop())
 }
 
+pub(crate) fn choose_settings_file() -> Result<Option<PathBuf>, String> {
+    Ok(choose(Filter::Settings)?.pop())
+}
+
 pub(crate) fn choose_background_image() -> Result<Option<PathBuf>, String> {
     Ok(choose(Filter::Image)?.pop())
 }
@@ -107,7 +115,7 @@ pub(crate) fn choose_plugin_files(extensions: &[String]) -> Result<Vec<PathBuf>,
 
 fn choose(filter: Filter) -> Result<Vec<PathBuf>, String> {
     if MainThreadMarker::new().is_some() {
-        return Err(tr(if matches!(filter, Filter::Image) {
+        return Err(tr(if matches!(filter, Filter::Image | Filter::Settings) {
             "系统未能显示文件选择窗口"
         } else {
             "请在后台线程调用插件选择器"
@@ -124,6 +132,7 @@ fn choose(filter: Filter) -> Result<Vec<PathBuf>, String> {
         let panel = NSOpenPanel::openPanel(mtm);
         let multiple = matches!(filter, Filter::Files(_));
         let message = match &filter {
+            Filter::Settings => tr("导入配置文件"),
             Filter::Image => tr("请选择 PNG 或 JPEG 图片"),
             Filter::Files(_) => tr("选择要交给插件的本地文件"),
             Filter::Manifest => tr("请选择 uTools 插件目录、plugin.json、.upx 或 .zip 文件。"),
@@ -190,6 +199,10 @@ mod tests {
             assert!(Filter::Image.enabled_url(&folder));
             assert!(Filter::Image.enabled_url(&image));
             assert!(!Filter::Image.enabled_url(&other));
+            let json = NSURL::from_file_path(dir.join("配置.JSON")).unwrap();
+            assert!(Filter::Settings.enabled_url(&folder));
+            assert!(Filter::Settings.enabled_url(&json));
+            assert!(!Filter::Settings.enabled_url(&other));
             assert!(filter.enabled_url(&folder));
             assert!(filter.enabled_url(&image));
             assert!(!filter.enabled_url(&other));

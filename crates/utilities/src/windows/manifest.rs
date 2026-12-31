@@ -47,6 +47,11 @@ pub(crate) fn choose_plugin_manifest() -> Result<Option<PathBuf>, String> {
     .map(|paths| paths.into_iter().next())
 }
 
+pub(crate) fn choose_settings_file() -> Result<Option<PathBuf>, String> {
+    choose(tr("导入配置文件"), "RTools JSON (*.json)\0*.json\0", false)
+        .map(|paths| paths.into_iter().next())
+}
+
 pub(crate) fn choose_background_image() -> Result<Option<PathBuf>, String> {
     choose(
         tr("请选择 PNG 或 JPEG 图片"),

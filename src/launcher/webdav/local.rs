@@ -13,7 +13,7 @@ use std::{
 use tempfile::NamedTempFile;
 
 const PROFILE: &str = "webdav-account.json";
-const BACKUP: &str = "webdav-previous.json";
+pub(super) const BACKUP: &str = "webdav-previous.json";
 const LOCAL: &str = "无法读写本机同步文件，请检查数据目录";
 const BACKUP_FAILED: &str = "无法保存本机备份，未修改设置";
 

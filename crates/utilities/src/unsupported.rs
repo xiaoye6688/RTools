@@ -2,6 +2,10 @@ use rtools_i18n::{tr, trf};
 
 const UNAVAILABLE: &str = "此功能目前支持 Windows 和 macOS";
 
+pub(super) fn choose_settings_file() -> Result<Option<std::path::PathBuf>, String> {
+    Err(tr(UNAVAILABLE).into())
+}
+
 pub(super) fn choose_background_image() -> Result<Option<std::path::PathBuf>, String> {
     Err(tr(UNAVAILABLE).into())
 }
