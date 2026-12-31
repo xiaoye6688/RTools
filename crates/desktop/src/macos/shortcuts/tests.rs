@@ -152,7 +152,10 @@ fn two_conflicts_can_be_fixed_in_either_order() {
 
 #[test]
 fn disabling_option_requires_a_working_search_shortcut() {
-    let original = Hotkeys::default();
+    let original = Hotkeys {
+        double_alt: true,
+        ..Hotkeys::default()
+    };
     let active = Bindings::default();
     let disabled = Hotkeys {
         double_alt: false,

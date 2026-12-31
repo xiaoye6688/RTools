@@ -34,27 +34,35 @@ pub(super) struct Editor {
     chord: KeyChord,
 }
 
-// 空字符串表示沿用旧配置。Windows 原先关闭双击后自动切换到 Ctrl + 空格。
-fn default_search(double_alt: bool) -> Option<KeyChord> {
-    (cfg!(target_os = "macos") || !double_alt).then_some(KeyChord::SEARCH)
+pub(super) fn configured(settings: &Settings) -> Hotkeys {
+    let mut panel = settings.panel_hotkey.parse().unwrap_or(KeyChord::PANEL);
+    let mut search = settings.search_hotkey.parse().unwrap_or(KeyChord::SEARCH);
+    if search == panel {
+        // 旧版 Windows 允许面板使用 Alt + 空格。保留面板绑定及原来的备用搜索键。
+        if settings.search_hotkey.is_empty() {
+            search = KeyChord {
+                ctrl: true,
+                alt: false,
+                ..KeyChord::SEARCH
+            };
+        } else {
+            panel = KeyChord::PANEL;
+            search = KeyChord::SEARCH;
+        }
+    }
+    Hotkeys {
+        search: Some(search),
+        panel,
+        double_alt: settings.double_alt,
+    }
 }
 
-pub(super) fn configured(settings: &Settings) -> Hotkeys {
-    let mut keys = Hotkeys {
-        search: settings
-            .search_hotkey
-            .parse()
-            .ok()
-            .or_else(|| default_search(settings.double_alt)),
-        panel: settings.panel_hotkey.parse().unwrap_or(KeyChord::PANEL),
-        double_alt: settings.double_alt,
-    };
-    if keys.search == Some(keys.panel) {
-        // 外部修改或跨平台迁移造成重复时，保留至少一种可用的唤起方式。
-        keys.panel = KeyChord::PANEL;
-        keys.search = default_search(keys.double_alt);
+fn invalid_reason(chord: KeyChord) -> &'static str {
+    if chord.clipboard_shortcut() {
+        "请保留系统剪贴板快捷键，选择其他组合"
+    } else {
+        "请添加组合键，或选择 F1 至 F12"
     }
-    keys
 }
 
 fn next_bindings(
@@ -64,18 +72,13 @@ fn next_bindings(
 ) -> Result<Hotkeys, &'static str> {
     let mut keys = configured(settings);
     match event {
-        Event::ToggleDouble => {
-            keys.double_alt = !keys.double_alt;
-            if settings.search_hotkey.parse::<KeyChord>().is_err() {
-                keys.search = default_search(keys.double_alt);
-            }
-        }
-        Event::Reset(Target::Search) => keys.search = default_search(keys.double_alt),
+        Event::ToggleDouble => keys.double_alt = !keys.double_alt,
+        Event::Reset(Target::Search) => keys.search = Some(KeyChord::SEARCH),
         Event::Reset(Target::Panel) => keys.panel = KeyChord::PANEL,
         Event::Save => {
             let editor = editor.ok_or("此工具暂不可用")?;
             if !editor.chord.valid() {
-                return Err("请添加组合键，或选择 F1 至 F12");
+                return Err(invalid_reason(editor.chord));
             }
             match editor.target {
                 Target::Search => keys.search = Some(editor.chord),
@@ -83,6 +86,13 @@ fn next_bindings(
             }
         }
         _ => return Err("此工具暂不可用"),
+    }
+    // 移走旧版面板占用的默认键后，立即恢复隐式搜索键，与下次启动时一致。
+    if settings.search_hotkey.is_empty()
+        && settings.panel_hotkey.parse().ok() == Some(KeyChord::SEARCH)
+        && keys.panel != KeyChord::SEARCH
+    {
+        keys.search = Some(KeyChord::SEARCH);
     }
     if keys.search == Some(keys.panel) {
         return Err("快捷搜索和超级面板不能使用同一快捷键");

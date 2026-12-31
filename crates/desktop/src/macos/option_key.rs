@@ -135,7 +135,10 @@ mod tests {
 
     #[test]
     fn missing_permission_only_blocks_enabling_or_relying_on_option() {
-        let original = Hotkeys::default();
+        let original = Hotkeys {
+            double_alt: true,
+            ..Hotkeys::default()
+        };
         let changed = Hotkeys {
             panel: "Meta+K".parse().unwrap(),
             ..original

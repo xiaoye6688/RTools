@@ -141,7 +141,7 @@ Windows 在触发时保存[前台窗口标识](../crates/desktop/src/selection/w
 
 ZIP 任务以 [archives.rs](../src/archives.rs) 中的确认消息为入口。[job.rs](../src/archives/job.rs) 负责路径、资源预算和取消，[extract.rs](../src/archives/job/extract.rs) 先验证目录，再写文件。失败时仅回滚本次任务创建的路径。
 
-Windows 的[双击 Alt](../crates/desktop/src/windows/hotkey.rs)通过托盘消息队列通知界面，松键事件仍原样传递。搜索窗显示后分别确认[系统焦点](../crates/desktop/src/windows/focus.rs)与输入框焦点。未激活时只在同一次唤起内补试一次，检测到新输入、切换前台、失焦或隐藏后放弃。
+Windows 的[双击 Alt](../crates/desktop/src/windows/hotkey.rs)通过托盘消息队列通知界面，松键事件仍原样传递。搜索窗显示后分别确认[系统焦点](../crates/desktop/src/windows/focus.rs)与输入框焦点。唤起时短暂保留一次核对机会，让原应用处理 Alt 松键时的瞬时失焦有机会恢复。只在 150 毫秒内、前台仍为原应用或搜索窗且无新输入时允许补试一次。隐藏窗口会取消核对。
 
 macOS 的窗口位置和激活策略见 [window.rs](../crates/desktop/src/macos/window.rs)，双击 Option 监听见 [option_key.rs](../crates/desktop/src/macos/option_key.rs)。Windows 的原图读取在 [screen.rs](../crates/utilities/src/windows/screen.rs)，截图工具的跨屏窗口定位在 [capture.rs](../crates/desktop/src/windows/capture.rs)。取色与直接取图通过 [overlay.rs](../crates/utilities/src/windows/screen/overlay.rs) 选区。原生资源的创建、使用和释放尽量放在同一模块。
 

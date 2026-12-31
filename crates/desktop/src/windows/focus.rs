@@ -52,10 +52,35 @@ impl SearchActivation {
         unsafe { GetForegroundWindow() == hwnd && GetFocus() == hwnd }
     }
 
+    /// 显示窗口和首次绘制占用的时间也计入同一次激活，避免慢启动额外等满 100 毫秒。
+    pub fn check_delay_ms(self) -> u64 {
+        Self::remaining_delay(self.has_focus(), self.started.elapsed())
+    }
+
+    fn remaining_delay(focused: bool, elapsed: Duration) -> u64 {
+        let target = Duration::from_millis(if focused { 100 } else { 36 });
+        target.saturating_sub(elapsed).as_millis() as u64
+    }
+
     fn current(self, front: usize, input: Option<u32>, elapsed: Duration) -> bool {
         elapsed <= Duration::from_millis(150)
             && input == Some(self.input)
+            && front != 0
             && (front == self.window || front == self.previous)
+    }
+
+    // Windows 交接前台时可能暂时没有前台窗口。仅在观察阶段接受这个中间态，
+    // 真正尝试激活时仍要求前台是原窗口或搜索窗。
+    fn transient(self, front: usize, input: Option<u32>, elapsed: Duration) -> bool {
+        self.current(if front == 0 { self.window } else { front }, input, elapsed)
+    }
+
+    /// 双击 Alt 后原窗口可能在处理菜单时短暂取回焦点。
+    /// 新输入和切到第三个窗口都应立即结束这次保护。
+    pub fn may_defer_blur(self) -> bool {
+        // SAFETY: 仅比较句柄值，不解引用其他进程的窗口。
+        let front = unsafe { GetForegroundWindow() } as usize;
+        self.transient(front, last_input(), self.started.elapsed())
     }
 
     /// 界面最多调用一次。用户已继续操作、切换窗口或窗口已关闭时不重新激活。
@@ -87,6 +112,40 @@ impl SearchActivation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_bounce_waits_but_click_and_app_switch_close_immediately() {
+        let request = SearchActivation {
+            window: 12,
+            previous: 7,
+            input: 19,
+            started: Instant::now(),
+        };
+        let early = Duration::from_millis(40);
+        assert!(request.transient(7, Some(19), early));
+        assert!(request.transient(0, Some(19), early));
+        assert!(!request.current(0, Some(19), early));
+        let switching = SearchActivation {
+            previous: 0,
+            ..request
+        };
+        assert!(switching.transient(0, Some(19), early));
+        assert!(!switching.current(0, Some(19), early));
+        assert!(!request.transient(7, Some(20), early));
+        assert!(!request.transient(8, Some(19), early));
+        assert!(!request.transient(7, Some(19), Duration::from_millis(151)));
+    }
+
+    #[test]
+    fn a_slow_first_show_does_not_push_the_check_outside_the_grace_period() {
+        for ms in [0, 60, 99, 110] {
+            let elapsed = Duration::from_millis(ms);
+            for focused in [true, false] {
+                let delay = SearchActivation::remaining_delay(focused, elapsed);
+                assert_eq!(ms + delay, ms.max(if focused { 100 } else { 36 }));
+            }
+        }
+    }
 
     #[test]
     fn retry_only_during_the_same_gesture_and_window() {

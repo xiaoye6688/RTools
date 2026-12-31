@@ -48,9 +48,7 @@ fn label(chord: KeyChord) -> String {
 }
 
 pub(in crate::launcher) fn search_label(settings: &Settings) -> String {
-    configured(settings)
-        .search
-        .map_or_else(|| tr("双击 Alt").to_owned(), label)
+    label(configured(settings).search.unwrap_or(KeyChord::SEARCH))
 }
 
 fn binding(target: Target, value: String, custom: bool) -> Element<'static, Msg> {
@@ -86,10 +84,7 @@ impl Launcher {
         } else {
             tr("双击 Alt 唤起")
         };
-        let mut shortcut = row![text(double).size(14)].spacing(12).align_y(Center);
-        if cfg!(windows) && s.search_hotkey.is_empty() && s.double_alt {
-            shortcut = shortcut.push(text(tr("关闭后使用 Ctrl + 空格")).size(12).style(secondary));
-        }
+        let shortcut = row![text(double).size(14)].spacing(12).align_y(Center);
         let toggle = toggler(s.double_alt)
             .on_toggle(|_| Msg::Hotkey(Event::ToggleDouble))
             .size(20);
@@ -182,7 +177,7 @@ impl Launcher {
         .spacing(14);
         if !chord.valid() {
             body = body.push(
-                text(tr("请添加组合键，或选择 F1 至 F12"))
+                text(tr(super::invalid_reason(chord)))
                     .size(13)
                     .style(text::danger),
             );

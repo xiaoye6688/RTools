@@ -128,7 +128,7 @@ fn rebrand_keeps_the_preview_profile_but_prefers_an_existing_rtools_profile() {
 fn safe_defaults_and_old_partial_profiles() {
     let state = State::default();
     assert_eq!(state.settings.theme, "system");
-    assert!(state.settings.file_search && state.settings.double_alt);
+    assert!(state.settings.file_search && !state.settings.double_alt);
     assert!(!state.settings.clipboard && !state.settings.launch_at_login);
     let dir = tempdir().unwrap();
     fs::write(
@@ -139,7 +139,7 @@ fn safe_defaults_and_old_partial_profiles() {
     let state = load_from(dir.path(), None);
     assert_eq!(state.settings.theme, "system");
     assert!(!state.settings.file_search);
-    assert!(state.settings.double_alt);
+    assert!(!state.settings.double_alt);
 }
 
 #[test]

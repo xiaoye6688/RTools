@@ -12,10 +12,10 @@ pub struct KeyChord {
 }
 
 impl KeyChord {
-    /// 平台默认搜索组合键。Windows 开启双击 Alt 时可不注册此键。
+    /// 默认搜索组合键，Windows 为 Alt + 空格，macOS 为 Option + 空格。
     pub const SEARCH: Self = Self {
-        ctrl: cfg!(windows),
-        alt: cfg!(target_os = "macos"),
+        ctrl: false,
+        alt: true,
         shift: false,
         meta: false,
         key: b' ',
@@ -29,8 +29,23 @@ impl KeyChord {
         key: b' ',
     };
 
+    /// 全局热键不能占用系统的复制、剪切、粘贴与剪贴板历史。
+    pub fn clipboard_shortcut(self) -> bool {
+        if self.alt || self.shift || self.ctrl == self.meta {
+            return false;
+        }
+        if cfg!(target_os = "macos") {
+            self.meta && matches!(self.key, b'C' | b'X' | b'V')
+        } else {
+            (self.ctrl && matches!(self.key, b'C' | b'X' | b'V')) || (self.meta && self.key == b'V')
+        }
+    }
+
     /// 防止全局快捷键截走普通输入，包括只按 Shift 的大写字母。
     pub fn valid(self) -> bool {
+        if self.clipboard_shortcut() {
+            return false;
+        }
         match self.key {
             b'A'..=b'Z' | b'0'..=b'9' | b' ' => self.ctrl || self.alt || self.meta,
             0x70..=0x7b => true,
@@ -118,9 +133,9 @@ pub struct Hotkeys {
 impl Default for Hotkeys {
     fn default() -> Self {
         Self {
-            search: cfg!(target_os = "macos").then_some(KeyChord::SEARCH),
+            search: Some(KeyChord::SEARCH),
             panel: KeyChord::PANEL,
-            double_alt: true,
+            double_alt: false,
         }
     }
 }
@@ -128,6 +143,24 @@ impl Default for Hotkeys {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn system_clipboard_chords_cannot_be_registered_from_saved_settings() {
+        for key in ['C', 'X', 'V'] {
+            let modifier = if cfg!(target_os = "macos") {
+                "Meta"
+            } else {
+                "Ctrl"
+            };
+            assert!(format!("{modifier}+{key}").parse::<KeyChord>().is_err());
+            assert!(
+                format!("{modifier}+Shift+{key}")
+                    .parse::<KeyChord>()
+                    .is_ok()
+            );
+        }
+        assert!("Meta+V".parse::<KeyChord>().is_err());
+    }
 
     #[test]
     fn chords_round_trip_without_capturing_typing_or_ambiguous_keys() {

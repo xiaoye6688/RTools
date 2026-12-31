@@ -74,10 +74,10 @@ impl Launcher {
         }
         #[cfg(windows)]
         if let Some(request) = self.pending_search {
-            if !request.has_focus() {
-                return Task::batch([self.focus(), after(36, Msg::CheckSearchFocus(request))]);
-            }
-            self.pending_search = None;
+            // 输入框立即接收文字。首次激活成功也保留短暂的失焦核对窗口，
+            // 原应用可能仍在响应 Alt 松键。每次唤起只安排一次检查。
+            let delay = request.check_delay_ms();
+            return Task::batch([self.focus(), after(delay, Msg::CheckSearchFocus(request))]);
         }
         self.focus()
     }
@@ -88,14 +88,27 @@ impl Launcher {
             return Task::none();
         }
         self.pending_search = None;
-        if self.visible
-            && self.is_launcher()
-            && self.pin_editor.is_none()
-            && !self.capturing
-            && self.menu.is_none()
-            && request.finish(search_title())
+        if !self.visible
+            || !self.is_launcher()
+            || self.pin_editor.is_some()
+            || self.capturing
+            || self.menu.is_some()
         {
-            return self.focus();
+            return Task::none();
+        }
+        if request.has_focus() {
+            return if self.focused {
+                Task::none()
+            } else {
+                self.handle(Msg::Focus(true))
+            };
+        }
+        if request.finish(search_title()) {
+            return self.handle(Msg::Focus(true));
+        }
+        if self.focused {
+            // 短暂失焦并未恢复，按普通失焦流程关闭，不能留下挡住桌面的空窗。
+            return self.handle(Msg::Focus(false));
         }
         Task::none()
     }

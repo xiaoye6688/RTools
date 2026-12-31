@@ -126,7 +126,7 @@ impl ColorScheme {
 pub struct Settings {
     pub super_panel: SuperSettings,
     pub double_alt: bool,
-    /// 空值沿用旧版跟随平台和双击开关的快捷键。自定义值使用 Ctrl+Alt+K 形式。
+    /// 空值使用平台默认组合键，双击手势可独立启用。自定义值使用 Ctrl+Alt+K 形式。
     pub search_hotkey: String,
     pub panel_hotkey: String,
     pub theme: String,
@@ -151,7 +151,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             super_panel: SuperSettings::default(),
-            double_alt: true,
+            double_alt: false,
             search_hotkey: String::new(),
             panel_hotkey: String::new(),
             theme: "system".into(),

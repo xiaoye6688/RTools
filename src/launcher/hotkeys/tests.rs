@@ -19,6 +19,35 @@ fn old_preferences_keep_platform_defaults_and_gesture() {
 }
 
 #[test]
+fn space_is_independent_from_optional_double_tap() {
+    let default = Settings::default();
+    let keys = configured(&default);
+    assert_eq!(keys.search.unwrap().to_string(), "Alt+Space");
+    assert!(!keys.double_alt);
+    let enabled = next_bindings(&default, None, Event::ToggleDouble).unwrap();
+    assert!(enabled.double_alt);
+    assert_eq!(enabled.search, keys.search);
+    let legacy = Settings {
+        panel_hotkey: "Alt+Space".into(),
+        double_alt: true,
+        ..default
+    };
+    let old = configured(&legacy);
+    assert_eq!(old.panel.to_string(), "Alt+Space");
+    assert_eq!(old.search.unwrap().to_string(), "Ctrl+Space");
+    assert!(old.double_alt);
+    let reset = next_bindings(&legacy, None, Event::Reset(Target::Panel)).unwrap();
+    assert_eq!(reset.search, keys.search);
+    let edit = Editor {
+        target: Target::Panel,
+        chord: old.search.unwrap(),
+    };
+    let changed = next_bindings(&legacy, Some(edit), Event::Save).unwrap();
+    assert_eq!(changed.search, keys.search);
+    assert_eq!(changed.panel, edit.chord);
+}
+
+#[test]
 fn independent_keys_survive_toggling_and_resetting() {
     let state = Settings {
         search_hotkey: "Alt+K".into(),
@@ -31,7 +60,7 @@ fn independent_keys_survive_toggling_and_resetting() {
     assert_eq!(
         next_bindings(&state, None, Event::ToggleDouble).unwrap(),
         Hotkeys {
-            double_alt: false,
+            double_alt: true,
             ..keys
         }
     );

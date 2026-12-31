@@ -103,7 +103,7 @@ impl Shortcut {
     }
 
     pub(super) fn install(keys: Hotkeys, registrar: &mut impl Registrar) -> Self {
-        // 启动时各入口独立可用。保留原先双击监听失败时回退 Ctrl+Space 的行为。
+        // 启动时各入口独立可用。保留原先双击监听失败时回退默认组合键的行为。
         let active = Self::default().acquire(keys, registrar);
         if keys.double_alt
             && keys.search.is_none()
@@ -133,7 +133,7 @@ impl Shortcut {
         let mut candidate = self.acquire(keys, registrar);
         let same_search =
             self.requested.search == keys.search && self.requested.double_alt == keys.double_alt;
-        // 单独修改面板时保留双击监听失败后临时接管的 Ctrl+Space。
+        // 单独修改面板时保留双击监听失败后临时接管的默认组合键。
         if same_search && !candidate.has_search() && self.search != candidate.panel {
             candidate.search = self.search;
         }

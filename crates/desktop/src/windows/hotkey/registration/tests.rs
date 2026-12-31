@@ -45,7 +45,7 @@ impl Registrar for Mock {
 
 fn both() -> Hotkeys {
     Hotkeys {
-        search: Some(KeyChord::SEARCH),
+        double_alt: true,
         ..Hotkeys::default()
     }
 }
@@ -68,7 +68,7 @@ fn hotkeys_match_ids_and_payloads_without_the_mouse_hook() {
         Some(Target::Panel)
     );
     assert_eq!(
-        active.target(search, (space | MOD_CONTROL) as LPARAM),
+        active.target(search, (space | MOD_ALT) as LPARAM),
         Some(Target::Search)
     );
 }
@@ -150,12 +150,16 @@ fn failed_startup_keeps_independent_actions_and_double_alt_fallback() {
     active.release_except(Shortcut::default(), &mut mock);
     mock.occupied.clear();
     mock.hook_blocked = true;
-    let fallback = Shortcut::install(Hotkeys::default(), &mut mock);
+    let only_alt = Hotkeys {
+        search: None,
+        ..both()
+    };
+    let fallback = Shortcut::install(only_alt, &mut mock);
     assert!(fallback.has_search() && !fallback.observes_alt());
     assert_eq!(fallback.search.unwrap().key, KeyChord::SEARCH);
     let new_panel = Hotkeys {
         panel: "Ctrl+K".parse().unwrap(),
-        ..Hotkeys::default()
+        ..only_alt
     };
     let updated = fallback.replace(new_panel, &mut mock).unwrap();
     assert_eq!(updated.search.unwrap().key, KeyChord::SEARCH);

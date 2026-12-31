@@ -57,7 +57,7 @@ def prepare_assets(directory, version, url):
         "",
         f"[下载 SHA-256 校验清单]({url}/SHA256SUMS)",
         "",
-        "打开应用进入工作台，可以管理插件和设置。按 Option + 空格（Mac）或双击 Alt（Windows）唤起快捷搜索。",
+        "打开应用进入工作台，可以管理插件和设置。按 Option + 空格（Mac）或 Alt + 空格（Windows）唤起快捷搜索。",
         "",
         "RTools 插件市场支持 JS 和 WASM 插件，可按需开启插件自动更新。「我的插件」支持导入部分 uTools 文本插件。请仅安装可信插件。",
         "更新桌面应用前请先右键点击菜单栏或托盘图标，选择「退出 RTools」。",

@@ -233,7 +233,19 @@ impl Launcher {
 
     fn focus_changed(&mut self, focused: bool) -> Task<Msg> {
         #[cfg(windows)]
-        {
+        if !focused {
+            // 某些窗口先收到 Unfocused，不能因此取消尚未完成的首次激活。
+            if self.visible
+                && self.is_launcher()
+                && !self.capturing
+                && self.pin_editor.is_none()
+                && self.menu.is_none()
+                && self
+                    .pending_search
+                    .is_some_and(|request| request.may_defer_blur())
+            {
+                return Task::none();
+            }
             self.pending_search = None;
         }
         // Windows 置顶显示并不保证先收到 Focused。超级面板必须响应首次 Unfocused。

@@ -49,9 +49,17 @@ impl Launcher {
             "hotkey-reset" => {
                 let _ = self.edit_hotkey(Event::Reset(Target::Panel));
                 let _ = self.edit_hotkey(Event::Reset(Target::Search));
+                assert!(!self.state.settings.double_alt);
                 let _ = self.edit_hotkey(Event::ToggleDouble);
-                assert!(!rtools_store::load().settings.double_alt);
-                self.edit_hotkey(Event::ToggleDouble)
+                assert!(rtools_store::load().settings.double_alt);
+                let task = self.edit_hotkey(Event::ToggleDouble);
+                let saved = rtools_store::load().settings;
+                assert!(!saved.double_alt && saved.search_hotkey.is_empty());
+                assert_eq!(
+                    crate::launcher::hotkeys::configured(&saved).search,
+                    Some(rtools_desktop::KeyChord::SEARCH)
+                );
+                task
             }
             _ => unreachable!("未知的快捷键自检页面"),
         }
