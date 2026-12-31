@@ -147,17 +147,13 @@ mod tests {
     #[test]
     fn system_clipboard_chords_cannot_be_registered_from_saved_settings() {
         for key in ['C', 'X', 'V'] {
-            let modifier = if cfg!(target_os = "macos") {
-                "Meta"
+            let (modifier, shifted) = if cfg!(target_os = "macos") {
+                ("Meta", "Shift+Meta")
             } else {
-                "Ctrl"
+                ("Ctrl", "Ctrl+Shift")
             };
             assert!(format!("{modifier}+{key}").parse::<KeyChord>().is_err());
-            assert!(
-                format!("{modifier}+Shift+{key}")
-                    .parse::<KeyChord>()
-                    .is_ok()
-            );
+            assert!(format!("{shifted}+{key}").parse::<KeyChord>().is_ok());
         }
         assert!("Meta+V".parse::<KeyChord>().is_err());
     }

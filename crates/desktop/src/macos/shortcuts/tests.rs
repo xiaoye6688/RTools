@@ -90,6 +90,7 @@ fn double_option_only_releases_search_and_ignores_old_events() {
     let search = active.search.unwrap();
     let next = Bindings::requested(Hotkeys {
         search: None,
+        double_alt: true,
         ..Hotkeys::default()
     })
     .unwrap();
