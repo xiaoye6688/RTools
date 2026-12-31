@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import plistlib
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -9,6 +10,21 @@ import unittest
 
 
 MACOS = Path(__file__).resolve().parent / "macos"
+
+
+class MacOSDiskImageTests(unittest.TestCase):
+    def test_compressed_image_supports_the_minimum_os_and_drag_install(self):
+        app = "build directory/RTools.app"
+        settings = runpy.run_path(
+            str(MACOS / "dmg-settings.py"),
+            init_globals={"defines": {"app": app, "background": "background.png"}},
+        )
+        info = plistlib.loads((MACOS / "Info.plist").read_bytes())
+        minimum = tuple(map(int, info["LSMinimumSystemVersion"].split(".")))
+        self.assertEqual(settings["format"], "ULMO")
+        self.assertGreaterEqual(minimum, (10, 15))
+        self.assertEqual(settings["files"], [app])
+        self.assertEqual(settings["symlinks"]["Applications"], "/Applications")
 
 
 class MacOSLocalizationTests(unittest.TestCase):

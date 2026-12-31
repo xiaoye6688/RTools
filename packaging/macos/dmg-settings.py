@@ -1,6 +1,6 @@
 """dmgbuild 通过 -D 传入应用和背景路径。图标位置以窗口左上角为原点。"""
 
-format = "UDZO"
+format = "ULMO"  # LZMA，仅压缩磁盘映像，macOS 10.15 起支持。
 files = [defines["app"]]
 symlinks = {"Applications": "/Applications"}
 hide_extensions = ["RTools.app"]

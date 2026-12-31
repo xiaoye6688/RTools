@@ -1,7 +1,7 @@
 Unicode true
 RequestExecutionLevel user
 AllowSkipFiles off
-SetCompressor zlib
+SetCompressor lzma
 ManifestDPIAware true
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"

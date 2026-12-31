@@ -58,6 +58,8 @@ bash packaging/macos/package.sh arm64 --native-only
 
 macOS 在 Rust 编译期间并行准备临时 Python 虚拟环境、安装锁定版本和校验值的 dmgbuild 及其依赖，并使用 AppKit 生成普通及 Retina 背景。需要能访问 Python 软件源。编译和准备都成功后才会生成 DMG，直接写入访达布局，无需自动化控制权限。DMG 只显示左侧的应用和右侧的 Applications 快捷方式。更新时先退出旧版，再将应用拖到右侧。许可证、说明和示例保留在应用包的 Contents/Resources 目录。
 
+Apple 芯片和 Intel 版的 DMG 均使用 ULMO（LZMA）压缩以减小下载体积。macOS 10.15 起原生支持该格式，覆盖 RTools 的最低系统版本 macOS 12。挂载和拷贝时可能需要更多时间。拖入“应用程序”后，RTools 直接运行本地副本，无需再次解压。
+
 macOS 脚本会核对程序架构，写入应用图标、版本和最低系统版本，确认应用中的程序与编译产物逐字节相同，并检查 DMG。两个平台均不执行代码签名，macOS 也不提交 Apple 公证。
 
 ## 更新图标

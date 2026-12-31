@@ -15,6 +15,7 @@ from test_windows_install_location import WINDOWS_PACKAGING, find_makensis
 HARNESS = r'''
 Unicode true
 RequestExecutionLevel user
+@COMPRESSOR@
 SilentInstall silent
 OutFile "fixture.exe"
 !include "LogicLib.nsh"
@@ -50,8 +51,9 @@ def fixture_script(class_name):
     if real not in close or not class_name.startswith("RTools.Test.Upgrade."):
         raise ValueError("测试窗口类名无效")
     close = close.replace(real, class_name).replace("i 12000)", "i 2000)")
-    # Extract only the production callbacks and executable staging block.
+    # Exercise the production compression, callbacks and executable staging block.
     # No installer pages, normal file payload, shortcuts, or registry sections.
+    compressor, = (line for line in installer.splitlines() if line.startswith("SetCompressor "))
     start = installer.index("Function .onInstFailed")
     section = installer.index('Section "${PRODUCT}"', start)
     callbacks = installer[start:section].replace('"$(LaunchFailed)"', '"$(LaunchFailed)" /SD IDOK')
@@ -60,7 +62,8 @@ def fixture_script(class_name):
     upgrade = installer[begin:end].replace(
         '"$(ReplaceFailed)" IDRETRY', '"$(ReplaceFailed)" /SD IDCANCEL IDRETRY'
     ).replace('"$(CreateFolderFailed)"', '"$(CreateFolderFailed)" /SD IDOK')
-    script = HARNESS.replace("@CLOSE@", close).replace("@CALLBACKS@", callbacks)
+    script = HARNESS.replace("@COMPRESSOR@", compressor)
+    script = script.replace("@CLOSE@", close).replace("@CALLBACKS@", callbacks)
     script = script.replace("@UPGRADE@", upgrade)
     if any(word in script for word in (real, "WriteReg", "DeleteReg", "CreateShortcut", "$DESKTOP")):
         raise ValueError("升级夹具不得访问实际安装环境")
@@ -115,6 +118,21 @@ class WindowsUpgradeTests(unittest.TestCase):
             time.sleep(0.02)
         self.assertTrue(file.exists(), file.name)
 
+    def wait_for_restart(self):
+        self.wait_for(self.destination / "restarted")
+        # The broker writes the marker just before exit. Windows may still lock
+        # the temporary executable when TemporaryDirectory starts cleaning up.
+        exe = self.destination / "rtools.exe"
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                exe.unlink()
+                return
+            except PermissionError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.02)
+
     def start_old(self, folder, refuse=False):
         folder.mkdir(exist_ok=True)
         exe = folder / "rtools.exe"
@@ -151,11 +169,11 @@ class WindowsUpgradeTests(unittest.TestCase):
         self.assertTrue((self.destination / "saved").exists())
         self.assertEqual((self.destination / "rtools.exe").read_bytes(),
                          (self.root / "broker.exe").read_bytes())
-        self.wait_for(self.destination / "restarted")
+        self.wait_for_restart()
 
     def test_first_install_without_a_running_broker(self):
         self.upgrade()
-        self.wait_for(self.destination / "restarted")
+        self.wait_for_restart()
 
     def test_relocated_install_can_opt_out_of_relaunch(self):
         previous = self.start_old(self.work / "prior")
