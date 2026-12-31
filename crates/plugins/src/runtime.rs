@@ -1,4 +1,5 @@
 mod adapters;
+mod common_js;
 
 use crate::{
     Row, View, network,
@@ -59,7 +60,7 @@ fn utools_driver(
     loader: &MapModuleLoader,
     cx: &mut Context,
 ) -> Result<String, String> {
-    let adapter = adapters::utools(cx)?;
+    let adapter = adapters::utools(cx, loader)?;
     loader.insert("rtools-utools", adapter);
     let state =
         serde_json::to_string(&(&replay.initial, &replay.random)).map_err(|e| e.to_string())?;
@@ -73,8 +74,7 @@ fn utools_driver(
         .modules
         .get(&bundle.entry)
         .ok_or_else(|| tr("找不到插件入口脚本或脚本为空"))?;
-    cx.eval(Source::from_bytes(source).with_path(Path::new(&bundle.entry)))
-        .map_err(|e| trf!("插件执行失败：{}", e))?;
+    common_js::run(bundle, source, cx).map_err(|e| trf!("插件执行失败：{}", e))?;
     let args = serde_json::to_string(&(
         &bundle.features,
         &replay.query,

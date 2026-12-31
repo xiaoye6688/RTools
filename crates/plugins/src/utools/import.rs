@@ -1,10 +1,11 @@
 mod archive;
 mod asar;
+pub(crate) mod modules;
 #[cfg(test)]
 mod tests;
 mod web;
 
-use super::{Feature, check_script, parse};
+use super::{Feature, parse};
 use crate::package::{MAX_MANIFEST, MAX_SCRIPT_BYTES, check_entry, check_file, read_file};
 use archive::Archive;
 use rtools_i18n::{tr, trf};
@@ -27,7 +28,7 @@ pub struct Import {
 
 struct Snapshot {
     manifest: String,
-    script: String,
+    modules: std::collections::BTreeMap<String, String>,
 }
 
 impl fmt::Debug for Import {
@@ -39,12 +40,12 @@ impl fmt::Debug for Import {
     }
 }
 
-/// 读取目录、plugin.json 或未加密的 UPX / ZIP。仅保留清单和独立脚本，不执行代码。
+/// 读取目录、plugin.json 或未加密的 UPX / ZIP。仅保留清单和可达的模块，不执行代码。
 pub fn preview(path: &Path) -> Result<Import, String> {
     if !path.is_dir() && archive::packaged(path) {
         let mut archive = Archive::open(path)?;
         let manifest = archive.manifest()?;
-        return prepare(path, manifest, |name| archive.script(name));
+        return prepare(path, manifest, |name| modules::packed(&mut archive, name));
     }
     let dir = if path.file_name().is_some_and(|n| n == "plugin.json") && !path.is_dir() {
         path.parent()
@@ -55,24 +56,21 @@ pub fn preview(path: &Path) -> Result<Import, String> {
     };
     check_file(dir, true)?;
     let manifest = read_file(&dir.join("plugin.json"), MAX_MANIFEST)?;
-    prepare(dir, manifest, |name| {
-        read_file(&check_entry(dir, name)?, MAX_SCRIPT_BYTES)
-    })
+    prepare(dir, manifest, |name| modules::local(dir, name))
 }
 
 fn prepare(
     dir: &Path,
     manifest: String,
-    read_script: impl FnOnce(&str) -> Result<String, String>,
+    collect: impl FnOnce(&str) -> Result<modules::Graph, String>,
 ) -> Result<Import, String> {
     let meta = parse(dir, &manifest)?;
-    let script = read_script(&meta.entry)?;
-    check_script(&script)?;
+    let modules = collect(&meta.entry)?.files;
     Ok(Import {
         id: meta.id,
         name: meta.name,
         features: meta.features,
-        files: Arc::new(Snapshot { manifest, script }),
+        files: Arc::new(Snapshot { manifest, modules }),
     })
 }
 
@@ -97,7 +95,7 @@ pub fn preview_package(path: &Path) -> Result<PackagePreview, String> {
             return web::unpack(archive, &manifest).map(PackagePreview::Web);
         }
     }
-    prepare(path, manifest, |name| archive.script(name)).map(PackagePreview::Text)
+    prepare(path, manifest, |name| modules::packed(&mut archive, name)).map(PackagePreview::Text)
 }
 
 fn write(path: &Path, content: &str) -> Result<(), String> {
@@ -130,7 +128,7 @@ impl Import {
         let physical_root = root.canonicalize().map_err(|e| e.to_string())?;
         let target = physical_root.join(&meta.id);
         absent(&target)?;
-        // 暂存目录不在发现范围内。复制白名单内的两个文件，不迁移 HTML、依赖或托管标记。
+        // 只写入预览时实际引用的模块，不遍历源目录，不迁移托管标记。
         let stage = tempfile::Builder::new()
             .prefix(".rtools-import-")
             .tempdir_in(
@@ -139,10 +137,15 @@ impl Import {
                     .ok_or_else(|| tr("请使用独立插件目录"))?,
             )
             .map_err(|e| trf!("无法暂存本地插件：{}", e))?;
-        let out = stage.path().join(&meta.entry);
-        fs::create_dir_all(out.parent().ok_or_else(|| tr("preload 路径无效"))?)
-            .map_err(|e| e.to_string())?;
-        write(&out, &self.files.script)?;
+        for (name, contents) in &self.files.modules {
+            if name == "plugin.json" {
+                continue;
+            }
+            let out = stage.path().join(name);
+            fs::create_dir_all(out.parent().ok_or_else(|| tr("preload 路径无效"))?)
+                .map_err(|e| e.to_string())?;
+            write(&out, contents)?;
+        }
         write(&stage.path().join("plugin.json"), &self.files.manifest)?;
         check_entry(stage.path(), &meta.entry)?;
         absent(&target)?;

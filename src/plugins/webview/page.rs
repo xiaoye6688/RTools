@@ -1,4 +1,4 @@
-//! 页面始终来自本次运行的资源快照。只接受两个无参数消息，不提供任意宿主调用。
+//! 页面始终来自本次运行的资源快照。除两个无参消息外，离线导入页可提交自己的数据快照。
 use super::assets::Assets;
 use serde_json::Value;
 use std::borrow::Cow;

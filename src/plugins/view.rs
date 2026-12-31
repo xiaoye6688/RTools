@@ -64,7 +64,7 @@ impl Panel {
             (
                 tr("还没有安装插件"),
                 tr(
-                    "选择 plugin.json、.upx、.zip，或拖入插件文件夹。支持独立文本脚本和本地网页，不支持加密包。",
+                    "选择 plugin.json、.upx、.zip，或拖入插件文件夹。支持文本脚本和本地网页，不支持加密包。",
                 ),
                 Some((tr("浏览插件市场"), Msg::Market)),
             )

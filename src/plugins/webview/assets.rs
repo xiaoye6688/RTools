@@ -173,7 +173,7 @@ fn metadata(path: &Path) -> Result<Metadata, String> {
     Ok(meta)
 }
 
-fn read_bounded(root: &Path, path: &Path, limit: usize) -> Result<Vec<u8>, String> {
+pub(super) fn open_checked(root: &Path, path: &Path) -> Result<fs::File, String> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(windows)]
@@ -189,6 +189,12 @@ fn read_bounded(root: &Path, path: &Path, limit: usize) -> Result<Vec<u8>, Strin
     if !meta.is_file() || !actual.starts_with(root) || !same_file(&file, &actual)? {
         return Err(INVALID.into());
     }
+    Ok(file)
+}
+
+fn read_bounded(root: &Path, path: &Path, limit: usize) -> Result<Vec<u8>, String> {
+    let file = open_checked(root, path)?;
+    let meta = file.metadata().map_err(|_| UNREADABLE)?;
     if meta.len() > limit as u64 {
         return Err(OVERSIZED.into());
     }

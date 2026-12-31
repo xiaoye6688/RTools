@@ -2,7 +2,7 @@
 //! 仅将宿主提供的字符串序列化成 JSON，插件内容不参与源码拼接。
 
 use super::parse;
-use boa_engine::{Context, Module};
+use boa_engine::{Context, Module, module::MapModuleLoader};
 use rtools_i18n::tr;
 use serde_json::json;
 
@@ -31,8 +31,13 @@ pub(super) fn compat(cx: &mut Context) -> Result<Module, String> {
     parse("sdk.js", &source, cx)
 }
 
-pub(super) fn utools(cx: &mut Context) -> Result<Module, String> {
+pub(super) fn utools(cx: &mut Context, loader: &MapModuleLoader) -> Result<Module, String> {
+    let database = parse("database.js", crate::utools::DATABASE_JS, cx)?;
+    loader.insert("rtools-utools-db", database);
     let labels = json!({
+        "os": std::env::consts::OS,
+        "utf8Only": tr("只支持 UTF-8"),
+        "systemDenied": tr("兼容模式不开放此系统功能"),
         "randomLimit": tr("插件随机数调用次数超限"),
         "invalidData": tr("插件数据必须可转换为 JSON"),
         "missingCallback": tr("插件进入事件缺少回调函数"),
@@ -59,3 +64,6 @@ pub(super) fn utools(cx: &mut Context) -> Result<Module, String> {
     let source = format!("const ui = {labels};\n{}", include_str!("../utools.mjs"));
     parse("utools.js", &source, cx)
 }
+
+#[cfg(test)]
+mod tests;

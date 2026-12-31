@@ -6,7 +6,7 @@ RTools 标准版使用 Boa 在独立子进程中运行声明式 JS 插件和兼�
 | --- | --- |
 | `plugin.json` 有 `features` 和 `preload` 或本地 `main` | 在「我的插件」选择「导入 uTools 插件」 |
 | `plugin.json` 有 `id`、`name` 和 `entry` | 在「我的插件」打开「插件目录」，放入整个 RTools 插件文件夹后刷新 |
-| 未加密的 `.upx` 或 `.zip` | 直接选择文件。包中只能包含一个插件，允许外面套一层目录 |
+| 未加密的 `.upx` 或 `.zip` | 直接选择文件。包中只能包含一个插件，允许多层封装，路径最多 10 层。ZIP 可带 Finder 配套元数据 |
 
 **只运行来源可信、用途明确的插件。** 建议先用本仓库的示例，或核对作者提供的清单和脚本。预检可发现部分不支持的依赖，无法保证脚本安全或所有功能都能运行。独立进程有资源限制，未提供完整的系统沙箱或作者签名验证。
 
@@ -14,7 +14,7 @@ RTools 标准版使用 Boa 在独立子进程中运行声明式 JS 插件和兼�
 
 1. 准备好插件文件夹。可以直接使用仓库里的[文本小助手](examples/utools-text/)，其中有 [plugin.json](examples/utools-text/plugin.json) 和 [preload.js](examples/utools-text/preload.js)。
 2. 在「我的插件」或「插件市场」点击「导入 uTools 插件」，选择 `plugin.json`、`.upx` 或 `.zip`。也可将文件或整个插件文件夹拖到这两个页面。导入本地文件无需联网。
-3. 在「清单预览」核对名称、标识、功能和运行方式，点击「确认导入」。文本插件只安装清单和独立入口脚本，网页插件安装转换后的清单与静态资源。两者都使用预览时的快照，后续修改源目录不会影响安装副本。
+3. 在「清单预览」核对名称、标识、功能和运行方式，点击「确认导入」。文本插件只安装清单、入口脚本及静态引用的模块，网页插件安装转换后的清单与静态资源。两者都使用预览时的快照，后续修改源目录不会影响安装副本。
 4. 在「我的插件」打开「文本小助手」。输入下表中的内容，点击「运行」或按回车。也可以在快捷搜索中输入命令、空格和文本，选择插件后到运行页确认输入，再执行。
 
 | 运行页输入 | 可以看到或操作的内容 |
@@ -28,7 +28,7 @@ RTools 标准版使用 Boa 在独立子进程中运行声明式 JS 插件和兼�
 
 ### 指令如何传给脚本
 
-独立脚本的 `preload` 必须是目录内的相对 `.js` 路径，不能同时写 `entry`。每项 `features` 需有唯一的 `code`。按清单和功能的 `platform` 过滤后，至少保留一项可用功能。`cmds` 可包含文本命令、划词 `over` 或正则 `regex`，不识别文件、图片或窗口指令。
+文本插件的 `preload` 必须是目录内的相对 `.js` 路径，不能同时写 `entry`。每项 `features` 需有唯一的 `code`。按清单和功能的 `platform` 过滤后，至少保留一项可用功能。`cmds` 可包含文本命令、划词 `over` 或正则 `regex`，不识别文件、图片或窗口指令。
 
 纯规则功能以 `label` 作为手动入口。例如，输入「自动加空格 中文ABC」，选中插件后运行，也可在运行页直接输入「中文ABC」。独立脚本的规则在用户确认运行后才在限时工作进程里匹配，不会全局读取选区或在快捷搜索时执行第三方正则。
 
@@ -49,6 +49,7 @@ const action = { code: "transform", type: "text", payload: "Hello 世界", from:
 
 | 接口 | 在 RTools 中的行为 |
 | --- | --- |
+| `utools.onPluginReady(callback)` | 初始化后触发，先于进入事件。操作重放会重建上下文 |
 | `utools.onPluginEnter(callback)` | 调用 `callback(action)`，可按 `action.code` 分发功能 |
 | `mode: "none"` | 调用 `args.enter(action)`，可返回文本或调用通知接口 |
 | `mode: "list"` | `args.enter(action, setList)` 提供初始列表。至少实现 `enter`、`search` 中的一项 |
@@ -58,15 +59,24 @@ const action = { code: "transform", type: "text", payload: "Hello 世界", from:
 | `utools.showNotification(message)` | 在运行页显示文本，不发送系统通知 |
 | `utools.copyText(value)` | 生成待复制文本，仍需用户确认 |
 | `utools.dbStorage` | 提供同步的 `getItem`、`setItem`、`removeItem` 和 `clear`。不存在的键返回 `null`，值按 JSON 复制 |
+| `utools.db` 和 `utools.db.promises` | 支持 get、put、remove、allDocs 和 bulkDocs。与 dbStorage 共享 128 KiB 快照和 256 项上限，无附件或云同步 |
+| `setSubInput`、`setSubInputValue`、`removeSubInput` | 通过运行页的可编辑行处理子输入，不控制其他窗口的焦点 |
+| `isMacOs`、`isWindows`、`isLinux` | 查询工作进程的平台 |
 | `utools.hideMainWindow()`、`utools.outPlugin()` | 返回 `false`，保留当前窗口供用户核对结果 |
 
-依赖 `require`、模块导入、Node.js、Electron、原生扩展或其他未实现系统接口的脚本需要作者改写。可对照 uTools 的[清单说明](https://www.u-tools.cn/docs/development/plugin-json.html)、[事件文档](https://www.u-tools.cn/docs/api-reference/events.html)和[模板文档](https://www.u-tools.cn/docs/developer/information/window-exports.html)检查源码。上表列出了 RTools 实际实现的范围。
+### 多文件文本插件
+
+- `preload` 可用固定名称的 `require('./calc')` 访问包内 JS、CJS 和 JSON 文件。可省略后缀，支持目录的 `package.json` 中的 `main`、`index` 和根目录下的 `node_modules`。只安装入口可达的文件，合计最多 64 个、2 MiB。重新加载时重复校验，拒绝越界路径、链接和动态模块名。
+- 入口按经典脚本加载。依赖模块使用严格模式，支持 `module.exports`、缓存和循环引用。兼容部分 `path`、`querystring`、`Buffer`、UTF-8 编解码及零延时回调。缺少 lodash 时只提供数组的 `compact`、`uniq` 和 `shuffle`。Electron 的 `clipboard.writeText` 只生成复制建议。
+- 不提供完整的 Node.js、Electron、系统文件读写、模拟按键、子进程、网络或原生扩展。使用这些能力的功能仍可能无法导入或运行。
+
+可对照 uTools 的[清单说明](https://www.u-tools.cn/docs/development/plugin-json.html)、[事件文档](https://www.u-tools.cn/docs/api-reference/events.html)和[模板文档](https://www.u-tools.cn/docs/developer/information/window-exports.html)检查源码。上表列出了 RTools 实际实现的范围。
 
 ### 安装包和网页入口
 
 - 导入器接受未加密 ZIP、标准 ASAR 和 gzip 压缩的 ASAR，限制为 32 MiB、1024 个条目。遇到校验不一致、路径冲突、链接、加密包或多个清单会拒绝安装。可改用可信作者提供的原始目录。
 - 有 `main` 的插件请选已构建的 HTML 目录，连同本地脚本、样式和图片一起导入。独立的可选 `preload` 在页面内运行。导入时不会执行这些脚本，也不会继承清单申请的系统和网络权限。
-- 网页兼容层支持 `onPluginReady`、`onPluginEnter`、`onPluginOut`、语言和平台查询。通过命令或标签传入文本，无自动取词、Node.js、数据库、网络或直接复制权限。网页的 `copyText` 返回 `false`。依赖外部服务、缺少构建产物或需要更多接口的页面可能无法使用。
+- 网页兼容层支持 `onPluginReady`、`onPluginEnter`、`onPluginOut`、语言和平台查询。通过命令或标签传入文本，无自动取词、Node.js、网络或直接复制权限。新导入的离线页面可用 `db` 和 `dbStorage`。正常关闭时最多保存 128 KiB 到各自的安装目录。强制退出可能丢失本次修改，同时打开多个窗口如有冲突会保留先保存的数据。网页的 `copyText` 返回 `false`。依赖外部服务、缺少构建产物或需要更多接口的页面可能无法使用。
 
 ## 开发本地扩展
 

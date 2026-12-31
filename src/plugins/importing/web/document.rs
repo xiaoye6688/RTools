@@ -107,6 +107,33 @@ fn script_tags(
     ))
 }
 
+// 某些旧网页工程只残留一行未使用的 Electron 导入。仅在所有页面和脚本
+// 都未使用该标识符时移除它，绝不提供 require 或 Electron 对象。
+fn unused_electron(source: &str, key: &str, files: &HashMap<String, Vec<u8>>) -> bool {
+    let statement = source
+        .trim_start_matches('\u{feff}')
+        .trim()
+        .trim_end_matches(';')
+        .trim();
+    let Some((binding, module)) = statement.split_once('=') else {
+        return false;
+    };
+    matches!(
+        binding.trim(),
+        "const electron" | "let electron" | "var electron"
+    ) && matches!(
+        module.trim(),
+        "require('electron')" | r#"require("electron")"#
+    ) && !files.iter().any(|(path, bytes)| {
+        path != key
+            && matches!(
+                path.rsplit_once('.').map(|(_, ext)| ext),
+                Some("js" | "mjs" | "html" | "htm")
+            )
+            && std::str::from_utf8(bytes).is_ok_and(|s| s.contains("electron"))
+    })
+}
+
 pub(super) fn adapt(
     files: &mut HashMap<String, Vec<u8>>,
     entry: &str,
@@ -132,7 +159,9 @@ pub(super) fn adapt(
             .filter(|_| key.ends_with(".js"))
             .and_then(|s| std::str::from_utf8(s).ok())
             .ok_or_else(|| tr("preload 路径无效"))?;
-        if !script.trim().is_empty() {
+        if !html.contains("electron") && unused_electron(script, key, files) {
+            files.insert(key.into(), b"void 0;".to_vec());
+        } else if !script.trim().is_empty() {
             check_script(script)?;
             preload = Some(key);
         }
@@ -152,8 +181,13 @@ pub(super) fn adapt(
 
 // 与文本执行器共享平台过滤后的指令，避免混合功能把普通命令误报为划词事件。
 fn bridge(features: &[Feature]) -> String {
+    let database = rtools_plugins::utools::DATABASE_JS.replacen(
+        "export function createStorage",
+        "function createStorage",
+        1,
+    );
     format!(
-        "({})({});",
+        "(() => {{\n{database}\n({})({}, createStorage);\n}})();",
         include_str!("bridge.js").trim(),
         json!(features)
     )

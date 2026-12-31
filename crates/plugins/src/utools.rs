@@ -3,8 +3,12 @@ mod import;
 mod rules;
 mod script;
 
+pub(crate) use import::modules;
 pub use import::{Import, PackagePreview, preview, preview_package};
 pub use script::check_script;
+
+/// 文本工作进程和隔离网页共用的存储适配器源码；仅操作宿主传入的数据快照。
+pub const DATABASE_JS: &str = include_str!("utools/database.mjs");
 
 use rtools_i18n::{tr, trf};
 use serde::{Deserialize, Serialize};
@@ -126,7 +130,7 @@ pub(crate) fn parse(_dir: &Path, raw: &str) -> Result<Manifest, String> {
     let data = checked_manifest(raw)?;
     let path = data["preload"]
         .as_str()
-        .ok_or_else(|| tr("仅支持带独立 preload 脚本的 uTools 插件"))?;
+        .ok_or_else(|| tr("此 uTools 文本插件缺少 preload 脚本"))?;
     let entry = path.strip_prefix("./").unwrap_or(path);
     if entry.len() > 512
         || !entry.ends_with(".js")

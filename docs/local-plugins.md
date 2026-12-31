@@ -97,7 +97,7 @@ document.title = titles[tag] ?? titles[tag.split("-")[0]] ?? titles.en;
 
 ## 自定义网页窗口
 
-RTools 在运行网页插件时创建独立窗口。Windows 使用系统 WebView2，macOS 使用 WKWebView。关闭窗口会结束这次网页会话。`window.width` 和 `window.height` 控制初始大小，默认 880 × 620。
+RTools 在运行网页插件时创建独立窗口。Windows 使用系统 WebView2，macOS 使用 WKWebView。关闭窗口会结束这次网页会话。新导入的 [uTools 离线网页](../crates/plugins/README.md#安装包和网页入口) 仅在正常关窗后保存本地数据快照，不向普通网页开放这一通道。`window.width` 和 `window.height` 控制初始大小，默认 880 × 620。
 
 将 HTML、样式、脚本、字体和图片放在插件目录内，用相对路径引用。也可以把前端项目预先构建成静态文件，再复制构建产物。无需把开发服务器或 `node_modules` 放入目录。
 

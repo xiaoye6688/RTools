@@ -1,6 +1,7 @@
 use super::{
     assets::Assets,
     page::{self, Page},
+    storage::Storage,
     worker::Request,
 };
 use std::{cell::Cell, path::PathBuf};
@@ -29,25 +30,40 @@ struct Browser {
     _window: Window,
 }
 
+#[derive(Clone)]
+struct Channels {
+    proxy: EventLoopProxy<Action>,
+    storage: Option<Storage>,
+}
+
 struct App {
     pending: Option<Request>,
-    proxy: EventLoopProxy<Action>,
+    channels: Channels,
     browser: Option<Browser>,
     result: Result<bool, String>,
 }
 
-pub(super) fn run(request: Request) -> Result<bool, String> {
+pub(super) fn run(mut request: Request) -> Result<bool, String> {
+    // 仅在独立工作进程的窗口生命周期外读写文件。
+    let storage = Storage::open(&request.dir, &request.origins, &mut request.input)?;
     let events = EventLoop::<Action>::with_user_event()
         .build()
         .map_err(|_| "网页窗口初始化失败")?;
     let mut app = App {
         pending: Some(request),
-        proxy: events.create_proxy(),
+        channels: Channels {
+            proxy: events.create_proxy(),
+            storage,
+        },
         browser: None,
         result: Ok(false),
     };
     events.run_app(&mut app).map_err(|_| "网页窗口运行失败")?;
-    app.result
+    let pin = app.result?;
+    if let Some(storage) = app.channels.storage {
+        storage.commit()?;
+    }
+    Ok(pin)
 }
 
 impl ApplicationHandler<Action> for App {
@@ -55,7 +71,7 @@ impl ApplicationHandler<Action> for App {
         let Some(request) = self.pending.take() else {
             return;
         };
-        match create(events, request, self.proxy.clone()) {
+        match create(events, request, self.channels.clone()) {
             Ok(browser) => self.browser = Some(browser),
             Err(error) => {
                 self.result = Err(error);
@@ -81,7 +97,7 @@ impl ApplicationHandler<Action> for App {
 fn create(
     events: &ActiveEventLoop,
     request: Request,
-    proxy: EventLoopProxy<Action>,
+    channels: Channels,
 ) -> Result<Browser, String> {
     let assets = Assets::load(&request.dir, &request.entry)?;
     let page = Page::new(assets, &request.origins)?;
@@ -99,7 +115,7 @@ fn create(
                 )),
         )
         .map_err(|_| "无法创建插件窗口")?;
-    let view = build(&window, page, script, request.profile, proxy)?;
+    let view = build(&window, page, script, request.profile, channels)?;
     if !request.smoke {
         window.set_visible(true);
         window.focus_window();
@@ -115,7 +131,7 @@ fn build(
     page: Page,
     script: String,
     profile: PathBuf,
-    proxy: EventLoopProxy<Action>,
+    channels: Channels,
 ) -> Result<WebView, String> {
     let mut context = WebContext::new(Some(profile));
     let target = page.document();
@@ -140,9 +156,16 @@ fn build(
             let action = match message.body().as_str() {
                 "requestPin" if !requested.replace(true) => Action::Pin,
                 "close" => Action::Close,
-                _ => return,
+                body => {
+                    if let Some(storage) = &channels.storage
+                        && let Some(data) = body.strip_prefix("utools.storage:")
+                    {
+                        storage.receive(data);
+                    }
+                    return;
+                }
             };
-            let _ = proxy.send_event(action);
+            let _ = channels.proxy.send_event(action);
         });
     #[cfg(windows)]
     let builder = {

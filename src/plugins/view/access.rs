@@ -196,6 +196,15 @@ impl Panel {
                 ))
                 .size(14),
             );
+            if plugin.item.target.starts_with("plugin:utools-") && ext.origins.is_empty() {
+                details = details.push(
+                    text(tr(
+                        "导入的网页可在关窗时保存最多 128 KiB 本地数据，强制退出会丢失本次修改。",
+                    ))
+                    .size(13)
+                    .style(secondary),
+                );
+            }
         }
         details = details.push(text(trf!("入口文件  {}", ext.entry)).size(13));
         if !ext.origins.is_empty() {

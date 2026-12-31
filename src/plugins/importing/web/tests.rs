@@ -1,6 +1,24 @@
 use super::*;
 use rtools_plugins::extension::Kind;
 
+/// 显式导出到新目录供离线审读，不运行脚本、不访问已安装插件。
+#[test]
+#[ignore = "需要 RTOOLS_UTOOLS_WEB_SOURCE 和全新隔离目录 RTOOLS_UTOOLS_WEB_EXPORT"]
+fn export_web_snapshot_for_review() {
+    use crate::plugins::importing::Import;
+    let source = PathBuf::from(std::env::var_os("RTOOLS_UTOOLS_WEB_SOURCE").unwrap());
+    let out = PathBuf::from(std::env::var_os("RTOOLS_UTOOLS_WEB_EXPORT").unwrap());
+    assert!(source.is_absolute() && out.is_absolute());
+    let Import::Web(web) = Import::preview(&source).unwrap() else {
+        panic!("请选择网页插件");
+    };
+    fs::create_dir(&out).unwrap();
+    let installed = web.install(&out).unwrap();
+    assert!(installed.starts_with(&out));
+    assert_eq!(rtools_plugins::discover(&out).len(), 1);
+    println!("Web snapshot: {}", web.id);
+}
+
 fn web() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path();
@@ -115,5 +133,33 @@ fn optional_preload_never_enables_node_or_runs_twice() {
         let html = std::str::from_utf8(&result.snapshot.files["index.html"]).unwrap();
         assert_eq!(html.matches("pre.js").count(), 1);
         assert!(html.find("rtools-utools.js").unwrap() < html.find("pre.js").unwrap());
+    }
+}
+
+#[test]
+fn strips_only_an_unused_electron_binding_from_an_offline_webpage() {
+    let dir = web();
+    fs::write(
+        dir.path().join("plugin.json"),
+        json!({
+            "main":"index.html","preload":"pre.js","features":[{"code":"list","cmds":["list"]}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let script = dir.path().join("pre.js");
+    fs::write(&script, "const electron = require('electron')").unwrap();
+    let p = preview(dir.path()).unwrap();
+    assert_eq!(p.snapshot.files["pre.js"], b"void 0;");
+    fs::write(dir.path().join("main.js"), "electron.shell.openPath('.')").unwrap();
+    assert!(preview(dir.path()).is_err());
+    fs::write(dir.path().join("main.js"), "void 0;").unwrap();
+    for source in [
+        "const electron = require('electron'); electron.shell.openPath('.')",
+        "const { shell } = require('electron')",
+        "const electron = require('fs')",
+    ] {
+        fs::write(&script, source).unwrap();
+        assert!(preview(dir.path()).is_err());
     }
 }

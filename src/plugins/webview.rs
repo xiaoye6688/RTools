@@ -4,6 +4,8 @@ pub(super) mod assets;
 #[cfg(any(windows, target_os = "macos"))]
 mod page;
 #[cfg(any(windows, target_os = "macos"))]
+pub(super) mod storage;
+#[cfg(any(windows, target_os = "macos"))]
 mod window;
 #[cfg(any(windows, target_os = "macos"))]
 mod worker;

@@ -132,7 +132,7 @@ The standard edition supports custom HTML/CSS/JS windows, specific HTTPS origins
 
 In **My plugins**, click **Import uTools plugin** and choose `plugin.json`, an unencrypted `.upx`, or a `.zip`. You can also drop the file or plugin folder onto the page. Check the commands and runtime before confirming. Try [文本小助手 (Text Helper)](crates/plugins/examples/utools-text/). Type `convert Hello 世界` in Quick search, open the plugin, and click **Run**. The first result should be `HELLO 世界`.
 
-Standalone JS plugins can use a subset of text, selected-text and regex commands, list templates, and templates without a UI. On Windows and macOS, bundled HTML pages open offline in the system WebView. Previewing a plugin runs no code from it. Encrypted packages and plugins that require Node.js or Electron need a compatible build from the author. See [Supported APIs and examples](crates/plugins/README.md). Developers can follow the [submission guide](marketplace/README.md) to submit an RTools plugin for [manual review](docs/marketplace-review.md) before publication.
+Text plugins support list templates, selected text, regular expressions, and loading bundled JS and JSON files with `require`. Local pages open offline in the system WebView. Newly imported pages can save local data when closed normally. No plugin code runs during preview. Only a subset of Node.js and Electron APIs is available. Encrypted packages, native modules and unrestricted system access are unsupported. See [Supported APIs and examples](crates/plugins/README.md). Developers can follow the [submission guide](marketplace/README.md) to submit an RTools plugin for [manual review](docs/marketplace-review.md) before publication.
 
 ### Quick search
 

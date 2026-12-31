@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 pub(super) const MAX_MANIFEST: usize = 128 * 1024;
 pub(super) const MAX_SCRIPT_BYTES: usize = 2 * 1024 * 1024;
-const MAX_MODULES: usize = 64;
+pub(super) const MAX_MODULES: usize = 64;
 
 #[derive(Deserialize)]
 struct Manifest {
@@ -34,6 +34,7 @@ pub(crate) struct Bundle {
     pub name: String,
     pub entry: String,
     pub modules: BTreeMap<String, String>,
+    pub imports: utools::modules::Imports,
     pub clipboard: bool,
     pub features: Vec<utools::Feature>,
 }
@@ -189,14 +190,13 @@ pub(crate) fn load(dir: &Path) -> Result<Bundle, String> {
         return Err(tr("请使用插件对应的本地运行方式").into());
     }
     if !manifest.features.is_empty() {
-        // 仅提供预加载脚本。插件目录里的 HTML、其它模块和依赖不会交给引擎。
-        let script = read_file(&entry, MAX_SCRIPT_BYTES)?;
-        utools::check_script(&script)?;
+        let graph = utools::modules::local(dir, &manifest.entry)?;
         return Ok(Bundle {
             id: manifest.id,
             name: manifest.name,
-            entry: manifest.entry.clone(),
-            modules: BTreeMap::from([(manifest.entry, script)]),
+            entry: manifest.entry,
+            modules: graph.files,
+            imports: graph.imports,
             clipboard: true,
             features: manifest.features,
         });
@@ -249,6 +249,7 @@ pub(crate) fn load(dir: &Path) -> Result<Bundle, String> {
             .ok_or_else(|| tr("缺少入口文件"))?
             .into(),
         modules,
+        imports: BTreeMap::new(),
         features: Vec::new(),
         clipboard: manifest.permissions.iter().any(|p| p == "clipboard"),
     })

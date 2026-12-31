@@ -1,5 +1,5 @@
 //! 只对内存中的有界包建立索引。用户确认前的源文件变化不影响快照。
-use super::{MAX_MANIFEST, MAX_SCRIPT_BYTES, asar, check_file};
+use super::{MAX_MANIFEST, asar, check_file};
 use rtools_i18n::{tr, trf};
 use std::{
     collections::BTreeMap,
@@ -24,7 +24,7 @@ pub(super) fn packaged(path: &Path) -> bool {
 }
 
 // 除目录穿越、绝对路径和备用数据流外，还要排除 Windows 设备名及尾部别名。
-fn valid_name(name: &str) -> bool {
+pub(super) fn valid_name(name: &str) -> bool {
     if name.is_empty()
         || name.ends_with(['.', ' '])
         || name.contains([':', '/', '\\', '<', '>', '"', '|', '?', '*'])
@@ -82,7 +82,7 @@ impl Index {
         Ok(())
     }
 
-    fn files(self) -> Result<BTreeMap<String, (usize, usize)>, String> {
+    fn files(self, zip: bool) -> Result<BTreeMap<String, (usize, usize)>, String> {
         let mut names = BTreeMap::new();
         let mut root = None;
         for (name, file) in &self.entries {
@@ -99,26 +99,61 @@ impl Index {
             }
             if file.is_some() && (name == "plugin.json" || name.ends_with("/plugin.json")) {
                 let prefix = &name[..name.len() - "plugin.json".len()];
-                if root.replace(prefix).is_some() || prefix.matches('/').count() > 1 {
+                if root.replace(prefix).is_some() {
                     return Err(tr(BAD_PATH).into());
                 }
             }
         }
-        let root = root
-            .ok_or_else(|| tr("插件包根目录缺少 plugin.json"))?
-            .to_owned();
+        let root = root.ok_or_else(|| tr("插件包根目录缺少 plugin.json"))?;
         let mut files = BTreeMap::new();
-        for (name, file) in self.entries {
-            if file.is_none() && name == root.trim_end_matches('/') {
+        for (name, &file) in &self.entries {
+            // 压缩工具可能显式列出多层父目录；其他并列目录和文件仍不属于此插件。
+            if file.is_none() && root.strip_prefix(name).is_some_and(|s| s.starts_with('/')) {
                 continue;
             }
-            let path = name.strip_prefix(&root).ok_or_else(|| tr(BAD_PATH))?;
+            if zip && finder_metadata(name, file.is_some(), root, &names)? {
+                continue;
+            }
+            let path = name.strip_prefix(root).ok_or_else(|| tr(BAD_PATH))?;
             if let Some(location) = file {
                 files.insert(path.to_owned(), location);
             }
         }
         Ok(files)
     }
+}
+
+// Finder 会把 AppleDouble 元数据放在 ZIP 顶层的 __MACOSX/ 下。只忽略原件存在的
+// 配套条目；它们和普通条目一样先做路径、重名、数量和大小检查，绝不作为插件资源。
+fn finder_metadata(
+    name: &str,
+    file: bool,
+    root: &str,
+    names: &BTreeMap<String, (&str, bool)>,
+) -> Result<bool, String> {
+    if name == "__MACOSX" && !file {
+        return Ok(true);
+    }
+    let Some(entry) = name.strip_prefix("__MACOSX/") else {
+        return Ok(file
+            && name.strip_suffix(".DS_Store").is_some_and(|parent| {
+                (parent.is_empty() || parent.ends_with('/'))
+                    && (root.starts_with(parent) || parent.starts_with(root))
+            }));
+    };
+    let paired = if file {
+        let base = entry.rfind('/').map_or(0, |i| i + 1);
+        let leaf = entry[base..]
+            .strip_prefix("._")
+            .ok_or_else(|| tr(BAD_PATH))?;
+        let target = format!("{}{leaf}", &entry[..base]);
+        names
+            .get(&target.to_lowercase())
+            .is_some_and(|&(path, _)| path == target)
+    } else {
+        names.get(&entry.to_lowercase()) == Some(&(entry, false))
+    };
+    paired.then_some(true).ok_or_else(|| tr(BAD_PATH).into())
 }
 
 enum Source {
@@ -159,25 +194,23 @@ impl Archive {
         } else {
             return Err(tr(UNSUPPORTED).into());
         };
-        Ok(Self {
-            source,
-            files: index.files()?,
-        })
+        let files = index.files(matches!(source, Source::Zip(_)))?;
+        Ok(Self { source, files })
     }
 
     pub(super) fn names(&self) -> Vec<String> {
         self.files.keys().cloned().collect()
     }
 
+    pub(super) fn contains(&self, name: &str) -> bool {
+        self.files.contains_key(name)
+    }
+
     pub(super) fn manifest(&mut self) -> Result<String, String> {
         self.text("plugin.json", MAX_MANIFEST)
     }
 
-    pub(super) fn script(&mut self, name: &str) -> Result<String, String> {
-        self.text(name, MAX_SCRIPT_BYTES)
-    }
-
-    fn text(&mut self, name: &str, limit: usize) -> Result<String, String> {
+    pub(super) fn text(&mut self, name: &str, limit: usize) -> Result<String, String> {
         String::from_utf8(self.bytes(name, limit)?)
             .map_err(|_| tr("插件文件长度或 UTF-8 编码不符合要求").into())
     }
@@ -246,3 +279,6 @@ fn read_zip(bytes: Vec<u8>, index: &mut Index) -> Result<Source, String> {
     }
     Ok(Source::Zip(zip))
 }
+
+#[cfg(test)]
+mod tests;

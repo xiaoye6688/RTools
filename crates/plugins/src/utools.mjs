@@ -1,11 +1,13 @@
 // 每次运行都在新的 Boa 上下文中重放。宿主只接收文本视图和数据快照，
-// 不向 preload 暴露剪贴板、窗口、文件、网络或 Node.js 接口。
+// 不向 preload 暴露剪贴板、窗口、文件、网络或 Node.js 系统接口。
+import { createStorage } from "rtools-utools-db";
+
 const MAX_ROWS = 160;
-const data = new Map();
+const storage = createStorage(ui);
+const ready = [];
 const handlers = [];
 const random = [];
 let initialized = false;
-let dirty = false;
 let pendingSave = false;
 let pendingCopy = false;
 let proposed = null;
@@ -20,7 +22,7 @@ let search = null;
 export function initializeUtools(initial, replayRandom) {
     if (initialized) return;
     initialized = true;
-    for (const [key, value] of JSON.parse(initial)) data.set(key, value);
+    storage.load(initial);
     const next = Math.random;
     Math.random = () => {
         if (random.length >= 256) throw new Error(ui.randomLimit);
@@ -30,28 +32,41 @@ export function initializeUtools(initial, replayRandom) {
     };
 }
 
-// 值按 JSON 复制，避免修改读出的对象时隐式修改插件存储。
-function clone(value) {
-    const encoded = JSON.stringify(value);
-    if (encoded === undefined) throw new Error(ui.invalidData);
-    return JSON.parse(encoded);
+// 无浏览器事件循环。仅在本次快照生成前执行有限的零延时回调，不保留后台任务。
+const timers = new Set();
+const tasks = [];
+globalThis.setTimeout = (fn, delay = 0, ...args) => {
+    if (typeof fn !== "function") throw new Error(ui.missingCallback);
+    if (Number(delay) !== 0 || tasks.length >= 128) throw new Error(ui.systemDenied);
+    const id = tasks.length + 1;
+    timers.add(id);
+    tasks.push(Promise.resolve().then(() => {
+        if (timers.delete(id)) return fn(...args);
+    }));
+    return id;
+};
+globalThis.clearTimeout = id => { timers.delete(id); };
+let completed = 0;
+async function finishTimers() {
+    while (completed < tasks.length) await tasks[completed++];
 }
 
-const dbStorage = {
-    getItem(key) {
-        const name = String(key);
-        return data.has(name) ? clone(data.get(name)) : null;
-    },
-    setItem(key, value) {
-        data.set(String(key), clone(value));
-        dirty = true;
-    },
-    removeItem(key) {
-        if (data.delete(String(key))) dirty = true;
-    },
-    clear() {
-        if (data.size) dirty = true;
-        data.clear();
+globalThis.TextEncoder = class {
+    get encoding() { return "utf-8"; }
+    encode(value = "") { return __encodeUtf8(value); }
+};
+globalThis.TextDecoder = class {
+    constructor(label = "utf-8", options = {}) {
+        if (!/^utf-?8$/i.test(label)) throw new Error(ui.utf8Only);
+        this.fatal = options.fatal === true;
+    }
+    get encoding() { return "utf-8"; }
+    decode(value = new Uint8Array(), options = {}) {
+        if (options.stream) throw new Error(ui.systemDenied);
+        const bytes = ArrayBuffer.isView(value)
+            ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+            : new Uint8Array(value);
+        return __decodeUtf8(bytes, this.fatal);
     }
 };
 
@@ -77,12 +92,37 @@ globalThis.window = globalThis;
 globalThis.exports = {};
 globalThis.console = { debug: noop, log: noop, info: noop, warn: noop, error: noop };
 globalThis.utools = {
-    dbStorage,
+    db: storage.db,
+    dbStorage: storage.dbStorage,
+    isMacOS: () => ui.os === "macos",
+    isMacOs: () => ui.os === "macos",
+    isWindows: () => ui.os === "windows",
+    isLinux: () => ui.os === "linux",
+    isDev: () => false,
     // RTools 扩展，跟随本次运行使用的界面语言。
     getLanguage: () => __rtoolsLanguage,
+    onPluginReady(callback) {
+        if (typeof callback !== "function") throw new Error(ui.missingCallback);
+        ready.push(callback);
+    },
     onPluginEnter(callback) {
         if (typeof callback !== "function") throw new Error(ui.missingCallback);
         handlers.push(callback);
+    },
+    setSubInput(callback, placeholder) {
+        if (typeof callback !== "function") throw new Error(ui.missingCallback);
+        search = inputField(placeholder, "", value => invoke(callback, window, { text: value }));
+        return true;
+    },
+    setSubInputValue(value) {
+        if (!search) return false;
+        search.value = String(value);
+        return true;
+    },
+    removeSubInput() {
+        const visible = !!search;
+        search = null;
+        return visible;
     },
     showNotification(message) {
         notice = String(message);
@@ -118,6 +158,17 @@ function matchCommand(features, query) {
 function setList(list) {
     if (!Array.isArray(list)) throw new Error(ui.invalidList);
     items = list.slice(0, MAX_ROWS);
+}
+
+function inputField(label, value, change) {
+    return {
+        label: label || ui.search,
+        value,
+        update(next) {
+            this.value = next;
+            return change(next);
+        }
+    };
 }
 
 async function invoke(fn, receiver, ...args) {
@@ -166,18 +217,14 @@ async function enter(feature, word, command = feature.cmds[0], type = "text") {
     }
     if (!args?.enter && !args?.search) throw new Error(ui.missingListHandler);
     if (args.select) select = item => invoke(args.select, args, action, item, setList);
-    if (args.enter) await invoke(args.enter, args, action, setList);
+    // 有些插件在 enter 时立即回填算式，须先创建输入框。
     if (args.search) {
-        search = {
-            label: args.placeholder || ui.search,
-            value: word,
-            async update(value) {
-                this.value = value;
-                await invoke(args.search, args, action, value, setList);
-            }
-        };
-        if (word || !args.enter) await search.update(word);
+        search = inputField(args.placeholder, word,
+            value => invoke(args.search, args, action, value, setList));
     }
+    const field = search;
+    if (args.enter) await invoke(args.enter, args, action, setList);
+    if (args.search && field === search && (field.value || !args.enter)) await field.update(field.value);
 }
 
 async function start(features, query) {
@@ -215,7 +262,6 @@ function clip(value, limit) {
 }
 
 function saveData() {
-    dirty = true;
     notice = ui.saved;
 }
 
@@ -247,10 +293,13 @@ function project() {
 
 export async function renderUtools(features, query, history, allowed, initial, replayRandom) {
     if (!initialized) initializeUtools(initial, replayRandom);
+    for (const callback of ready.slice()) await callback();
     await start(features, query);
-    pendingSave = dirty;
+    await finishTimers();
+    pendingSave = storage.dirty;
     pendingCopy = allowed && proposed !== null;
     let frame = project();
+    let commit = false;
     for (const [index, input] of history) {
         const callback = frame.callbacks[index];
         if (!callback || frame.rows[index].editable !== (input !== null)) {
@@ -263,9 +312,11 @@ export async function renderUtools(features, query, history, allowed, initial, r
             notice = "";
             text = "";
         }
-        dirty = false;
+        storage.reset();
         await callback(input);
-        if (dirty) pendingSave = false;
+        await finishTimers();
+        commit = callback === saveData || storage.dirty;
+        if (commit) pendingSave = false;
         frame = project();
     }
     const copy = history.length && allowed && !pendingCopy ? proposed : null;
@@ -279,6 +330,6 @@ export async function renderUtools(features, query, history, allowed, initial, r
     return {
         title: clip(title, 256), rows: frame.rows, text: clip(text, 48000),
         notice: clip(notice, 1500), copy, random,
-        storage: history.length && dirty ? JSON.stringify(Array.from(data)) : null
+        storage: commit ? storage.snapshot() : null
     };
 }

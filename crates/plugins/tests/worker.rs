@@ -2,6 +2,8 @@
 //! itself the worker. Only these local fixtures are executed by cargo test.
 #[path = "worker/authorized.rs"]
 mod authorized;
+#[path = "worker/modules.rs"]
+mod modules;
 #[path = "worker/utools.rs"]
 mod utools;
 use rtools_plugins::{discover, render_in, run_worker_if_requested, with_input};
@@ -104,6 +106,7 @@ fn main() {
     );
     check_runtime_boundaries(&plugins, &storage);
     utools::verify();
+    modules::verify();
     authorized::isolated(&storage);
     println!("ok isolated worker, storage, permissions, form edits, imports, confirmation, limits");
 }

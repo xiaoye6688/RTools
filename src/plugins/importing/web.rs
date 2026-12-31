@@ -146,6 +146,7 @@ impl WebImport {
                 .and_then(|mut f| f.write_all(bytes))
                 .map_err(failed)?;
         }
+        crate::plugins::webview::storage::initialize(stage.path()).map_err(localized)?;
         // 将转换后的入口与额外桥接脚本一起纳入运行期文件数量和容量限制。
         Assets::load(stage.path(), &self.snapshot.entry).map_err(localized)?;
         require_absent(&target)?;

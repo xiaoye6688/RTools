@@ -11,7 +11,7 @@ use rtools_i18n::{tr, trf};
 use std::time::Duration;
 
 pub(super) const LIMITS: &str =
-    "此插件以独立 JS 脚本运行，不提供 Node.js 或 Electron 接口。复制结果需手动确认。";
+    "此插件仅支持部分 JS 模块，无法访问系统文件或网络。复制结果需手动确认。";
 
 impl Panel {
     pub(super) fn import_button(&self) -> Element<'_, Msg> {
@@ -21,10 +21,10 @@ impl Panel {
             .on_press_maybe((!self.local_busy()).then_some(Msg::ImportUtools));
         let help = column![
             text(tr(
-                "选择 plugin.json、.upx、.zip，或拖入插件文件夹。支持独立文本脚本和本地网页，不支持加密包。"
+                "选择 plugin.json、.upx、.zip，或拖入插件文件夹。支持文本脚本和本地网页，不支持加密包。"
             ))
             .size(13),
-            text(tr("不提供 Node.js 和 Electron 接口。")).size(12).style(secondary),
+            text(tr("仅兼容部分 Node.js 和 Electron 接口。")).size(12).style(secondary),
         ]
         .spacing(6)
         .max_width(300);
@@ -97,7 +97,7 @@ impl Panel {
         let limits = match preview {
             Import::Text(_) => LIMITS,
             Import::Web(_) => {
-                "将以本地网页打开。运行前需确认，不提供 Node.js、Electron 或外部网络访问。"
+                "本地网页需确认后运行，不提供 Node.js、Electron 或外部网络。关窗时在插件目录保存最多 128 KiB 数据。"
             }
         };
         let body = column![

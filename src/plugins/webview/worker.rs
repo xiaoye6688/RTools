@@ -204,29 +204,53 @@ fn smoke_imported_page() -> Result<(), String> {
         "features": [{"code":"count", "cmds":[{"type":"over", "label":"统计"}]}]
     });
     let html = r#"<!doctype html><meta charset="utf-8"><body><script>
-        window.onload = () => {
-            const action = window.received;
-            if (action?.code === "count" && action.type === "over" &&
-                action.payload === "Hello 世界" && utools.getLanguage() === "zh-CN" &&
-                !utools.copyText("preview only")) window.rtools.requestPin();
-            window.rtools.close();
+        utools.onPluginReady(() => { window.initialized = true; });
+        window.onload = async () => {
+            try {
+                const action = window.received;
+                if (action?.code !== "count" || action.type !== "over" ||
+                    action.payload !== "Hello 世界" || utools.getLanguage() !== "zh-CN" ||
+                    utools.copyText("preview only") || utools.getAppName() !== "RTools" ||
+                    utools.getWindowType() !== "detach" || utools.isDev() || !utools.getAppVersion()) return;
+                const { db, dbStorage } = utools;
+                if (window.rtools.input.first) {
+                    if (db.get("list") || dbStorage.getItem("count")) return;
+                    const result = db.put({ _id: "list", data: ["ok"] });
+                    if (!result.ok || !db.put({ _id: "list", data: [] }).error) return;
+                    dbStorage.setItem("count", 1);
+                    let denied = false;
+                    try { dbStorage.setItem("count", "x".repeat(140000)); } catch { denied = true; }
+                    if (!denied || dbStorage.getItem("count") !== 1) return;
+                } else {
+                    const doc = await db.promises.get("list");
+                    if (doc?.data[0] !== "ok" || dbStorage.getItem("count") !== 1) return;
+                    if (!db.remove(doc).ok || db.get("list")) return;
+                }
+                window.rtools.requestPin();
+            } finally { window.rtools.close(); }
         };
     </script>"#;
-    let js = "utools.onPluginEnter(action => { window.received = action; });";
+    let js =
+        "utools.onPluginEnter(action => { if (window.initialized) window.received = action; });";
     std::fs::write(src.join("plugin.json"), manifest.to_string()).map_err(write_error)?;
     std::fs::write(src.join("index.html"), html).map_err(write_error)?;
     std::fs::write(src.join("preload.js"), js).map_err(write_error)?;
     let preview = crate::plugins::importing::web::preview(&src)?;
-    let pin = launch(Request {
-        dir: preview.install(&temp.path().join("plugins"))?,
-        entry: "index.html".into(),
-        title: "uTools 网页自检".into(),
-        input: serde_json::json!({"query": "统计 Hello 世界", "language": "zh-CN"}),
-        origins: vec![],
-        size: (520, 360),
-        profile: PathBuf::new(),
-        smoke: true,
-    })?;
-    pin.then_some(())
-        .ok_or_else(|| "网页未通过资源或权限验证".into())
+    let dir = preview.install(&temp.path().join("plugins"))?;
+    for first in [true, false] {
+        let pin = launch(Request {
+            dir: dir.clone(),
+            entry: "index.html".into(),
+            title: "uTools 网页自检".into(),
+            input: serde_json::json!({"query": "统计 Hello 世界", "language": "zh-CN", "first":first}),
+            origins: vec![],
+            size: (520, 360),
+            profile: PathBuf::new(),
+            smoke: true,
+        })?;
+        if !pin {
+            return Err("网页未通过资源或权限验证".into());
+        }
+    }
+    Ok(())
 }

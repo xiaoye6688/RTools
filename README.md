@@ -132,7 +132,7 @@ RTools 使用 Rust、Iced 和系统原生接口。日常搜索、内置工具和
 
 在「我的插件」点击「导入 uTools 插件」，选择 `plugin.json`、未加密的 `.upx` 或 `.zip`。也可以把文件或插件文件夹拖入该页。核对功能与运行方式后确认导入。用[文本小助手](crates/plugins/examples/utools-text/)试试，在快捷搜索输入 `convert Hello 世界`，打开插件并点击「运行」，第一项会显示 `HELLO 世界`。
 
-独立 JS 脚本可使用部分文本、划词和正则指令，以及列表和无界面模板。已构建的本地网页可在 Windows 和 macOS 的系统 WebView 中离线打开。预览不会运行插件。加密包、依赖 Node.js 或 Electron 的插件仍需作者提供兼容版本。详见[支持的接口与示例](crates/plugins/README.md)。开发者也可以参考[投稿指南](marketplace/README.md)提交 RTools 插件，经[人工审核](docs/marketplace-review.md)后上架。
+文本插件支持列表、划词、正则指令，以及使用 `require` 加载包内的 JS 和 JSON。已构建的网页在系统 WebView 中离线打开，新导入的页面正常关闭时保存本地数据。预览不会运行插件。只兼容部分 Node.js 和 Electron 接口，不支持加密包、原生模块和任意系统访问。详见[支持的接口与示例](crates/plugins/README.md)。开发者也可以参考[投稿指南](marketplace/README.md)提交 RTools 插件，经[人工审核](docs/marketplace-review.md)后上架。
 
 ### 快捷搜索
 
