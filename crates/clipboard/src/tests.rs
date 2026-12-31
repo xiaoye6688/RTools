@@ -1,5 +1,7 @@
 //! Synthetic inputs only. Never inspect the desktop clipboard or call History::poll here.
 mod replay;
+#[cfg(windows)]
+mod windows;
 
 use super::*;
 use crate::content::{MAX_FILES, MAX_PNG, MAX_TEXT, decode_png, encode_image};

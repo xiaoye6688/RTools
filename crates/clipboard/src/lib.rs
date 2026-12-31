@@ -23,6 +23,9 @@ pub struct History {
     entries: Vec<Entry>,
     next_id: u64,
     sequence: Option<u64>,
+    // Windows 等待中的读取只持有弱引用。关闭或清空历史时立即撤销这一代任务。
+    #[cfg(windows)]
+    capture_scope: Arc<()>,
     capture: Option<JoinHandle<platform::Read>>,
     storage: Option<storage::Store>,
     error: Option<String>,
@@ -37,6 +40,8 @@ impl History {
             entries,
             next_id,
             sequence: None,
+            #[cfg(windows)]
+            capture_scope: Arc::new(()),
             capture: None,
             storage: Some(storage),
             error,
@@ -72,7 +77,14 @@ impl History {
             changed |= self.finish_capture();
         }
         if self.capture.is_none() {
-            self.observe(platform::sequence(), platform::capture);
+            #[cfg(windows)]
+            let read = {
+                let scope = Arc::downgrade(&self.capture_scope);
+                move |expected, _| platform::capture(expected, &scope)
+            };
+            #[cfg(not(windows))]
+            let read = platform::capture;
+            self.observe(platform::sequence(), read);
         }
         changed
     }
@@ -84,6 +96,13 @@ impl History {
         match task.join() {
             Ok(platform::Read::Value(value)) => self.record(value),
             Ok(platform::Read::Skip) => false,
+            #[cfg(windows)]
+            Ok(platform::Read::Rendered(version, value)) => {
+                // 只消费读取时在锁内确认过的版本，不跳过解码期间发生的下一次复制。
+                self.sequence = Some(version);
+                value.is_some_and(|value| self.record(value))
+            }
+            #[cfg(any(not(windows), test))]
             Ok(platform::Read::Retry(previous)) => {
                 self.sequence = Some(previous);
                 false
@@ -159,10 +178,18 @@ impl History {
         true
     }
 
-    /// Clear only this application's history, including pins. Never clear the system clipboard.
-    pub fn clear(&mut self) -> bool {
+    fn cancel_capture(&mut self) {
+        #[cfg(windows)]
+        {
+            self.capture_scope = Arc::new(());
+        }
         self.capture = None;
         self.sequence = None;
+    }
+
+    /// Clear only this application's history, including pins. Never clear the system clipboard.
+    pub fn clear(&mut self) -> bool {
+        self.cancel_capture();
         let had_data = !self.entries.is_empty();
         self.entries.clear();
         self.error = self.storage.as_mut().and_then(|store| store.clear().err());
@@ -171,8 +198,7 @@ impl History {
 
     /// 只清除未收藏的记录，保留收藏、原文件和系统剪贴板。
     pub fn clear_unpinned(&mut self) -> bool {
-        self.capture = None;
-        self.sequence = None;
+        self.cancel_capture();
         let pins = self.pinned_len();
         if pins == self.entries.len() {
             return false;

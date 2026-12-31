@@ -1,23 +1,23 @@
+mod formats;
+mod schedule;
+
 use super::{Read, excluded_source};
 use crate::content::{Content, MAX_FILES, MAX_PNG, MAX_TEXT, decode_dib, decode_png, encode_image};
-use std::{path::PathBuf, ptr::null_mut};
-use windows_sys::{
-    Win32::{
-        Foundation::CloseHandle,
-        System::{
-            DataExchange::{
-                CloseClipboard, GetClipboardData, GetClipboardOwner, GetClipboardSequenceNumber,
-                IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW,
-            },
-            Memory::{GlobalLock, GlobalSize, GlobalUnlock},
-            Ole::{CF_DIB, CF_DIBV5, CF_HDROP, CF_UNICODETEXT},
-            Threading::{
-                OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
-            },
+use formats::Formats;
+use schedule::Attempt;
+use std::{path::PathBuf, ptr::null_mut, sync::Weak};
+use windows_sys::Win32::{
+    Foundation::{CloseHandle, HWND},
+    System::{
+        DataExchange::{
+            CloseClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardOwner,
+            GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
         },
-        UI::{Shell::DragQueryFileW, WindowsAndMessaging::GetWindowThreadProcessId},
+        Memory::{GlobalLock, GlobalSize, GlobalUnlock},
+        Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT},
+        Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
     },
-    core::w,
+    UI::{Shell::DragQueryFileW, WindowsAndMessaging::GetWindowThreadProcessId},
 };
 
 pub(crate) fn sequence() -> Option<u64> {
@@ -27,30 +27,74 @@ pub(crate) fn sequence() -> Option<u64> {
 }
 
 enum Snapshot {
-    Value(Content),
+    Text(Vec<u8>),
+    Files(Vec<Vec<u16>>),
     Png(Vec<u8>),
     Dib(Vec<u8>),
 }
 
-pub(crate) fn capture(expected: u64, previous: u64) -> Read {
-    let snapshot = {
-        // Keep the owner, exclusion flags and bytes under the same clipboard lock.
-        // Do not hold the lock while decoding or encoding an image.
+pub(crate) fn capture(expected: u64, scope: &Weak<()>) -> Read {
+    schedule::collect(std::thread::sleep, || try_capture(expected, scope))
+}
+
+fn owner() -> HWND {
+    // SAFETY: Only compare the borrowed handle or query its process ID.
+    unsafe { GetClipboardOwner() }
+}
+
+fn try_capture(expected: u64, scope: &Weak<()>) -> Attempt {
+    let current = || scope.strong_count() > 0 && sequence() == Some(expected);
+    if !current() {
+        return Attempt::Done(Read::Skip);
+    }
+    if schedule::keys_down() {
+        return Attempt::KeyDown;
+    }
+    let source = owner();
+    let Some(formats) = Formats::registered() else {
+        return Attempt::Done(Read::Skip);
+    };
+    if owner_is_sensitive(source) || !current() || owner() != source {
+        return Attempt::Done(Read::Skip);
+    }
+    if schedule::keys_down() {
+        return Attempt::KeyDown;
+    }
+    let (snapshot, version) = {
         let Some(clipboard) = Open::acquire() else {
-            return Read::Retry(previous);
+            return Attempt::Busy;
         };
-        if sequence() != Some(expected) || clipboard.excluded() {
-            return Read::Skip;
+        if !current() || owner() != source {
+            return Attempt::Done(Read::Skip);
         }
-        clipboard.snapshot()
+        let data = if clipboard.excluded(formats) || scope.strong_count() == 0 {
+            None
+        } else {
+            clipboard.snapshot(formats.png)
+        };
+        // Delayed rendering may advance the sequence during GetClipboardData.
+        // Only acknowledge the generation still protected by this open.
+        (data, sequence().unwrap_or(expected))
     };
-    let value = match snapshot {
-        Some(Snapshot::Value(value)) => Some(value),
-        Some(Snapshot::Png(bytes)) => decode_png(&bytes).ok().and_then(encode_image),
-        Some(Snapshot::Dib(bytes)) => decode_dib(&bytes).and_then(encode_image),
-        None => None,
-    };
-    value.map_or(Read::Skip, Read::Value)
+    let value = snapshot.and_then(decode);
+    Attempt::Done(if version == expected {
+        value.map_or(Read::Skip, Read::Value)
+    } else {
+        Read::Rendered(version, value)
+    })
+}
+
+fn decode(snapshot: Snapshot) -> Option<Content> {
+    match snapshot {
+        Snapshot::Text(bytes) => decode_text(&bytes).map(Content::Text),
+        Snapshot::Files(paths) => paths
+            .into_iter()
+            .map(|path| String::from_utf16(&path).ok().map(PathBuf::from))
+            .collect::<Option<_>>()
+            .map(Content::Files),
+        Snapshot::Png(bytes) => decode_png(&bytes).ok().and_then(encode_image),
+        Snapshot::Dib(bytes) => decode_dib(&bytes).and_then(encode_image),
+    }
 }
 
 struct Open;
@@ -73,47 +117,28 @@ impl Open {
         format != 0 && unsafe { IsClipboardFormatAvailable(format) != 0 }
     }
 
-    fn excluded(&self) -> bool {
-        // SAFETY: All names are static, NUL-terminated UTF-16 strings.
-        let (ignore, exclude, history, cloud) = unsafe {
-            (
-                RegisterClipboardFormatW(w!("Clipboard Viewer Ignore")),
-                RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing")),
-                RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory")),
-                RegisterClipboardFormatW(w!("CanUploadToCloudClipboard")),
-            )
-        };
-        let disallowed = |format| {
-            self.available(format)
-                && self.bytes(format, 64).as_deref().and_then(|v| v.get(..4))
-                    != Some(&1u32.to_le_bytes()[..])
-        };
-        self.available(ignore)
-            || self.available(exclude)
-            || disallowed(history)
-            || disallowed(cloud)
-            || owner_is_sensitive()
-    }
-
-    fn snapshot(&self) -> Option<Snapshot> {
+    fn snapshot(&self, png: u32) -> Option<Snapshot> {
         if self.available(CF_HDROP.into()) {
-            return self.files().map(Content::Files).map(Snapshot::Value);
+            return self.files().map(Snapshot::Files);
         }
-        // SAFETY: The name is a static NUL-terminated UTF-16 string.
-        let png = unsafe { RegisterClipboardFormatW(w!("PNG")) };
         if self.available(png) {
             return self.bytes(png, MAX_PNG).map(Snapshot::Png);
         }
-        for format in [CF_DIBV5, CF_DIB] {
-            if self.available(format.into()) {
-                return self
-                    .bytes(format.into(), 65 * 1024 * 1024)
-                    .map(Snapshot::Dib);
-            }
+        let mut format = 0;
+        let formats = std::iter::from_fn(|| {
+            // SAFETY: Clipboard is open. Zero starts enumeration and marks its end.
+            format = unsafe { EnumClipboardFormats(format) };
+            (format != 0).then_some(format)
+        });
+        if self.available(CF_DIB.into())
+            && let Some(dib) = formats::native_dib(formats)
+        {
+            return self.bytes(dib, 65 * 1024 * 1024).map(Snapshot::Dib);
         }
         if self.available(CF_UNICODETEXT.into()) {
-            let bytes = self.bytes(CF_UNICODETEXT.into(), 2 * MAX_TEXT + 16)?;
-            return decode_text(&bytes).map(Content::Text).map(Snapshot::Value);
+            return self
+                .bytes(CF_UNICODETEXT.into(), 2 * MAX_TEXT + 16)
+                .map(Snapshot::Text);
         }
         None
     }
@@ -140,7 +165,7 @@ impl Open {
         }
     }
 
-    fn files(&self) -> Option<Vec<PathBuf>> {
+    fn files(&self) -> Option<Vec<Vec<u16>>> {
         // SAFETY: DragQueryFileW accepts the clipboard-owned CF_HDROP handle.
         // The buffer length includes space for the terminating code unit.
         unsafe {
@@ -162,20 +187,18 @@ impl Open {
                 if DragQueryFileW(drop, index, path.as_mut_ptr(), len + 1) != len {
                     return None;
                 }
-                files.push(PathBuf::from(
-                    String::from_utf16(&path[..len as usize]).ok()?,
-                ));
+                path.truncate(len as usize);
+                files.push(path);
             }
             Some(files)
         }
     }
 }
 
-fn owner_is_sensitive() -> bool {
+fn owner_is_sensitive(owner: HWND) -> bool {
     // SAFETY: The process handle is opened for query only and always closed.
     // QueryFullProcessImageNameW returns a length in UTF-16 code units.
     unsafe {
-        let owner = GetClipboardOwner();
         if owner.is_null() {
             return false;
         }
@@ -213,6 +236,14 @@ fn decode_text(bytes: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancelled_attempt_exits_before_any_system_calls() {
+        assert!(matches!(
+            try_capture(1, &Weak::new()),
+            Attempt::Done(Read::Skip)
+        ));
+    }
 
     #[test]
     fn utf16_stops_at_terminator_and_rejects_bad_input() {

@@ -13,6 +13,9 @@ pub(crate) use macos::{capture, sequence};
 pub(crate) enum Read {
     Value(Content),
     Skip,
+    #[cfg(windows)]
+    Rendered(u64, Option<Content>),
+    #[cfg(any(not(windows), test))]
     Retry(u64),
 }
 

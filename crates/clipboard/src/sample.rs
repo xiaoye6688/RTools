@@ -40,6 +40,8 @@ impl History {
             entries: Vec::new(),
             next_id: values.len() as u64 + 1,
             sequence: None,
+            #[cfg(windows)]
+            capture_scope: std::sync::Arc::new(()),
             capture: None,
             storage: None,
             error: None,
