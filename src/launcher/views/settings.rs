@@ -52,7 +52,7 @@ fn language_row(preference: &str) -> Element<'static, Msg> {
     .style(crate::style::picker)
     .width(220);
     container(row![label, space(), picker].align_y(Center))
-        .center_y(40)
+        .center_y(36)
         .into()
 }
 
@@ -138,6 +138,8 @@ impl Launcher {
             line(),
             self.app_update_row(),
             line(),
+            self.webdav_settings(),
+            line(),
             container(row![text(tr("外观")).size(14), space(), themes].align_y(Center))
                 .center_y(37),
             scheme_row(s.color_scheme),
@@ -179,7 +181,7 @@ impl Launcher {
                 ]
                 .align_y(Center)
             )
-            .center_y(37),
+            .center_y(34),
             line(),
             container(
                 row![
@@ -198,7 +200,7 @@ impl Launcher {
                 .align_y(Center)
                 .spacing(8)
             )
-            .center_y(44)
+            .center_y(42)
         ]
         .spacing(1)
         .padding([0, 4]);
@@ -239,7 +241,7 @@ impl Launcher {
             }
             _ => {}
         }
-        container(line).center_y(46).width(Fill).into()
+        container(line).center_y(44).width(Fill).into()
     }
 }
 
@@ -257,7 +259,7 @@ fn option<'a>(title: &'a str, subtitle: &'a str, on: bool, option: OptionKey) ->
         ]
         .align_y(Center),
     )
-    .center_y(46)
+    .center_y(44)
     .width(Fill)
     .into()
 }

@@ -135,6 +135,7 @@ impl Launcher {
             Msg::Background(event) => self.background_event(event),
             Msg::AppUpdate(event) => self.app_update(event),
             Msg::About(event) => self.about.handle(event, self.smoke.is_some()),
+            Msg::WebDav(event) => self.webdav_action(event),
             Msg::Save(seq) => {
                 if seq == self.saving {
                     self.flush()

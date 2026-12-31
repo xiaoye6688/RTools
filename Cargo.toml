@@ -13,10 +13,11 @@ resolver = "3"
 
 [features]
 default = ["legacy-js"]
-legacy-js = ["dep:rtools-market", "dep:rtools-plugins", "dep:base64", "dep:wry", "dep:winit", "dep:windows-sys"]
+legacy-js = ["dep:rtools-market", "dep:rtools-plugins", "dep:wry", "dep:winit", "dep:windows-sys"]
 
 [dependencies]
-base64 = { version = "0.22", optional = true }
+base64 = "0.22"
+roxmltree = "0.20.0"
 dirs = "6"
 sha2 = "0.10"
 semver = "1"

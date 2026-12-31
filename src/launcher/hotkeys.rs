@@ -126,6 +126,7 @@ impl Launcher {
         let settings = &mut self.state.settings;
         match event {
             Event::Begin(target) => {
+                self.webdav.leave_settings();
                 let keys = configured(settings);
                 let chord = match target {
                     Target::Search => keys.search.unwrap_or(KeyChord::SEARCH),

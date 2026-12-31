@@ -24,6 +24,7 @@ mod monitor;
 mod pins;
 mod run;
 mod search;
+mod settings;
 mod themes;
 mod tools;
 #[cfg(feature = "legacy-js")]
@@ -298,11 +299,8 @@ impl Launcher {
             Some(page) if page.starts_with("monitor") => return self.smoke_monitor(page),
             Some("archive-unpack") => self.update(Msg::Archives(crate::archives::Msg::Mode(true))),
             Some("workspace") => self.update(Msg::Native(desktop::Event::Main)),
-            Some("settings") => self.smoke_open_settings(),
-            Some("about") => {
-                let task = self.update(super::about::open());
-                assert!(self.about.visible() && self.section == Section::Settings);
-                task
+            Some(page @ ("settings" | "about" | "webdav" | "webdav-preview")) => {
+                self.smoke_settings(page)
             }
             Some(page) if page.starts_with("hotkey-") => self.smoke_hotkeys(page),
             Some(page) if page.starts_with("startup-") => self.smoke_auto_start(page),

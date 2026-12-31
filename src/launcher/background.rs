@@ -106,7 +106,10 @@ impl Launcher {
     pub(super) fn background_event(&mut self, event: Event) -> Task<Msg> {
         use Event::*;
         match event {
-            Edit(target) => self.background_ui.editing = Some(target),
+            Edit(target) => {
+                self.webdav.leave_settings();
+                self.background_ui.editing = Some(target);
+            }
             Done => {
                 self.background_ui.editing = None;
                 self.flush();

@@ -52,7 +52,7 @@
 
 ## 文档
 
-- **使用**　[工具说明](crates/tools/README.md) · [本地语言包](docs/languages.md) · [剪贴板历史](crates/clipboard/README.md) · [数据导入与恢复](crates/store/README.md)
+- **使用**　[工具说明](crates/tools/README.md) · [本地语言包](docs/languages.md) · [WebDAV 设置同步](docs/settings-sync.md) · [剪贴板历史](crates/clipboard/README.md) · [数据导入与恢复](crates/store/README.md)
 - **插件**　[插件市场](crates/market/README.md) · [导入 uTools 插件](crates/plugins/README.md#导入-utools-插件) · [本地开发](docs/local-plugins.md) · [WASM 接口](crates/wasm/README.md)
 - **贡献**　[插件投稿](marketplace/README.md) · [审核流程](docs/marketplace-review.md) · [项目架构](docs/architecture.md) · [开发约定](AGENTS.md)
 

@@ -18,6 +18,7 @@ mod startup;
 mod super_panel;
 mod updates;
 mod views;
+mod webdav;
 
 use crate::{
     archives, history, monitor, organizer, pictures, plugins, productivity, snippets, toolkit,
@@ -138,6 +139,7 @@ enum Msg {
     Background(background::Event),
     AppUpdate(updates::Event),
     About(about::Event),
+    WebDav(webdav::Event),
     Save(u64),
     Tick,
     Organizer(organizer::Msg),
@@ -162,6 +164,7 @@ struct Launcher {
     editing_key: Option<hotkeys::Editor>,
     updates: updates::Updates,
     about: about::Dialog,
+    webdav: webdav::Sync,
     panel: super_panel::Panel,
     pictures: pictures::Panel,
     productivity: productivity::Panel,

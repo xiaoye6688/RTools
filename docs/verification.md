@@ -63,7 +63,8 @@ cargo run --locked -p rtools -- --smoke-test --smoke-capture
 | `screenshot.png`、`qr-read.png`、`qr-back.png` | 识别合成二维码、返回原图，切换工具后释放图片 |
 | `clipboard*.png` | 用合成记录检查主题、收藏筛选和图片预览，不读取真实剪贴板 |
 | `monitor*.png` | 模拟进程列表的滚动、筛选、右键菜单和确认框，不结束真实进程 |
-| `about.png` | 展开关于卡片，验证项目链接和构建信息的布局，不启动浏览器 |
+| `about.png` | 打开关于窗口，验证项目链接和构建信息的布局，不启动浏览器 |
+| `webdav.png`、`webdav-preview.png` | 用虚构账号检查同步表单和覆盖前预览，不读取本机连接，也不访问云端 |
 | `startup-*.png`、`hotkey-*.png` | 模拟启动项与按键冲突，不改动系统配置 |
 | `update-*.png` | 模拟限流、下载与提醒状态，不访问 GitHub 或打开安装包 |
 

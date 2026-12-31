@@ -181,6 +181,7 @@ impl Launcher {
         self.background_ui.editing = None;
         self.editing_key = None;
         self.about.dismiss();
+        self.webdav.leave_settings();
         self.updates.leave_settings();
         self.panel
             .reset_draft(&self.state.settings.super_panel.translator);
@@ -200,6 +201,7 @@ impl Launcher {
         self.editing_key = None;
         self.about.dismiss();
         if self.section != section {
+            self.webdav.leave_settings();
             self.updates.leave_settings();
             self.panel
                 .reset_draft(&self.state.settings.super_panel.translator);

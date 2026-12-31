@@ -29,7 +29,7 @@ impl Launcher {
             ));
         }
         let notes = pill(tr("查看更新日志"), Msg::AppUpdate(Event::Notes));
-        let mut block = column![container(header.push(notes)).center_y(56)];
+        let mut block = column![container(header.push(notes)).center_y(50)];
         if !update.checking() && (release.is_some() || update.transfer.busy()) {
             block = block.push(self.update_controls(release));
         }
@@ -48,7 +48,7 @@ impl Launcher {
                     .align_y(Center)
                     .spacing(12),
                 )
-                .center_y(40),
+                .center_y(36),
             )
             .into()
     }
