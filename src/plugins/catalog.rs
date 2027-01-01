@@ -177,29 +177,20 @@ pub(super) fn recover() -> Result<(), String> {
 }
 
 pub(super) fn discover_in(js_root: &Path, wasm_root: &Path) -> Vec<Plugin> {
-    let js = rtools_plugins::discover(js_root)
-        .into_iter()
-        // 旧市场安装不再注册，连同停用标记和用户数据留在原处。
-        .filter(|p| {
-            matches!(
-                p.dir.join(".ztools-market-v1").symlink_metadata(),
-                Err(e) if e.kind()==ErrorKind::NotFound
-            )
-        })
-        .map(|p| {
-            let mut plugin = Plugin::new(Runtime::Js, p.dir, p.id, p.name, p.description);
-            plugin.utools = !p.commands.is_empty();
-            plugin.commands = if plugin.utools {
-                p.commands
-            } else {
-                p.extension.commands.clone()
-            };
-            plugin.extension = p.extension;
-            if plugin.state != State::Manual && plugin.extension.local_only() {
-                plugin.state = State::Invalid;
-            }
-            plugin
-        });
+    let js = rtools_plugins::discover(js_root).into_iter().map(|p| {
+        let mut plugin = Plugin::new(Runtime::Js, p.dir, p.id, p.name, p.description);
+        plugin.utools = !p.commands.is_empty();
+        plugin.commands = if plugin.utools {
+            p.commands
+        } else {
+            p.extension.commands.clone()
+        };
+        plugin.extension = p.extension;
+        if plugin.state != State::Manual && plugin.extension.local_only() {
+            plugin.state = State::Invalid;
+        }
+        plugin
+    });
     let wasm = rtools_wasm::discover_installed(js_root, wasm_root)
         .into_iter()
         .map(|p| Plugin::new(Runtime::Wasm, p.dir, p.id, p.name, p.description));

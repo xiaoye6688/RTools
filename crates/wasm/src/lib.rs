@@ -130,16 +130,16 @@ pub fn discover(root: &Path) -> Vec<Plugin> {
     plugins
 }
 
-/// 同时发现通用 plugins 里的手动安装和原有 WASM 目录。已占用的旧入口优先，
-/// 避免另一份本地副本绕过市场的停用状态。只读目录，不迁移或运行插件。
-pub fn discover_installed(shared: &Path, legacy: &Path) -> Vec<Plugin> {
-    let mut plugins = discover(legacy);
+/// 只读扫描 WASM 专用目录和通用插件目录，不运行插件。
+/// 专用目录中的同名项优先，防止本地副本绕过市场停用状态。
+pub fn discover_installed(shared: &Path, wasm: &Path) -> Vec<Plugin> {
+    let mut plugins = discover(wasm);
     plugins.extend(discover(shared).into_iter().filter(|plugin| {
-        [
-            legacy.join(&plugin.id),
-            plugin.dir.join(".ztools-market-v1"),
-            plugin.dir.join(".rtools-market-v1"),
-        ].iter().all(|path| matches!(path.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound))
+        [wasm.join(&plugin.id), plugin.dir.join(".rtools-market-v1")]
+            .iter()
+            .all(|path| {
+                matches!(path.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+            })
     }));
     plugins.sort_unstable_by(|a, b| a.id.cmp(&b.id));
     plugins

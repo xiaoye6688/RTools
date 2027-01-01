@@ -28,7 +28,7 @@ mod system;
 
 pub use catalog::scan_apps;
 pub use icons::icon_png;
-pub use system::{legacy_system_app, system_apps};
+pub use system::system_apps;
 
 /// A balanced apartment on the calling thread. Existing MTA clients own their
 /// initialization and must not receive an extra CoUninitialize.
@@ -226,7 +226,7 @@ mod tests {
             r"\\.\pipe\name",
             "//./PhysicalDrive0",
             r".\relative.exe",
-            "ztools:environment-variables --extra",
+            "rtools:environment-variables --extra",
         ] {
             assert!(!allowed(invalid), "{invalid:?}");
         }

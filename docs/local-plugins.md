@@ -66,7 +66,7 @@
 插件可以将翻译表放在自己的文件夹里。以下网页代码先匹配完整语言标签，再匹配语言，最后使用英语。
 
 ```js
-// 页面在启动时读取一次。保留后备值，兼容旧版宿主。
+// 页面启动时读取一次，宿主未提供语言接口时使用后备值。
 const tag = window.rtools?.getLanguage?.() || "en";
 const titles = { "zh-CN": "图片预览", "zh-TW": "圖片預覽", zh: "图片预览", en: "Preview", ja: "画像プレビュー" };
 document.title = titles[tag] ?? titles[tag.split("-")[0]] ?? titles.en;

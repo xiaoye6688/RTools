@@ -2,7 +2,7 @@
 ; Called only on the install worker, after the user has confirmed all choices.
 Function CloseRunningRTools
     retry:
-    FindWindow $0 "ZTools.Rust.Desktop.Broker"
+    FindWindow $0 "RTools.Desktop.Broker"
     ${If} $0 P= 0
         Return
     ${EndIf}
@@ -46,7 +46,7 @@ Function CloseRunningRTools
     System::Call 'kernel32::WaitForSingleObject(p r3, i 12000)i.r6'
     System::Call 'kernel32::CloseHandle(p r3)'
     ${If} $6 == 0
-        FindWindow $0 "ZTools.Rust.Desktop.Broker"
+        FindWindow $0 "RTools.Desktop.Broker"
         ${If} $0 P= 0
             Return
         ${EndIf}

@@ -1,4 +1,4 @@
-//! Offline plugin UI used when the legacy plugin runtime is not linked.
+//! 精简版的离线 WASM 插件管理界面。
 
 mod availability;
 mod view;

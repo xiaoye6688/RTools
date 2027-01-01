@@ -72,7 +72,7 @@ fn take(target: Target) -> Result<CaptureFile, String> {
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("ztools-{}-{id}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("rtools-{}-{id}", std::process::id()));
     DirBuilder::new()
         .mode(0o700)
         .create(&dir)

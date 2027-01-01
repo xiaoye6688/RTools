@@ -38,8 +38,8 @@ use windows_sys::{
     core::w,
 };
 
-// 兼容旧预览版的单实例互斥锁和通知窗口，避免并发写入同一份数据。
-const CLASS: *const u16 = w!("ZTools.Rust.Desktop.Broker");
+// 第二次启动和安装向导都通过这个窗口类定位当前 RTools 实例。
+const CLASS: *const u16 = w!("RTools.Desktop.Broker");
 const ACTIVATE: u32 = WM_APP + 1;
 const NOTIFY_ICON: u32 = WM_APP + 2;
 const COMMAND: u32 = WM_APP + 3;
@@ -190,7 +190,7 @@ fn instance_lock(mode: LaunchMode) -> Result<OwnedHandle, String> {
     // SAFETY: a non-null mutex handle is closed by OwnedHandle. Its lifetime
     // spans the message loop, with the name scoped to the interactive session.
     unsafe {
-        let mutex = CreateMutexW(null(), 0, w!("Local\\ZTools.Rust.Desktop.Instance"));
+        let mutex = CreateMutexW(null(), 0, w!("Local\\RTools.Desktop.Instance"));
         if mutex.is_null() {
             return Err(io::Error::last_os_error().to_string());
         }

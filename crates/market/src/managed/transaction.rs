@@ -36,7 +36,7 @@ fn workspace_lock(root: &Path, workspace: &Path) -> Result<File, String> {
         move_dir(stage.path(), workspace)?;
         let _ = stage.keep();
     }
-    // 同名手工目录必须完整保留。不要为没有所有权标记的旧目录补写文件。
+    // 写入前验证所有权标记，避免修改用户创建的同名目录。
     let path = workspace.join("lock");
     if !metadata(&path)?.is_some_and(|m| m.is_file() && m.len() == OWNER.len() as u64)
         || !directory(&workspace.join(BACKUP))?

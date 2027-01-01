@@ -123,7 +123,7 @@ fn load(path: &Path) -> Result<Vec<Entry>, ()> {
     if entries.len() > MAX_ENTRIES || entries.iter().map(Entry::cost).sum::<usize>() > MAX_BYTES {
         return Err(());
     }
-    // 旧版只有 Vec<Entry>。时间表追加在同一个加密载荷末尾，不更改条目原有编码。
+    // 可选的时间表位于加密载荷末尾，与条目一一对应。
     if !extra.is_empty() {
         let times = extra.strip_prefix(TIMESTAMPS).ok_or(())?;
         if times.len() != entries.len() * 8 {

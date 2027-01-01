@@ -1,5 +1,3 @@
-mod migration;
-
 use super::*;
 use std::collections::BTreeMap;
 use tempfile::tempdir;
@@ -8,12 +6,12 @@ use tempfile::tempdir;
 fn old_profiles_follow_system_and_language_choice_survives_restart() {
     let dir = tempdir().unwrap();
     fs::write(dir.path().join(STATE), br#"{"settings":{"theme":"dark"}}"#).unwrap();
-    let mut state = load_from(dir.path(), None);
+    let mut state = load_from(dir.path());
     assert_eq!(state.settings.language, "system");
     for language in ["zh-TW", "fr", "pt-BR", "system"] {
         state.settings.language = language.to_owned();
         save_to(dir.path(), &state).unwrap();
-        state = load_from(dir.path(), None);
+        state = load_from(dir.path());
         assert_eq!(state.settings.language, language);
         assert_eq!(state.settings.theme, "dark");
     }
@@ -30,10 +28,10 @@ fn backgrounds_are_separate_and_loading_prevents_invisible_windows() {
         prefs.blur = 17 * i as u8;
     }
     save_to(dir.path(), &state).unwrap();
-    assert_eq!(load_from(dir.path(), None).settings, state.settings);
+    assert_eq!(load_from(dir.path()).settings, state.settings);
     let json = r#"{"settings":{"backgrounds":{"main":{"window_opacity":0,"image_opacity":199,"blur":253,"image":"relative.jpg"}}}}"#;
     fs::write(dir.path().join(STATE), json).unwrap();
-    let settings = load_from(dir.path(), None).settings;
+    let settings = load_from(dir.path()).settings;
     assert_eq!(settings.backgrounds[Surface::Search], Background::default());
     let main = &settings.backgrounds[Surface::Main];
     assert_eq!(
@@ -51,12 +49,12 @@ fn color_scheme_survives_restart_without_changing_appearance() {
         r#"{"settings":{"theme":"dark","color_scheme":"future","file_search":false}}"#,
     ] {
         fs::write(dir.path().join(STATE), json).unwrap();
-        let mut state = load_from(dir.path(), None);
+        let mut state = load_from(dir.path());
         assert_eq!(state.settings.color_scheme, ColorScheme::Iris);
         for scheme in ColorScheme::ALL {
             state.settings.color_scheme = scheme;
             save_to(dir.path(), &state).unwrap();
-            let restored = load_from(dir.path(), None);
+            let restored = load_from(dir.path());
             assert_eq!(restored.settings.color_scheme, scheme);
             assert_eq!(restored.settings.theme, "dark");
             assert!(!restored.settings.file_search);
@@ -83,7 +81,7 @@ fn app_update_reminders_survive_restarts_and_can_be_cleared() {
         br#"{"settings":{"check_app_updates":false,"plugin_auto_update":true}}"#,
     )
     .unwrap();
-    let mut state = load_from(dir.path(), None);
+    let mut state = load_from(dir.path());
     assert_eq!(state.settings.skipped_app_version, None);
     assert_eq!(state.settings.app_update_snoozed_until, 0);
 
@@ -91,7 +89,7 @@ fn app_update_reminders_survive_restarts_and_can_be_cleared() {
         state.settings.skipped_app_version = version.map(String::from);
         state.settings.app_update_snoozed_until = until;
         save_to(dir.path(), &state).unwrap();
-        state = load_from(dir.path(), None);
+        state = load_from(dir.path());
         assert_eq!(state.settings.skipped_app_version.as_deref(), version);
         assert_eq!(state.settings.app_update_snoozed_until, until);
         assert!(!state.settings.check_app_updates);
@@ -107,21 +105,49 @@ fn item(target: &str) -> Item {
 }
 
 #[test]
-fn rebrand_keeps_the_preview_profile_but_prefers_an_existing_rtools_profile() {
+fn data_directory_is_isolated_and_custom_paths_are_used_verbatim() {
+    // 只在子进程中覆盖环境变量，避免与并行测试共用全局状态。
+    const EXPECTED: &str = "RTOOLS_TEST_EXPECTED_DIRECTORY";
+    if let Some(path) = env::var_os(EXPECTED) {
+        let expected = PathBuf::from(path);
+        assert_eq!(data_dir(), expected);
+        assert_eq!(load(), State::default());
+        assert!(!expected.exists());
+        let mut state = State::default();
+        state.settings.theme = "dark".into();
+        save(&state).unwrap();
+        assert!(expected.join(STATE).is_file());
+        assert_eq!(load(), state);
+        return;
+    }
     let tmp = tempdir().unwrap();
     let root = tmp.path();
-    let preview = root.join("ZTools-Rust");
-    let current = root.join("RTools");
-    assert_eq!(profile_dir(root), current);
-    let mut state = State::default();
-    state.settings.theme = "dark".into();
-    save_to(&preview, &state).unwrap();
-    assert_eq!(profile_dir(root), preview);
-    assert_eq!(load_from(&profile_dir(root), None).settings.theme, "dark");
-    save_to(&current, &State::default()).unwrap();
-    assert_eq!(profile_dir(root), current);
-    assert_eq!(load_from(&profile_dir(root), None).settings.theme, "system");
-    assert_eq!(load_from(&preview, None).settings.theme, "dark");
+    let default = if cfg!(target_os = "macos") {
+        root.join("Library/Application Support/RTools")
+    } else {
+        root.join("RTools")
+    };
+    let custom = root.join("自定义 目录");
+    for (dir, expected) in [(Path::new(""), default), (custom.as_path(), custom.clone())] {
+        let result = std::process::Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::data_directory_is_isolated_and_custom_paths_are_used_verbatim",
+            ])
+            .env("APPDATA", root)
+            .env("HOME", root)
+            .env("XDG_DATA_HOME", root)
+            .env("RTOOLS_DATA_DIR", dir)
+            .env(EXPECTED, &expected)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stdout)
+        );
+        assert!(expected.join(STATE).is_file());
+    }
 }
 
 #[test]
@@ -136,7 +162,7 @@ fn safe_defaults_and_old_partial_profiles() {
         br#"{"settings":{"theme":"obsolete","file_search":false}}"#,
     )
     .unwrap();
-    let state = load_from(dir.path(), None);
+    let state = load_from(dir.path());
     assert_eq!(state.settings.theme, "system");
     assert!(!state.settings.file_search);
     assert!(!state.settings.double_alt);
@@ -186,7 +212,7 @@ fn reload_updates_only_old_default_tool_titles() {
         ..codec
     });
     save_to(dir.path(), &state).unwrap();
-    let mut restored = load_from(dir.path(), None);
+    let mut restored = load_from(dir.path());
     assert_eq!(restored.pins[0].name, "编码与解码");
     for (index, (id, _)) in previous.into_iter().enumerate() {
         assert_eq!(
@@ -198,7 +224,7 @@ fn reload_updates_only_old_default_tool_titles() {
     assert_eq!(restored.recent[1].name, "编码与解码");
     restored.pins[0].name = "我的转换工具".into();
     save_to(dir.path(), &restored).unwrap();
-    assert_eq!(load_from(dir.path(), None).pins[0].name, "我的转换工具");
+    assert_eq!(load_from(dir.path()).pins[0].name, "我的转换工具");
 }
 
 #[test]
@@ -225,7 +251,7 @@ fn pins_keep_order_across_reload_and_reject_invalid_moves() {
         done: true,
     });
     save_to(dir.path(), &state).unwrap();
-    assert_eq!(load_from(dir.path(), None), state);
+    assert_eq!(load_from(dir.path()), state);
 }
 
 #[cfg(windows)]
@@ -252,9 +278,9 @@ fn corrupt_profile_uses_previous_snapshot_and_preserves_damaged_bytes() {
     save_to(dir.path(), &state).unwrap();
     save_to(dir.path(), &state).unwrap();
     fs::write(dir.path().join(STATE), b"{broken").unwrap();
-    assert_eq!(load_from(dir.path(), None), good);
+    assert_eq!(load_from(dir.path()), good);
     save_to(dir.path(), &state).unwrap();
-    assert_eq!(load_from(dir.path(), None), state);
+    assert_eq!(load_from(dir.path()), state);
     assert_eq!(
         files(dir.path())
             .iter()
@@ -277,7 +303,7 @@ fn failed_snapshot_write_does_not_replace_existing_data() {
     fs::create_dir(dir.path().join(LAST_GOOD)).unwrap();
     state.record(item("tool:todo"));
     assert!(save_to(dir.path(), &state).is_err());
-    assert_eq!(load_from(dir.path(), None), State::default());
+    assert_eq!(load_from(dir.path()), State::default());
 }
 
 fn files(dir: &Path) -> BTreeMap<String, Vec<u8>> {
@@ -293,18 +319,15 @@ fn files(dir: &Path) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-// Construct real LevelDB data in memory and write it only to the test fixture.
-// The migration must leave every byte of the fixture (including LOCK) intact.
-
 #[test]
 fn plugin_update_requires_opt_in_even_with_legacy_settings() {
     let dir = tempdir().unwrap();
     fs::write(dir.path().join(STATE), br#"{"settings":{"theme":"dark"}}"#).unwrap();
-    let mut old = load_from(dir.path(), None);
+    let mut old = load_from(dir.path());
     assert!(!old.settings.plugin_auto_update);
     old.settings.plugin_auto_update = true;
     save_to(dir.path(), &old).unwrap();
-    let restored = load_from(dir.path(), None);
+    let restored = load_from(dir.path());
     assert!(restored.settings.plugin_auto_update);
     assert_eq!(restored.settings.theme, "dark");
 }

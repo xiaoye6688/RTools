@@ -41,9 +41,9 @@ thread_local! {
     static PENDING_TRIGGER: Cell<Option<PanelTrigger>> = const { Cell::new(None) };
 }
 
-// 保留预览版的单实例锁和唤醒通知，两版不能同时写入同一份用户数据。
+// 进程未取得单实例锁时，通过同一通知名唤醒运行中的 RTools。
 fn wake_name() -> &'static NSString {
-    ns_string!("io.github.xiaoye6688.ztools-rust.show")
+    ns_string!("io.github.xiaoye6688.rtools.show")
 }
 
 // Finder 再次打开菜单栏应用时会发送 kAEReopenApplication，不一定启动第二个进程。
@@ -116,7 +116,7 @@ define_class!(
 fn claim_instance(mode: LaunchMode) -> Result<File, String> {
     let dir = std::env::home_dir()
         .ok_or_else(|| tr("无法获取用户主目录"))?
-        .join("Library/Caches/io.github.xiaoye6688.ztools-rust");
+        .join("Library/Caches/io.github.xiaoye6688.rtools");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let file = OpenOptions::new()
         .create(true)

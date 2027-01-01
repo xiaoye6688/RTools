@@ -1,4 +1,4 @@
-//! Inline unit conversions, matching the legacy launcher's Chinese and English syntax.
+//! 搜索框中的单位换算，支持中文和英文单位名。
 use crate::calculator::format_number;
 use rtools_i18n::tr;
 use std::f64::consts::PI;

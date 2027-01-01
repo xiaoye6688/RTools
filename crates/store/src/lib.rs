@@ -1,4 +1,4 @@
-//! Local data for the native launcher. The old Electron profile is never opened for writing.
+//! RTools 本地配置、个人数据和恢复快照。
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -11,7 +11,6 @@ use std::{
 use tempfile::NamedTempFile;
 
 mod background;
-mod legacy;
 mod search;
 pub use background::{Background, Backgrounds, Surface};
 pub use search::SearchSources;
@@ -271,13 +270,6 @@ impl State {
     }
 }
 
-fn custom_dir() -> Option<PathBuf> {
-    ["RTOOLS_DATA_DIR", "ZTOOLS_RUST_DATA_DIR"]
-        .into_iter()
-        .find_map(|key| env::var_os(key).filter(|v| !v.is_empty()))
-        .map(PathBuf::from)
-}
-
 fn app_data_root() -> PathBuf {
     #[cfg(windows)]
     if let Some(root) = env::var_os("APPDATA").filter(|v| !v.is_empty()) {
@@ -295,29 +287,17 @@ fn app_data_root() -> PathBuf {
         .unwrap_or_else(|| home.join(".local/share"))
 }
 
-// 保持已安装插件和用户数据的绝对路径。新用户使用 RTools，升级时不搬移文件。
-fn profile_dir(root: &Path) -> PathBuf {
-    let current = root.join("RTools");
-    let preview = root.join("ZTools-Rust");
-    if !current.exists() && preview.is_dir() {
-        preview
-    } else {
-        current
-    }
-}
-
+/// 返回当前数据目录。非空的 RTOOLS_DATA_DIR 覆盖默认位置，不探测或创建目录。
 pub fn data_dir() -> PathBuf {
-    custom_dir().unwrap_or_else(|| profile_dir(&app_data_root()))
+    env::var_os("RTOOLS_DATA_DIR")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| app_data_root().join("RTools"))
 }
 
+/// 仅从当前目录读取配置及其恢复快照，两者都不可用时返回默认设置。
 pub fn load() -> State {
-    match custom_dir() {
-        Some(dir) => load_from(&dir, None),
-        None => {
-            let root = app_data_root();
-            load_from(&profile_dir(&root), Some(&root.join("ZTools")))
-        }
-    }
+    load_from(&data_dir())
 }
 
 pub fn save(state: &State) -> Result<(), String> {
@@ -336,11 +316,9 @@ fn read_bounded(file: &Path) -> io::Result<Vec<u8>> {
     Ok(buf)
 }
 
-fn load_from(dir: &Path, legacy_root: Option<&Path>) -> State {
-    let path = dir.join(STATE);
-    let previous = dir.join(LAST_GOOD);
-    for file in [&path, &previous] {
-        if let Ok(bytes) = read_bounded(file)
+fn load_from(dir: &Path) -> State {
+    for name in [STATE, LAST_GOOD] {
+        if let Ok(bytes) = read_bounded(&dir.join(name))
             && let Ok(mut state) = serde_json::from_slice::<State>(&bytes)
         {
             state.normalize();
@@ -348,17 +326,6 @@ fn load_from(dir: &Path, legacy_root: Option<&Path>) -> State {
         }
     }
 
-    // A damaged or temporarily inaccessible profile must not re-import deleted legacy items.
-    if matches!(path.try_exists(), Ok(false))
-        && matches!(previous.try_exists(), Ok(false))
-        && let Some(root) = legacy_root.filter(|root| root.is_dir())
-    {
-        let state = legacy::import(root);
-        if let Err(err) = save_to(dir, &state) {
-            eprintln!("首次保存 RTools 数据失败：{err}");
-        }
-        return state;
-    }
     State::default()
 }
 

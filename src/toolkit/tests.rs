@@ -141,7 +141,7 @@ fn save_uses_the_original_and_rejects_overwrites() {
         .as_nanos();
     let path =
         std::env::temp_dir().join(format!("rtools-截图 {}-{suffix}.png", std::process::id()));
-    let raw = qr_png_for("ztools", "", 0).unwrap();
+    let raw = qr_png_for("rtools", "", 0).unwrap();
     assert!(save_png_path(path.with_extension("jpg"), &raw).is_err());
     save_png_path(path.with_extension(""), &raw).unwrap();
     let second = save_png(&format!("  \"{}\" ", path.display()), b"replacement");
@@ -154,8 +154,8 @@ fn save_uses_the_original_and_rejects_overwrites() {
 #[test]
 fn qr_preview_keeps_copyable_png_and_is_discarded_on_close() {
     let mut panel = Panel::default();
-    let _ = panel.open("qr-code", "ztools");
-    let result = Output::generate("qr-code", "ztools", "", 0);
+    let _ = panel.open("qr-code", "rtools");
+    let result = Output::generate("qr-code", "rtools", "", 0);
     let _ = panel.update(Msg::Ready(panel.revision, result));
     let (_, image) = panel.output.image.as_ref().unwrap();
     assert!(image.starts_with(b"\x89PNG"));

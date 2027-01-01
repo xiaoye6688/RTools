@@ -135,12 +135,12 @@ mod tests {
 
     #[test]
     fn login_ownership_checks_the_entire_command() {
-        let cmd = r#""G:\Apps\ZTools.exe" --background"#;
+        let cmd = r#""G:\Apps\RTools.exe" --background"#;
         assert_eq!(registered(None, cmd), Ok(false));
         assert_eq!(registered(Some(cmd), cmd), Ok(true));
         assert_eq!(registered(Some(&cmd.to_ascii_uppercase()), cmd), Ok(true));
         assert!(registered(Some(&format!("{cmd} --extra")), cmd).is_err());
-        let other = Some(r#""G:\Other\ZTools.exe" --background"#);
+        let other = Some(r#""G:\Other\RTools.exe" --background"#);
         assert!(registered(other, cmd).is_err());
     }
 
@@ -152,9 +152,9 @@ mod tests {
 
     #[test]
     fn login_command_does_not_accept_relative_or_truncated_paths() {
-        assert!(startup_command(Path::new("ztools.exe")).is_err());
+        assert!(startup_command(Path::new("rtools.exe")).is_err());
         assert!(startup_command(Path::new("C:\\a\" --run")).is_err());
-        let long = format!("C:\\{}\\ztools.exe", "应用".repeat(126));
+        let long = format!("C:\\{}\\rtools.exe", "应用".repeat(126));
         assert!(startup_command(Path::new(&long)).is_err());
     }
 

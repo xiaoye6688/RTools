@@ -94,11 +94,11 @@ mod tests {
 
     #[test]
     fn launch_arguments_are_separate_and_xml_escaped() {
-        let path = std::env::temp_dir().join("工具 & <App>").join("ZTools");
+        let path = std::env::temp_dir().join("工具 & <App>").join("RTools");
         let xml = launch_agent(&path).unwrap();
         assert!(xml.contains("工具 &amp; &lt;App&gt;"));
-        assert!(xml.contains("ZTools</string><string>--background</string>"));
-        assert!(launch_agent(Path::new("ZTools")).is_err());
+        assert!(xml.contains("RTools</string><string>--background</string>"));
+        assert!(launch_agent(Path::new("RTools")).is_err());
     }
 
     #[test]

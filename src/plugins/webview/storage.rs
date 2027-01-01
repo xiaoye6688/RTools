@@ -77,7 +77,7 @@ impl Storage {
         origins: &[String],
         input: &mut Value,
     ) -> Result<Option<Self>, String> {
-        // 普通网页、已授权外部访问的网页及旧版无存储标记的安装均不启用此通道。
+        // 普通网页、已授权外部访问的网页及缺少存储标记的插件均不启用此通道。
         let installed = dir
             .file_name()
             .and_then(|s| s.to_str())

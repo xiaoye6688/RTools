@@ -12,6 +12,8 @@ import uuid
 from test_windows_install_location import WINDOWS_PACKAGING, find_makensis
 
 
+BROKER_CLASS = "RTools.Desktop.Broker"
+
 HARNESS = r'''
 Unicode true
 RequestExecutionLevel user
@@ -47,8 +49,11 @@ def fixture_script(class_name):
     close = (WINDOWS_PACKAGING / "upgrade.nsh").read_text(encoding="utf-8")
     # Never compile a fixture able to address a real broker. All instances of
     # the class must be swapped for this run's random, test-only window class.
-    real = "ZTools.Rust.Desktop.Broker"
-    if real not in close or not class_name.startswith("RTools.Test.Upgrade."):
+    real = BROKER_CLASS
+    lookups = [line.strip() for line in close.splitlines() if line.strip().startswith("FindWindow")]
+    if lookups != [f'FindWindow $0 "{real}"'] * 2 or not class_name.startswith(
+        "RTools.Test.Upgrade."
+    ):
         raise ValueError("测试窗口类名无效")
     close = close.replace(real, class_name).replace("i 12000)", "i 2000)")
     # Exercise the production compression, callbacks and executable staging block.
@@ -71,6 +76,15 @@ def fixture_script(class_name):
 
 
 class UpgradeContractTests(unittest.TestCase):
+    def test_installer_targets_the_desktop_broker(self):
+        desktop = WINDOWS_PACKAGING.parents[1] / "crates/desktop/src/windows.rs"
+        expected = f'const CLASS: *const u16 = w!("{BROKER_CLASS}");'
+        self.assertIn(expected, desktop.read_text(encoding="utf-8"))
+        name = "RTools.Test.Upgrade.Contract"
+        script = fixture_script(name)
+        self.assertEqual(script.count(f'FindWindow $0 "{name}"'), 2)
+        self.assertNotIn(BROKER_CLASS, script)
+
     def test_quit_is_deferred_until_staging_and_restart_defaults_to_checked(self):
         installer = (WINDOWS_PACKAGING / "installer.nsi").read_text(encoding="utf-8")
         self.assertIn("${NSD_Check} $LaunchOption", installer)

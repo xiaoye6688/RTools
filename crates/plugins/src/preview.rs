@@ -1,5 +1,5 @@
-//! Render the legacy QR plugin's exact matrix format. We never invoke an SVG
-//! parser, resolve URLs, or pass plugin-provided image files to the GUI.
+//! 仅渲染二维码插件约定的矩阵格式。这里不调用通用 SVG 解析器，
+//! 不解析外部链接，也不向界面传递插件提供的图像文件。
 use png::{BitDepth, ColorType, Encoder};
 
 pub(super) fn rasterize(source: &str) -> Option<Vec<u8>> {

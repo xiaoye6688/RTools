@@ -61,7 +61,7 @@ VIProductVersion "${VERSION}.0"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "FileDescription" "${PRODUCT} Setup"
-VIAddVersionKey "LegalCopyright" "RTools and ZTools contributors, GPL-3.0-only"
+VIAddVersionKey "LegalCopyright" "RTools and upstream contributors, GPL-3.0-only"
 
 ; 直接在首页确认选项，沿用系统按钮、键盘导航和进度页。
 !define MUI_CUSTOMFUNCTION_GUIINIT InitSetupText
@@ -251,7 +251,7 @@ Section "${PRODUCT}"
         SetErrorLevel 1
         Abort
     ${EndIf}
-    ; 先确认目录可写并解压主程序。用户取消向导或解压失败时，旧版仍然运行。
+    ; 先确认目录可写并解压主程序。用户取消向导或解压失败时，当前程序仍可正常运行。
     ClearErrors
     GetTempFileName $StagedApp "$INSTDIR"
     ${If} ${Errors}
@@ -262,7 +262,7 @@ Section "${PRODUCT}"
     File /oname=$StagedApp "${BINARY}"
     Call CloseRunningRTools
     replace_app:
-    ; 同目录原子替换，不先删除旧程序。若文件被短暂占用，允许重试。
+    ; 在安装目录原子替换主程序。若文件被短暂占用，允许重试。
     System::Call 'kernel32::MoveFileExW(w "$StagedApp", w "$INSTDIR\rtools.exe", i 0x9)i.r0'
     ${If} $0 == 0
         MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(ReplaceFailed)" IDRETRY replace_app

@@ -46,19 +46,6 @@ pub fn system_apps() -> Vec<App> {
     platform::system_apps()
 }
 
-/// 将旧版固定项中的 system-tool ID 解析为本机支持的系统工具。
-pub fn legacy_system_app(id: &str) -> Option<App> {
-    #[cfg(windows)]
-    {
-        platform::legacy_system_app(id)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = id;
-        None
-    }
-}
-
 /// 在专用图标线程中包裹整个工作循环，避免 Windows 反复装载 Shell 组件。
 /// 单次查询可直接调用 `icon_png`。回调退出或发生 panic 后由 RAII 释放 COM。
 pub fn with_icon_session<T>(worker: impl FnOnce() -> T) -> T {
@@ -102,11 +89,5 @@ mod tests {
             assert!(open(invalid).is_err());
             assert!(reveal(invalid).is_err());
         }
-    }
-
-    #[test]
-    fn unknown_legacy_id_is_not_a_launch_target() {
-        assert_eq!(legacy_system_app("not_a_builtin"), None);
-        assert_eq!(legacy_system_app("ms-settings:"), None);
     }
 }

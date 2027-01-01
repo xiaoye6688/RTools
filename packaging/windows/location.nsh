@@ -155,7 +155,7 @@ Function RetirePreviousUninstaller
     ${OrIf} $PreviousInstall == $INSTDIR
         Return
     ${EndIf}
-    ; 旧版卸载程序没有登记路径校验，先退役它，再切换系统中的卸载入口。
+    ; 先移除原安装位置的卸载程序，避免它误删新位置的卸载记录。
     ${If} ${FileExists} "$PreviousInstall\Uninstall.exe"
         ClearErrors
         Delete "$PreviousInstall\Uninstall.exe"

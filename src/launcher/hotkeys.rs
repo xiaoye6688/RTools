@@ -44,7 +44,7 @@ fn requested(settings: &Settings) -> (KeyChord, KeyChord) {
 pub(super) fn configured(settings: &Settings) -> Hotkeys {
     let (mut search, mut panel) = requested(settings);
     if search == panel {
-        // 旧版 Windows 允许面板使用 Alt + 空格。保留面板绑定及原来的备用搜索键。
+        // 面板占用默认搜索键时，保留面板绑定并启用备用搜索键。
         if settings.search_hotkey.is_empty() {
             search = KeyChord {
                 ctrl: true,
@@ -91,8 +91,8 @@ fn edit_settings(
         }
         _ => return Err("此工具暂不可用"),
     };
-    // 旧版面板已占用 Alt + 空格时，允许保留原绑定，但不允许新建冲突。
-    let keep_legacy_panel = target == Target::Panel
+    // 面板已占用 Alt + 空格时，允许保留现有绑定，但不允许新建冲突。
+    let keep_panel_binding = target == Target::Panel
         && settings.search_hotkey.is_empty()
         && settings.panel_hotkey == value;
     match target {
@@ -100,7 +100,7 @@ fn edit_settings(
         Target::Panel => settings.panel_hotkey = value,
     }
     let (search, panel) = requested(settings);
-    if search == panel && !keep_legacy_panel {
+    if search == panel && !keep_panel_binding {
         return Err("快捷搜索和超级面板不能使用同一快捷键");
     }
     Ok(())

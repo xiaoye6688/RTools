@@ -40,18 +40,23 @@ fn managed_plugin_disable_survives_refresh_and_preserves_files() {
 }
 
 #[test]
-fn retired_market_plugins_are_neither_reactivated_nor_deleted() {
+fn disabled_market_plugin_without_receipt_cannot_become_manual() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("demo");
-    fs::create_dir_all(dir.join(".ztools-market-v1/disabled")).unwrap();
+    let disabled = dir.join(rtools_market::managed::MARKER).join(DISABLED);
+    fs::create_dir_all(&disabled).unwrap();
     fs::write(
         dir.join("plugin.json"),
         r#"{"id":"demo","name":"Demo","entry":"main.js"}"#,
     )
     .unwrap();
     fs::write(dir.join("main.js"), "// demo").unwrap();
-    assert!(discover_in(root.path(), &dir.join("unused")).is_empty());
-    assert!(dir.join(".ztools-market-v1/disabled").is_dir());
+    let panel = Panel::with_plugins(discover_in(root.path(), &dir.join("unused")));
+    assert_eq!(panel.local.len(), 1);
+    assert_eq!(panel.local[0].state, State::Invalid);
+    assert!(panel.entries().is_empty());
+    assert!(panel.local[0].verify().is_err());
+    assert!(disabled.is_dir());
     assert!(dir.join("main.js").exists());
 }
 

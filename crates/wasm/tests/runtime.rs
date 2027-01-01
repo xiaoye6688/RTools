@@ -28,19 +28,19 @@ fn minimal(body: &str) -> String {
 }
 
 #[test]
-fn shared_folder_is_supported_without_shadowing_old_installations() {
+fn dedicated_wasm_folder_takes_priority_over_shared_copies() {
     let shared = TempDir::new().unwrap();
-    let legacy = TempDir::new().unwrap();
+    let wasm = TempDir::new().unwrap();
     let manual = write_plugin(shared.path(), "manual", b"wasm");
-    write_plugin(shared.path(), "old", b"ignored");
-    let old = write_plugin(legacy.path(), "old", b"priority");
-    let all = rtools_wasm::discover_installed(shared.path(), legacy.path());
+    write_plugin(shared.path(), "same-id", b"ignored");
+    let preferred = write_plugin(wasm.path(), "same-id", b"priority");
+    let all = rtools_wasm::discover_installed(shared.path(), wasm.path());
     assert_eq!(all.len(), 2);
     assert_eq!(all[0].dir, manual);
-    assert_eq!(all[1].dir, old);
-    fs::create_dir(manual.join(".ztools-market-v1")).unwrap();
-    fs::remove_file(old.join("plugin.wasm")).unwrap();
-    assert!(rtools_wasm::discover_installed(shared.path(), legacy.path()).is_empty());
+    assert_eq!(all[1].dir, preferred);
+    fs::create_dir_all(manual.join(".rtools-market-v1/disabled")).unwrap();
+    fs::remove_file(preferred.join("plugin.wasm")).unwrap();
+    assert!(rtools_wasm::discover_installed(shared.path(), wasm.path()).is_empty());
 }
 
 #[test]
@@ -55,8 +55,8 @@ fn example_build_is_reproducible_and_unicode_safe() {
     assert_eq!(plugins.len(), 1);
     assert_eq!(plugins[0].name, "英文转大写");
     assert_eq!(
-        run(&dir, "ZTools 42，你好 👩‍💻\nßéx").unwrap(),
-        "ZTOOLS 42，你好 👩‍💻\nßéX"
+        run(&dir, "RTools 42，你好 👩‍💻\nßéx").unwrap(),
+        "RTOOLS 42，你好 👩‍💻\nßéX"
     );
     assert_eq!(run(&dir, "").unwrap(), "");
     let full = "a".repeat(64 * 1024);

@@ -10,6 +10,4 @@ rtools-i18n = { path = "../i18n" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
-rusty-leveldb = { version = "4.0.2", default-features = false }
-rtools-catalog = { path = "../catalog" }
 rtools-builtin = { path = "../builtin" }

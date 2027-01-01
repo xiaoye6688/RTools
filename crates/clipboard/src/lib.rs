@@ -32,7 +32,7 @@ pub struct History {
 }
 
 impl History {
-    /// The data directory belongs to RTools. The old client's history is not imported.
+    /// 从指定目录加载剪贴板历史。读取失败时可通过 last_error 查询原因。
     pub fn new(dir: PathBuf) -> Self {
         let (storage, entries, error) = storage::Store::open(dir);
         let next_id = entries.iter().map(|e| e.id).max().unwrap_or(0) + 1;

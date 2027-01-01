@@ -1,6 +1,6 @@
 # RTools WASM 文本插件
 
-一个插件接收一段 UTF-8 文本，返回一段 UTF-8 文本。适合本地格式转换、统计、文本整理等纯计算任务。宿主负责输入和结果呈现。旧版 JavaScript 声明式插件使用独立的加载器。
+一个插件接收一段 UTF-8 文本，返回一段 UTF-8 文本。适合本地格式转换、统计、文本整理等纯计算任务。宿主负责输入和结果呈现。JavaScript 声明式插件使用独立的加载器。
 
 ## 试用随附示例
 
@@ -17,7 +17,9 @@ cargo run -p rtools-wasm --example uppercase -- "hello 世界，RTools!"
 cargo test -p rtools-wasm
 ```
 
-在桌面版试用时，将示例目录里的 `plugin.json` 和 `plugin.wasm` 放在 RTools 数据目录下的 `plugins/ascii-uppercase/`。已有的 `wasm-plugins/` 仍会读取，若存在同 ID 的旧目录则优先保留旧入口，避免绕过已停用状态。重启应用或刷新插件列表，选择“英文转大写”，输入文本后运行。请只安装来源可信的插件。
+在桌面版试用时，将示例目录里的 `plugin.json` 和 `plugin.wasm` 放在 RTools 数据目录下的 `plugins/ascii-uppercase/`。重启应用或刷新插件列表，选择“英文转大写”，输入文本后运行。请只安装来源可信的插件。
+
+RTools 也扫描 WASM 专用目录 `wasm-plugins/`。两个目录有同 ID 的插件时，专用目录优先，避免其他副本绕过停用设置。
 
 ## 包格式
 
