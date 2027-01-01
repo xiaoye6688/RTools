@@ -76,6 +76,7 @@ cargo run --locked -p rtools -- --smoke-test --smoke-capture
 | `about.png` | 打开关于窗口，验证项目链接和构建信息的布局，不启动浏览器 |
 | `super-update.png`、`super-confirm.png` | 检查独立下载与原文件更新按钮和路径确认，使用模拟版本，不下载或执行外部程序 |
 | `settings-import.png` | 用合成配置检查文件名、变化项与确认按钮，不启动系统对话框 |
+| `storage.png` | 从设置进入存储页，展示模拟路径、用量和缺失目录，随后返回设置，不打开文件管理器 |
 | `webdav.png`、`webdav-preview.png` | 用虚构账号检查同步表单和覆盖前预览，不读取本机连接，也不访问云端 |
 | `startup-*.png`、`hotkey-*.png` | 模拟启动项与按键冲突，不改动系统配置 |
 | `update-*.png` | 模拟限流、下载与提醒状态，不访问 GitHub 或打开安装包 |

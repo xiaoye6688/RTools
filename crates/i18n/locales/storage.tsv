@@ -1,0 +1,16 @@
+存储空间	儲存空間	Storage	ストレージ	저장 공간	Stockage	Speicherplatz	Almacenamiento
+返回设置	返回設定	Back to Settings	設定に戻る	설정으로 돌아가기	Retour aux paramètres	Zurück zu den Einstellungen	Volver a Ajustes
+配置与个人数据	設定與個人資料	Settings and personal data	設定と個人データ	설정 및 개인 데이터	Paramètres et données personnelles	Einstellungen und persönliche Daten	Ajustes y datos personales
+插件文件	外掛檔案	Plugin files	プラグインファイル	플러그인 파일	Fichiers des extensions	Plugin-Dateien	Archivos de complementos
+插件数据	外掛資料	Plugin data	プラグインデータ	플러그인 데이터	Données des extensions	Plugin-Daten	Datos de complementos
+媒体工具	媒體工具	Media tools	メディアツール	미디어 도구	Outils multimédias	Medientools	Herramientas multimedia
+索引与缓存	索引與快取	Indexes and cache	インデックスとキャッシュ	색인 및 캐시	Index et cache	Indizes und Cache	Índices y caché
+其他文件	其他檔案	Other files	その他のファイル	기타 파일	Autres fichiers	Sonstige Dateien	Otros archivos
+未创建	尚未建立	Not created	未作成	생성되지 않음	Non créé	Nicht erstellt	Sin crear
+正在统计…	正在計算…	Calculating…	計算中…	계산 중…	Calcul en cours…	Wird berechnet…	Calculando…
+部分文件未计入	部分檔案未計入	Some files weren’t counted	一部のファイルは集計されませんでした	일부 파일이 집계되지 않음	Certains fichiers n’ont pas été comptés	Einige Dateien wurden nicht mitgezählt	No se contabilizaron algunos archivos
+其他位置	其他位置	Other locations	その他の場所	기타 위치	Autres emplacements	Weitere Speicherorte	Otras ubicaciones
+程序目录	程式目錄	Program folder	プログラムフォルダー	프로그램 폴더	Dossier du programme	Programmordner	Carpeta del programa
+系统下载目录	系統下載目錄	System Downloads folder	システムのダウンロードフォルダー	시스템 다운로드 폴더	Dossier de téléchargements du système	Download-Ordner des Systems	Carpeta de descargas del sistema
+清理前请退出 RTools，并备份重要数据。	清理前請先結束 RTools，並備份重要資料。	Quit RTools and back up important data before cleaning up.	整理する前に RTools を終了し、重要なデータをバックアップしてください。	정리하기 전에 RTools를 종료하고 중요한 데이터를 백업하세요.	Avant le nettoyage, quittez RTools et sauvegardez vos données importantes.	Beende RTools vor dem Aufräumen und sichere wichtige Daten.	Antes de la limpieza, cierra RTools y haz una copia de seguridad de los datos importantes.
+仅统计数据目录内的文件。点击工具名可定位当前使用的程序。	僅計算資料目錄內的檔案。按一下工具名稱，即可查看目前使用的程式位置。	Only files in the data folder are counted. Click a tool’s name to locate the program RTools uses.	データフォルダー内のファイルのみを集計します。ツール名をクリックすると、現在使用しているプログラムの場所を確認できます。	데이터 폴더 안의 파일만 집계합니다. 도구 이름을 클릭하면 현재 사용 중인 프로그램의 위치를 확인할 수 있습니다.	Seuls les fichiers du dossier de données sont comptés. Cliquez sur le nom d’un outil pour localiser le programme utilisé.	Nur Dateien im Datenordner werden gezählt. Klicke auf einen Toolnamen, um das verwendete Programm zu finden.	Solo se cuentan los archivos de la carpeta de datos. Haz clic en el nombre de una herramienta para localizar el programa en uso.

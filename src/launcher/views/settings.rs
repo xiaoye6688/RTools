@@ -7,7 +7,7 @@ use crate::style::{self, action, line, pill, scroll, secondary, selectable};
 use iced::widget::{Space, button, column, container, pick_list, row, svg, text};
 use iced::{Center, Element, Fill, Right, Theme};
 use rtools_i18n::{language, languages, tr, trf};
-use rtools_store::{ColorScheme, Item};
+use rtools_store::ColorScheme;
 use rtools_utilities::AutoStartStatus;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -184,13 +184,7 @@ impl Launcher {
             line(),
             container(
                 row![
-                    pill(
-                        tr("数据目录"),
-                        Msg::Launch(Item {
-                            name: tr("数据目录").into(),
-                            target: rtools_store::data_dir().to_string_lossy().into_owned()
-                        })
-                    ),
+                    pill(tr("打开数据目录"), crate::launcher::storage::open_data()),
                     pill(tr("插件中心"), Msg::Section(Section::Plugins)),
                     pill(tr("关于 RTools"), crate::launcher::about::open()),
                     space(),

@@ -17,6 +17,7 @@ mod pointer;
 mod screenshot;
 mod smoke;
 mod startup;
+mod storage;
 mod super_panel;
 mod updates;
 mod views;
@@ -142,6 +143,7 @@ enum Msg {
     AutoStart(auto_start::Event),
     Background(background::Event),
     AppUpdate(updates::Event),
+    Storage(storage::Event),
     About(about::Event),
     WebDav(webdav::Event),
     Save(u64),
@@ -167,6 +169,7 @@ struct Launcher {
     auto_start: auto_start::AutoStart,
     editing_key: Option<hotkeys::Editor>,
     updates: updates::Updates,
+    storage: storage::Panel,
     about: about::Dialog,
     webdav: webdav::Sync,
     panel: super_panel::Panel,

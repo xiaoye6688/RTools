@@ -1,11 +1,10 @@
 //! 主窗口与快捷搜索共享数据，各自处理焦点、导航和关闭事件。
 
-use super::library::tool_item;
-use super::{Launcher, Msg, background, context_menu, logo, pointer, startup};
+use super::{Launcher, Msg, background, logo, startup, storage};
 #[cfg(feature = "legacy-js")]
 use crate::plugins;
 use crate::style;
-use crate::style::{BOLD, glyph, key, line, palette, pill, scroll, secondary};
+use crate::style::{BOLD, glyph, key, line, palette, pill, secondary};
 use iced::keyboard::Key;
 use iced::{
     Center, Fill,
@@ -101,6 +100,10 @@ impl Launcher {
                 }) if self.background_ui.editing.is_some() => {
                     self.background_event(background::Event::Done)
                 }
+                Event::Keyboard(KeyPressed {
+                    key: Key::Named(iced::keyboard::key::Named::Escape),
+                    ..
+                }) if self.storage.visible => self.handle(storage::back()),
                 Event::Window(Window::Focused) if self.section == Section::Settings => {
                     self.refresh_settings_status()
                 }
@@ -177,6 +180,7 @@ impl Launcher {
     }
 
     pub(super) fn close_main(&mut self) -> Task<Msg> {
+        self.storage.close();
         self.background_ui.editing = None;
         self.editing_key = None;
         self.about.dismiss();
@@ -196,6 +200,7 @@ impl Launcher {
     }
 
     pub(super) fn open_section(&mut self, section: Section, target: Option<&str>) -> Task<Msg> {
+        self.storage.close();
         self.background_ui.editing = None;
         self.editing_key = None;
         self.about.dismiss();
@@ -315,12 +320,20 @@ impl Launcher {
         .style(style::soft)
         .padding([6, 10])
         .on_press(Msg::QuickSearch);
-        let mut heading = row![
-            text(self.section.label()).size(25).font(BOLD),
-            Space::new().width(Fill)
-        ]
-        .align_y(Center)
-        .spacing(12);
+        let title = if self.storage.visible {
+            tr("存储空间")
+        } else {
+            self.section.label()
+        };
+        let mut heading = row![text(title).size(25).font(BOLD), Space::new().width(Fill)]
+            .align_y(Center)
+            .spacing(12);
+        if self.section == Section::Settings
+            && self.editing_key.is_none()
+            && self.background_ui.editing.is_none()
+        {
+            heading = heading.push(self.storage.shortcut());
+        }
         if self.section == Section::Plugins && self.plugin.active_item().is_none() {
             heading = heading.push(pill(tr("可选媒体插件"), Msg::Section(Section::Super)));
         }
@@ -353,6 +366,7 @@ impl Launcher {
                 self.hotkey_editor()
             }
             Section::Home => self.workspace(),
+            Section::Settings if self.storage.visible => self.storage.view(),
             Section::Settings => match self.background_ui.editing {
                 Some(target) => self.background_settings(target),
                 None => self.settings(),
@@ -379,70 +393,5 @@ impl Launcher {
             .height(Fill)
             .style(|theme| container::Style::default().background(palette(theme).bg));
         self.about.overlay(body.into())
-    }
-
-    fn workspace(&self) -> Element<'_, Msg> {
-        let mut groups = column![].spacing(18);
-        for (title, tools) in [
-            (
-                tr("日常效率"),
-                ["memo", "todo", "calendar", "focus", "calculator"],
-            ),
-            (
-                tr("文本与剪贴板"),
-                ["clipboard", "snippets", "emoji", "file-compare", "qr-code"],
-            ),
-            (
-                tr("图像与文件"),
-                ["screenshot", "ocr", "image", "color-picker", "archive"],
-            ),
-            (
-                tr("开发与系统"),
-                [
-                    "json-format",
-                    "timestamp",
-                    "crypto-tool",
-                    "system-info",
-                    "monitor",
-                ],
-            ),
-        ] {
-            let mut tiles = row![].spacing(10);
-            for id in tools {
-                let item = tool_item(id);
-                let active = self
-                    .menu
-                    .as_ref()
-                    .is_some_and(|m| m.target == context_menu::Target::Workspace(id));
-                let tile = column![
-                    self.icon(&item, 36),
-                    text(item.name).size(14).align_x(Center)
-                ]
-                .spacing(9)
-                .align_x(Center);
-                tiles = tiles.push(pointer::target(
-                    context_menu::Target::Workspace(id),
-                    button(container(tile).center_x(Fill).center_y(88))
-                        .style(move |theme, status| {
-                            let mut base = style::selectable(active)(theme, status);
-                            let p = palette(theme);
-                            base.border = style::border(
-                                if active || matches!(status, button::Status::Hovered) {
-                                    p.accent
-                                } else {
-                                    p.border
-                                },
-                                12.,
-                            );
-                            base
-                        })
-                        .padding(0)
-                        .width(Fill)
-                        .on_press(Msg::QuickTool(id)),
-                ));
-            }
-            groups = groups.push(column![text(title).size(15).font(BOLD), tiles].spacing(10));
-        }
-        scroll::list(groups.padding([2, 4]))
     }
 }

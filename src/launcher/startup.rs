@@ -212,6 +212,7 @@ impl Launcher {
             auto_start: Default::default(),
             editing_key: None,
             updates: Default::default(),
+            storage: Default::default(),
             about: Default::default(),
             webdav: Default::default(),
             panel: super::super_panel::Panel::new(&state.settings.super_panel.translator),

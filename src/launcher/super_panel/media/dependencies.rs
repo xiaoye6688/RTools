@@ -60,7 +60,7 @@ impl Progress {
     }
 }
 
-pub(in crate::launcher::super_panel) fn find_tool(name: &str) -> Option<PathBuf> {
+pub(in crate::launcher) fn find_tool(name: &str) -> Option<PathBuf> {
     let tool = Tool::ALL.into_iter().find(|t| t.name() == name)?;
     catalog::Repository::new(tool).resolve().ok()
 }

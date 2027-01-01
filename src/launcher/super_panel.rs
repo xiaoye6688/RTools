@@ -12,6 +12,7 @@ mod smoke;
 #[cfg(test)]
 mod tests;
 pub(super) mod translation;
+pub(super) use media::dependencies::find_tool;
 mod view;
 
 use super::{Launcher, Msg, Page, Section, library::tool_item, links};

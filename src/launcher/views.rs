@@ -1,6 +1,7 @@
 mod grid;
 mod results;
 mod settings;
+mod workspace;
 
 use super::library::{Match, Shelf, tool_item};
 use super::{Launcher, Msg, Page, SEARCH, context_menu, logo};

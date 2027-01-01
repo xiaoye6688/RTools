@@ -43,6 +43,8 @@ Adjust the local index in **Settings**. You can also use a running copy of Every
 
 If a shortcut conflicts with another app, change it in **Settings** in the main window. You can also enable double-tapping Alt or Option to open Quick search. Double-tapping Option on Mac requires Input Monitoring permission.
 
+Open **Settings → Storage** to see how much space each category uses. Choose **Data folder** to browse your files, or select FFmpeg or yt-dlp to locate the executable RTools uses. Quit RTools and back up important data before removing files.
+
 ### Super Panel and translation
 
 Select text or files, then press the panel shortcut or click the middle mouse button. In **Super Panel**, choose [how to open the panel and which translation service to use](docs/super-panel.md). Auto-translation is off by default. When enabled, opening the panel sends selected text to your chosen service.

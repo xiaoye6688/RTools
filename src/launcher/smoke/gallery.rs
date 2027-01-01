@@ -118,6 +118,7 @@ fn caption(page: &str) -> (&str, &str) {
         "image" | "image-reuse" => ("截图与识别", "图片处理"),
         "file-sources" => ("设置", "文件搜索来源与范围"),
         "settings" => ("设置", "应用设置"),
+        "storage" => ("设置", "存储空间与文件位置"),
         "about" => ("设置", "关于 RTools"),
         "webdav" => ("设置", "WebDAV 设置同步"),
         "webdav-preview" => ("设置", "下载设置前预览"),

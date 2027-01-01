@@ -16,6 +16,7 @@ src/
 │   ├── screenshot.rs + …     冻结画面、选区、裁切与跨窗口恢复
 │   ├── updates.rs + updates/ 应用更新检查调度、提醒偏好、下载与打开文件
 │   ├── hub.rs                主窗口与快捷窗的协调、工作台
+│   ├── storage.rs + storage/  数据目录用量、文件定位和存储页
 │   ├── navigation.rs         显示、隐藏、刷新和启动目标
 │   ├── actions.rs            消息分发、焦点、键盘和设置
 │   ├── actions/              搜索、固定项、工具消息处理
@@ -79,6 +80,8 @@ src/
 
 [隔离配置](../src/launcher/smoke/run.rs)只接受新的空目录。每完成一帧，[截图索引](../src/launcher/smoke/gallery.rs)就会更新本次的 `index.html`。所有资源使用相对路径，可复制整份目录离线浏览。完成状态以 `smoke.txt` 和进程退出码为准。
 
+[存储空间](../src/launcher/storage.rs)仅在进入页面和手动刷新时启动后台统计。读取文件元数据，跳过符号链接、Windows 重解析点和无法访问的项，最多检查 10 万项、递归 32 层。达到限制或跳过项目时标明统计不完整。离开页面会取消遍历并忽略迟到的结果。外部工具仅在点击时按媒体面板的规则定位。
+
 ## 功能库
 
 | 目录 | 职责 |
@@ -88,7 +91,7 @@ src/
 | [tools](../crates/tools/src/lib.rs) | 计算器、转换、比较、二维码等具体算法 |
 | [catalog](../crates/catalog/src/lib.rs) | 程序发现、系统工具、本地化名称、图标、打开和定位 |
 | [search](../crates/search/src/lib.rs) | 查询匹配、拼音与文件索引 |
-| [store](../crates/store/src/lib.rs) | 配置、历史、固定项、旧数据导入和恢复 |
+| [store](../crates/store/src/lib.rs) | 数据目录、配置、历史、固定项和快照恢复 |
 | [desktop](../crates/desktop/src/lib.rs) | 单实例、托盘、热键、鼠标手势、系统窗口、前台选区、进程结束和当前 Wi-Fi 访问 |
 | [utilities](../crates/utilities/src/lib.rs) | 截图、取色、系统信息、自启和系统凭据 |
 | [translate](../crates/translate/src/lib.rs) | 地址校验、语种推断、普通和 AI 翻译协议、模型列表获取与分页、HTTP 请求和响应解析 |

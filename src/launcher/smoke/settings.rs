@@ -1,14 +1,18 @@
 //! 关于窗口与 WebDAV 预览共用主窗口。自检只注入样例，不连接服务器。
 use super::{Launcher, Msg, Section};
 use crate::launcher::file_search::Event as Files;
-use crate::launcher::{about, webdav::Event};
+use crate::launcher::{about, storage, webdav::Event};
 use iced::{Task, keyboard};
 
 impl Launcher {
     pub(super) fn smoke_settings(&mut self, page: &str) -> Task<Msg> {
         match page {
             "settings" => self.smoke_open_settings(),
+            "storage" => self.update(Msg::Storage(storage::Event::Show)),
             "file-sources" => {
+                assert!(self.storage.visible);
+                let _ = self.update(storage::back());
+                assert!(!self.storage.visible);
                 assert!(self.index.is_none());
                 let _ = self.handle(Msg::FileSearch(Files::Local));
                 #[cfg(windows)]
